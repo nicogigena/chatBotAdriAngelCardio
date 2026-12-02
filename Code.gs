@@ -64,7 +64,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.367';
+const BOT_VERSION = '1.9.368';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -141,6 +141,7 @@ const TXT = {
   // mucho después, con quién vive). {persona} = el nombre de pila de quien se atiende.
   pregunta_direccion: '¿Cuál es su dirección? Indíqueme calle, número, y piso o departamento, o si es una casa. Cuénteme también con quién vive, o si vive en una residencia. Si tiene otro teléfono de contacto, agréguelo.',
   pregunta_direccion_familiar: '¿Cuál es la dirección donde vive {persona}? Indíqueme calle, número, y piso o departamento, o si es una casa. Cuénteme también con quién vive, o si está en una residencia. Si hay otro teléfono de contacto, agréguelo.',
+  orden_recibida: 'Gracias, recibí la orden. Ya se la pasé a Natalia.',
   fecha_turno: 'Por último, para darle el turno Pablo necesita su fecha de nacimiento. ¿Me la escribe? Por ejemplo: 15/03/1950.',
   fecha_turno_familiar: 'Por último, para darle el turno Pablo necesita la fecha de nacimiento de la persona que se va a atender. ¿Me la escribe? Por ejemplo: 15/03/1950.',
   pablo_toma: 'Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
@@ -1387,6 +1388,15 @@ function onInbound_(ctx, m, p) {
         }
       } catch (e) { console.error('receta foto: ' + e); logError_(c.wa_id, 'receta_chat', 'foto', String(e)); }
       guardarAdjunto_(c, p);
+      // Ya mandó la solicitud de una orden y ahora llega la foto (la orden del otro médico): se le avisa a Natalia, que la tiene que transcribir,
+      // y se le confirma al paciente sin pasar por la IA (antes la IA le decía que no hacía falta)
+      const cerradaO = (String(c.nota || '').match(/^cerrado:(estudios|otra_orden|derivacion_especialista)$/) || [])[1];
+      if (cerradaO && !c.tramite && Date.now() - (Number(c.ultima_notif_ts) || 0) < 3 * 86400000) {
+        actualizarTextoMsg_(m.id, '[envió la orden o indicación]' + (p.texto ? ' ' + p.texto : ''));
+        notify_(ctx, 'Llegó la orden (' + etiquetaTramite_(cerradaO).toLowerCase() + ')', 'Natalia', 'Mandó la foto de la orden o indicación después de la solicitud. Está en el chat.');
+        botText_(ctx, txt_('orden_recibida'));
+        return;
+      }
       const etiqueta = FOTO_ETIQ[tipoFoto] || (p.tipo === 'image' ? 'una foto' : 'un archivo');
       actualizarTextoMsg_(m.id, '[envió ' + etiqueta + ']' + (p.texto ? ' ' + p.texto : ''));
       // Ya no sale el mail "Archivo recibido": acá el chat lo atiende el bot (si lo tiene el equipo, se cortó antes), así que avisaba algo que el bot
@@ -1731,7 +1741,7 @@ function faltantes_(cat, d, tramite) {
     cat[t].campos.forEach(function (f) {
       if (String(val[f.campo] || '').trim()) return;
       if (conFicha && !/turno/i.test(f.tramo)) return; // la ficha ya la completó: de primera vez solo falta el turno
-      if (f.obl || (f.campo === 'actividades_sociales' && restoVive_(d, val))) out.push({ tramite: t, f: f });
+      if (f.obl || (f.campo === 'actividades_sociales' && restoVive_(d, val)) || (f.campo === 'foto_indicacion' && otroMedico_(val))) out.push({ tramite: t, f: f });
       else if (t === ID_TRAMITE && tramite && f.obl_en && f.obl_en.indexOf(tramite) >= 0) despues.push({ tramite: t, f: f });
     });
   });
@@ -1751,6 +1761,10 @@ function notasFichaGuardar_(d, nota) {
   v.push(n.slice(0, 160));
   d._notas = v.slice(-8);
 }
+/** La indicó otro médico: Natalia necesita la orden para transcribirla, así que la foto se pide antes de cerrar (contesta "No tiene" si no la tiene).
+ *  Caso real: se cerró una orden de estudios sin pedirla, el paciente preguntó "¿Te paso la orden?", el bot le dijo que no hacía falta y al otro día
+ *  Natalia se la tuvo que pedir con el aviso de 24 h (dos mensajes cobrados). */
+function otroMedico_(val) { const q = String((val || {}).indicado_por || '').trim(); return !!q && !/angel|adri|nadie|ninguno|propia|cuenta|no s[eé]|^no$|^yo\b/i.test(q); }
 /** Contó con quién vive junto con la dirección: el bloque "Cómo vive" ya no tiene nada obligatorio y se saltaba entero. Lo que queda (actividades,
  *  internación domiciliaria, pañales) se pregunta una vez, en una sola pregunta (preguntaBloque_). */
 function restoVive_(d, val) { return !!(d && d._dirQ && !d._b11 && (String(val.convivencia || '').trim() || String(val.tipo_domicilio || '').trim())); }
@@ -2263,6 +2277,10 @@ function contexto_(c, cat) {
   const dias = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
   const out = ['CONTEXTO ACTUAL',
     '- Ahora: ' + dias[Number(Utilities.formatDate(ahora, TZ, 'u'))] + ' ' + Utilities.formatDate(ahora, TZ, 'dd/MM/yyyy HH:mm') + '. Pablo ' + (pabloEnHorario_(ahora) ? 'está en su horario.' : 'está fuera de su horario.')];
+  try { // ofrece mandar la orden después de cerrar la solicitud: sí (antes le decía que no hacía falta)
+    const cO = (String(c.nota || '').match(/^cerrado:(estudios|otra_orden|derivacion_especialista)$/) || [])[1];
+    if (cO && !c.tramite) out.push('- Ya se mandó su solicitud de ' + etiquetaTramite_(cO).toLowerCase() + '. Si ofrece mandar la orden, la indicación o una foto, decile que sí, que la mande por acá y se la pasamos a Natalia. Nunca le digas que no hace falta.');
+  } catch (e) {}
   try { // notas para la ficha: una pregunta suelta que ya contestó no se hace; en un bloque, se nombra lo que contó y se pregunta lo que falta
     if (Array.isArray(d._notas) && d._notas.length && (c.tramite === 'primera_vez' || c.tramite === FICHA_T)) out.push('- Lo que contó antes sobre la persona atendida (notas para la ficha): ' + d._notas.join(' | ') + '. Cuando llegues a esos temas: si una nota contesta claramente una pregunta que va sola (por ejemplo estado civil o alergias), anotala en datos y no la preguntes. Si contesta parte de una pregunta de bloque (cómo vive, el día a día, caídas, enfermedades), nombrala en la pregunta ("Me contó que vive solo") y preguntá solo lo que falta. Si es dudosa, no la anotes: nombrala para que la confirme en la misma pregunta.');
   } catch (e) {}
