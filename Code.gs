@@ -64,7 +64,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.365';
+const BOT_VERSION = '1.9.366';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5349,6 +5349,9 @@ function turnoDatos_(c, t, d, id, val) {
     ['Modalidad', String(val.modalidad || '').trim(), true], ['Disponibilidad', String(val.disponibilidad || '').trim(), true]
   ];
 }
+/** Título de un campo en el mail cuando el nombre interno no se entiende (Nico: "incontinencia" en los pañales es la cantidad por día).
+ *  Solo cambia lo que se ve: la columna de la hoja sigue igual. */
+const TITULO_MAIL = { incontinencia: 'Cantidad' };
 function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Adriana o Pablo (desde el hub)
   const c = ctx.c;
   try {
@@ -5360,7 +5363,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
     const solNum = String(c._solId || '').trim();
     const turno = turnoDatos_(c, t, d, id, val); // primera vez y control: todo lo que Pablo carga para dar el turno, sin escribirle al paciente
     const enTurno = turno ? { modalidad: 1, disponibilidad: 1 } : {};
-    const lineas = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim() && !enTurno[f.campo]; }).map(function (f) { return '- ' + f.campo.replace(/_/g, ' ') + ': ' + val[f.campo]; });
+    const lineas = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim() && !enTurno[f.campo]; }).map(function (f) { return '- ' + (TITULO_MAIL[f.campo] || f.campo.replace(/_/g, ' ')).toLowerCase() + ': ' + val[f.campo]; });
     if (t === 'primera_vez') lineas.push('- ficha clínica: ' + (/^si/i.test(String(id.ficha_clinica || '')) ? 'completa (en la hoja Fichas)' : 'incompleta'));
     const extrasR = c._soloArmar && t !== 'primera_vez' ? Object.keys(val).filter(function (k) { return !/^(solicitud|fecha_limite)$/.test(k) && k.charAt(0) !== '_' && String(val[k] || '').trim() && !cat[t].campos.some(function (f) { return f.campo === k; }); }) : []; // reenvío armado con la fila: también las columnas que no están en la hoja Trámites
     extrasR.forEach(function (k) { lineas.push('- ' + k.replace(/_/g, ' ') + ': ' + val[k]); });
@@ -5418,7 +5421,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
       if (id.control) alertas.push('Control del afiliado: ' + id.control);
       else if (id.verif_afiliado === 'NOMBRE_DISTINTO') alertas.push('Ojo: el número de afiliado no coincide con el nombre en el padrón.');
       const fichaTxt = c._fichaCompletada ? 'La teníamos y el bot completó lo que faltaba (hoja Fichas)' : c._fichaNueva ? 'La completó por el bot recién (hoja S_' + FICHA_T + ')' : /^si/i.test(String(id.ficha_clinica || '')) ? (/planilla/.test(id.ficha_clinica) ? 'Ya la tenemos (hoja Fichas)' : 'Completada por el bot ' + String(id.ficha_clinica).replace(/^si\s*\(bot\s*|\)$/g, '')) : '';
-      let pedido = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim() && !enTurno[f.campo]; }).map(function (f) { const k = f.campo.replace(/_/g, ' '); return fila(k.charAt(0).toUpperCase() + k.slice(1), val[f.campo]); }).join('');
+      let pedido = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim() && !enTurno[f.campo]; }).map(function (f) { const k = TITULO_MAIL[f.campo] || f.campo.replace(/_/g, ' '); return fila(k.charAt(0).toUpperCase() + k.slice(1), val[f.campo]); }).join('');
       if (t === 'primera_vez') pedido += fila('Ficha clínica', /^si/i.test(String(id.ficha_clinica || '')) ? 'Completa (en la hoja Fichas)' : 'Incompleta');
       pedido += extrasR.map(function (k) { const kk = k.replace(/_/g, ' '); return fila(kk.charAt(0).toUpperCase() + kk.slice(1), val[k]); }).join('');
       if (mr && (mr.filas || []).length) {
