@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.358';
+const BOT_VERSION = '1.9.359';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -135,6 +135,8 @@ const TXT = {
   // Demoras de los turnos: se avisan apenas elige la modalidad (si la IA no lo dijo, lo suma el código), así elige sabiendo y deja la disponibilidad
   demora_presencial: 'Le cuento que hoy los turnos presenciales tienen una demora de más de un mes. Igual Pablo le puede asignar el primero que haya.',
   demora_virtual: 'Los turnos virtuales suelen salir en 1 o 2 semanas.',
+  fecha_turno: 'Por último, para darle el turno Pablo necesita su fecha de nacimiento. ¿Me la escribe? Por ejemplo: 15/03/1950.',
+  fecha_turno_familiar: 'Por último, para darle el turno Pablo necesita la fecha de nacimiento de la persona que se va a atender. ¿Me la escribe? Por ejemplo: 15/03/1950.',
   pablo_toma: 'Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   urgencia: 'Por este chat no podemos atender urgencias ni dar turnos en el día. Si los síntomas son fuertes o empeoran, comuníquese ahora con PAMI al 138 o vaya a la guardia más cercana. Igual sigo con su consulta.',
   escuchando: 'Escuchando su audio... 🎧',
@@ -1353,7 +1355,9 @@ function onInbound_(ctx, m, p) {
         // Se carga directo, sin depender de que la IA lo copie (y lo cuente) bien
         const dd = datos_(c); dd[ID_TRAMITE] = dd[ID_TRAMITE] || {}; dd[ID_TRAMITE].nro_afiliado = n;
         validarAfiliado_(dd[ID_TRAMITE]);
-        const pvf = preguntaVerif_(dd[ID_TRAMITE]);
+        // Fuera del padrón (extra cápita) no se vuelve a preguntar "¿es correcto?": el número salió de la credencial y el mensaje de abajo ya le dice
+        // que lo corrija si se leyó mal. Antes salían tres mensajes seguidos preguntando lo mismo. Si no coincide el nombre, sí se pregunta.
+        const pvf = dd[ID_TRAMITE].verif_afiliado === 'FUERA_PADRON' ? (dd[ID_TRAMITE].verif_preguntado = 'si', '') : preguntaVerif_(dd[ID_TRAMITE]);
         if (dd[ID_TRAMITE].nombre_apellido) guardarPaciente_(c, dd[ID_TRAMITE]);
         c.datos = JSON.stringify(dd); delete c._datos;
         actualizarTextoMsg_(m.id, '[envió una foto de su credencial] ' + p.texto); // la IA lee el historial de la hoja: sin esto veía solo "envió una foto"
@@ -3347,6 +3351,11 @@ function pasoIA_(ctx) {
   // (pasó con una derivación y la ficha incompleta). Se toma como listo: si falta un dato se pide y si falta la ficha, arranca.
   // También en la ficha: "Ya tengo todos los datos" con 9 sin contestar se despedía, y al otro día el recordatorio le pedía seguir. Ahora, si falta algo, se pregunta.
   if (!r.listo && !r.derivar && t && cat[t] && !/\?/.test(respuesta) && CIERRE_DICHO_RE.test(respuesta)) { r.listo = true; logError_(c.wa_id, 'listo_dicho', t, short_(respuesta, 200)); }
+  // Los datos de identificación que pide solo este trámite (fecha de nacimiento en los turnos) van al final: si contestó ese y no falta nada, se cierra.
+  // Caso real: dio la fecha y la IA, en vez de cerrar, preguntó "¿Y en qué le puedo ayudar hoy?" con el turno a medio pedir.
+  if (!r.listo && !r.derivar && t && cat[t] && cat[ID_TRAMITE] && r.datos && Object.keys(r.datos).some(function (k) { return String(r.datos[k] || '').trim() && cat[ID_TRAMITE].campos.some(function (f) { return f.campo === k && (f.obl_en || []).indexOf(t) >= 0; }); }) && !faltantes_(cat, datos_(c), t).length) {
+    r.listo = true; logError_(c.wa_id, 'listo_al_final', t, short_(respuesta, 200));
+  }
   if (r.listo && t && cat[t]) {
     const falt = faltantes_(cat, datos_(c), t);
     if (falt.length) { // no le creemos el "listo" a ciegas
@@ -3483,6 +3492,16 @@ function pasoIA_(ctx) {
         const dijo = function (x) { return (pres ? /\bmes\b/ : /semana/).test(norm_(x)); }; // en control la demora va en la misma pregunta: no se repite
         if (!dijo(respuesta) && !dijo(ultB)) respuesta = txt_(pres ? 'demora_presencial' : 'demora_virtual') + ' ' + respuesta;
         dT._demora_avisada = 'si';
+      }
+    }
+    // La fecha de nacimiento se pide al final del turno: sola ("Listo. ¿Cuál es su fecha de nacimiento?") no se entendía para qué. Va con el porqué y un ejemplo.
+    if (respuesta && !r.derivar && !pv && esTurno_(c.tramite)) {
+      const fN = faltantes_(cat, datos_(c), c.tramite)[0];
+      if (fN && fN.f.campo === 'fecha_nacimiento' && /fecha de nacimiento|cu[aá]ndo naci/i.test(respuesta)) {
+        const fam = !/^paciente/i.test(String((datos_(c)[ID_TRAMITE] || {}).quien_escribe || 'paciente'));
+        const ora = respuesta.split(/(?<=[.?!])\s+/).filter(function (o) { return !/fecha de nacimiento|cu[aá]ndo naci|^(listo|perfecto|bien|gracias|muy bien)[.!,]*$/i.test(o.trim()); }).join(' ').trim();
+        respuesta = (ora ? ora + ' ' : '') + txt_(fam ? 'fecha_turno_familiar' : 'fecha_turno');
+        r.pregunta_campo = 'fecha_nacimiento';
       }
     }
     if (respuesta && !r.derivar && !pv && c.tramite === 'primera_vez') {
