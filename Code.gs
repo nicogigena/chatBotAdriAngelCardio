@@ -63,7 +63,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.363';
+const BOT_VERSION = '1.9.364';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3189,6 +3189,13 @@ function pasoIA_(ctx) {
     c._fichaSigue = nuevoT;
     logError_(c.wa_id, 'pedido_en_ficha', nuevoT, String(r.respuesta || '').slice(0, 200));
   }
+  else if (c.tramite === 'primera_vez' && nuevoT === 'receta' && cat.receta && faltantes_(cat, d, 'primera_vez').some(function (x) { return x.tramite === 'primera_vez'; })) {
+    // La receta en la ficha del turno de primera vez: "también necesito recetas" en el medio no la corta (la receta va siempre al final; otro pedido,
+    // como pañales, sí cambia de trámite enseguida, por la regla CAMBIO DE TEMA). Antes pasaba a la receta, la receta pedía
+    // la ficha y el turno quedaba colgado. Sigue el turno y el pedido queda en la cola (la receta, al final).
+    const pP = pendientesList_(c); if (pP.indexOf(nuevoT) < 0) { pP.push(nuevoT); c.pendientes = JSON.stringify(recetaAlFinal_(pP)); }
+    logError_(c.wa_id, 'pedido_en_ficha', nuevoT, String(r.respuesta || '').slice(0, 200));
+  }
   else if (nuevoT && cat[nuevoT] && nuevoT !== c.tramite && !(cat[nuevoT] || {}).ficha) {
     const pend = pendientesList_(c).filter(function (x) { return x !== nuevoT; });
     if (c.tramite && cat[c.tramite] && d[c.tramite] && Object.keys(d[c.tramite]).length && faltantes_(cat, d, c.tramite).some(function (x) { return x.tramite === c.tramite; }) && pend.indexOf(c.tramite) < 0) pend.push(c.tramite);
@@ -5254,7 +5261,8 @@ function otroAntesDeReceta_(c, d, cat, r) {
 }
 function colaPedidos_(c, d, cat, r) {
   const ped = (Array.isArray(r.pedidos) ? r.pedidos : []).map(String).filter(function (x, i, a) { return cat[x] && x !== ID_TRAMITE && !(cat[x] || {}).ficha && a.indexOf(x) === i; });
-  if (ped.length < 2 && !pendientesList_(c).length) return;
+  // Un solo pedido distinto del trámite en curso también va a la cola: "necesito recetas" en medio de la ficha llegaba como pedidos = [receta] y se perdía
+  if (ped.length < 2 && !pendientesList_(c).length && !(c.tramite && ped.length === 1 && ped[0] !== c.tramite)) return;
   const hoy = Date.now() - 12 * 3600000, hechos = (Array.isArray(d._pedidos) ? d._pedidos : []).filter(function (x) { return Number(x.ts) > hoy; }).map(function (x) { return x.t; });
   const actual = String(r.tramite || c.tramite || ''), espera = String(d._espera || '');
   const conTurno = [actual, espera, String(c.tramite || '')].concat(hechos).some(esTurno_); // ya hay un turno en curso o pedido hoy: no se encola el otro tipo
