@@ -93,7 +93,9 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 ### Turnos (primera vez y control)
 - **Pablo asigna el turno sin escribirle al paciente.** El mail trae arriba la tarjeta "Para dar el turno" (`turnoDatos_`) con lo que carga en su sistema: nombre, DNI, nacimiento, sexo, estado civil, escolaridad, teléfono, domicilio, afiliado, modalidad y disponibilidad. Lo que no está en la charla sale de la ficha (la del bot o la hoja Fichas). Lo que falta va en rojo. El asunto dice la modalidad.
 - **Demoras:** presencial, hoy más de un mes; virtual, 1 a 2 semanas (Conocimiento). Se avisan apenas elige la modalidad, en el mismo mensaje que pide la disponibilidad. Si la IA no lo dijo, el código suma `demora_presencial` o `demora_virtual` (una vez por trámite, `_demora_avisada`).
-- **Disponibilidad con precisión:** días y horario, para dar el turno lo antes posible. Si es vaga, el bot insiste una sola vez.
+- **Disponibilidad con precisión:** días y horario, para dar el turno lo antes posible. Si contesta "cuando sea", se anota así y no se insiste (Nico, 2 de diciembre).
+- **Sin DNI (fuera de cápita):** el mail dice "111111 (Sin DNI - extra cápita)", que es lo que Pablo carga; no se le pide. **La fecha de nacimiento sí:** es obligatoria solo en `primera_vez` y `control` (fila en Tramites que marca el campo de identificación), así que el bot la pide al final únicamente si el padrón no la trajo.
+- **Nombre y apellido van juntos** en un solo campo: Pablo los separa a mano (partirlos automáticamente falla con nombres compuestos).
 
 ### Hojas
 - **Configuración:** Config, Reglas y Conocimiento (el prompt del bot), Tramites (campos de cada trámite), Textos (textos que pisan los del código), Respuestas (respuestas rápidas del hub), Medicamentos.

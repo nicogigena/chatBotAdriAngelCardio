@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.351';
+const BOT_VERSION = '1.9.352';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -129,7 +129,7 @@ const TXT = {
   cierre_pablo: 'Muchas gracias, ya tengo todo. Pablo le va a escribir por este chat para darle una respuesta.',
   cierre_adriana: 'Muchas gracias, ya tengo todo. Se lo paso a la Dra. Angel y le escribimos por este chat.',
   // Demoras de los turnos: se avisan apenas elige la modalidad (si la IA no lo dijo, lo suma el código), así elige sabiendo y deja la disponibilidad
-  demora_presencial: 'Le cuento que hoy los turnos presenciales tienen una demora de más de un mes. Igual Pablo le va a asignar el primero que haya.',
+  demora_presencial: 'Le cuento que hoy los turnos presenciales tienen una demora de más de un mes. Igual Pablo le puede asignar el primero que haya.',
   demora_virtual: 'Los turnos virtuales suelen salir en 1 o 2 semanas.',
   pablo_toma: 'Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   urgencia: 'Por este chat no podemos atender urgencias ni dar turnos en el día. Si los síntomas son fuertes o empeoran, comuníquese ahora con PAMI al 138 o vaya a la guardia más cercana. Igual sigo con su consulta.',
@@ -5157,7 +5157,8 @@ function turnoDatos_(c, t, d, id, val) {
   const afil = id.nro_afiliado ? id.nro_afiliado + (id.par ? '/' + id.par : '') : '';
   const tel = deFicha('telefono'), wa = telChat_(c.wa_id);
   return [
-    ['Nombre y apellido', id.nombre_apellido || ''], ['DNI', id.dni || deFicha('dni')], ['Fecha de nacimiento', id.fecha_nacimiento || deFicha('fecha_nacimiento')],
+    // sin DNI (fuera de cápita) Pablo carga 111111: no hace falta pedirlo
+    ['Nombre y apellido', id.nombre_apellido || ''], ['DNI', id.dni || deFicha('dni') || '111111 (Sin DNI - extra cápita)'], ['Fecha de nacimiento', id.fecha_nacimiento || deFicha('fecha_nacimiento')],
     ['Sexo', deFicha('sexo')], ['Estado civil', deFicha('estado_civil')], ['Escolaridad', deFicha('escolaridad')],
     ['Teléfono', tel && tel.replace(/\D/g, '').slice(-8) !== String(c.wa_id).slice(-8) ? tel + ' (WhatsApp: ' + wa + ')' : wa],
     ['Domicilio', deFicha('direccion')], ['Afiliado PAMI', afil],

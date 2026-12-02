@@ -55,6 +55,6 @@ eq((m.htmlBody.match(/Lunes y miércoles a la mañana/g)||[]).length,1,'la dispo
 eq(/PARA DAR EL TURNO[\s\S]*- Disponibilidad: Lunes y miércoles a la mañana/.test(m.body),true,'también en el texto plano');
 // lo que falta se ve
 R(`__mails.length=0; fichaFila_=function(){return null;}; delete C.c._datos; C.c.datos=JSON.stringify({identificacion:{nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000'},primera_vez:{modalidad:'Presencial',disponibilidad:'cualquier día'}}); mailSolicitud_({c:C.c},'primera_vez','Pablo');`);
-eq(/- DNI: \(falta\)/.test(R('__mails[0].body')),true,'lo que falta queda marcado');
+eq([/- DNI: 111111 \(Sin DNI - extra cápita\)/.test(R('__mails[0].body')),/- Fecha de nacimiento: \(falta\)/.test(R('__mails[0].body'))],[true,true],'sin DNI: 111111 para cargar; lo demás que falta queda marcado');
 eq(R(`turnoDatos_(C.c,'receta',{},{},{})`),null,'otros trámites: sin tarjeta');
 console.log(ok+' ok, '+fail+' fallas');
