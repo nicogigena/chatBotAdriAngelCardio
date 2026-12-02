@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.349';
+const BOT_VERSION = '1.9.350';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -493,6 +493,7 @@ function probarMailTodo() {
  *  que salía de una acción del hub llegaba desde esa cuenta. Con MAIL_CUENTA (la cuenta del consultorio), si quien ejecuta es otra,
  *  el mail queda en la hoja ColaMails y lo manda el disparador colaWebhook (que corre como la cuenta del consultorio) en menos de un minuto. */
 function mail_(to, asunto, cuerpo, html) {
+  paso_('mandar mail');
   const opt = (typeof to === 'object' && to) ? to : { to: to, subject: asunto, body: cuerpo };
   if (html && typeof to !== 'object') opt.htmlBody = html;
   opt.name = String(prop_('MAIL_NOMBRE') || 'Consultorio Dra. Angel');
@@ -661,7 +662,8 @@ function alerta_(clave, asunto, cuerpo, segundos) {
 
 function logError_(wa, origen, codigo, detalle) {
   if (EX_SIN_ESCRIBIR) return; // en un examen no se ensucia la hoja Errores
-  try { sheet_('Errores').appendRow([new Date(), String(wa || ''), origen, String(codigo || ''), String(detalle || '').slice(0, 500)]); } catch (e) { console.error(e); }
+  const fila = [new Date(), String(wa || ''), origen, String(codigo || ''), String(detalle || '').slice(0, 500)];
+  try { sheet_('Errores').appendRow(fila); } catch (e) { console.error(e); cajaGuardar_(fila); } // la planilla no respondió: la pasa colaWebhook
 }
 
 /** Quién firma en el hub según a quién le llega el mail (el link abre el hub con esa firma elegida). */
@@ -809,8 +811,46 @@ function diferirIA_(ctx) {
   ctx.pendientes.push({ wa: String(ctx.c.wa_id), mid: ctx.mid, ya: true, fl: fl });
 }
 
-/** Marca qué está haciendo la ejecución que tiene el candado, para ver en la hoja Errores dónde se colgó si pasa. */
-function paso_(t) { try { CacheService.getScriptCache().put('paso', Date.now() + '|' + t, 900); } catch (x) {} }
+/* Rastro de la ejecución: cada paso con el segundo en que empezó y el paciente. Queda en memoria para los registros de error y de lentitud y,
+ * si esta ejecución tiene el candado general, también en la caché: si se cuelga, colaWebhook lo lee y avisa dónde quedó. Antes solo se
+ * guardaba el último paso, sin paciente, y lo pisaban ejecuciones sin candado (un turno de IA de otro paciente). */
+var RASTRO = [], RASTRO_T0 = Date.now(), RASTRO_WA = '', RASTRO_ULT = 0, CON_CANDADO = false;
+function rastroNuevo_() { RASTRO = []; RASTRO_T0 = Date.now(); RASTRO_WA = ''; RASTRO_ULT = 0; }
+function paso_(t, wa) {
+  if (wa) RASTRO_WA = String(wa);
+  const ahora = Date.now(), ult = RASTRO[RASTRO.length - 1];
+  if (ult && ult.t === t && ahora - RASTRO_ULT < 3000) return; // el mismo paso muy seguido (leer Chats varias veces): no se repite
+  RASTRO.push({ t: t, s: ahora - RASTRO_T0 }); if (RASTRO.length > 40) RASTRO.splice(0, RASTRO.length - 40);
+  RASTRO_ULT = ahora;
+  if (CON_CANDADO) { try { CacheService.getScriptCache().put('paso', ahora + '|' + t + (RASTRO_WA ? ' (paciente +' + RASTRO_WA + ')' : '') + ' | ' + rastroTxt_(10), 900); } catch (x) {} }
+}
+/** "leer Chats 0.1s › anotar en Mensajes 0.4s › …": en qué segundo de la ejecución empezó cada paso. */
+function rastroTxt_(n) { return RASTRO.slice(-(n || 15)).map(function (p) { return p.t + ' ' + (p.s / 1000).toFixed(1) + 's'; }).join(' › ') + ' | total ' + ((Date.now() - RASTRO_T0) / 1000).toFixed(1) + 's'; }
+/** El paso guardado en la caché, legible: "hace 95 s: anotar en Mensajes (paciente +54…) | pasos…". */
+function pasoLegible_(v) { const m = String(v || '').match(/^(\d+)\|([\s\S]*)$/); return m ? 'hace ' + Math.round((Date.now() - Number(m[1])) / 1000) + ' s: ' + m[2] : (v || '?'); }
+
+/* Caja negra: un error que no se pudo anotar en la hoja Errores (la planilla colgada, que suele ser justo la causa) queda en la caché y lo pasa
+ * colaWebhook al minuto siguiente. Antes, un doPost que fallaba así terminaba en "Failed" sin dejar nada: Meta lo llama sin sesión y Apps
+ * Script no muestra los registros de esas ejecuciones en el panel Ejecuciones. */
+function cajaGuardar_(fila) {
+  try {
+    const ca = CacheService.getScriptCache(), l = JSON.parse(ca.get('caja') || '[]');
+    l.push([Number(fila[0]) || Date.now()].concat(fila.slice(1).map(function (x) { return String(x == null ? '' : x).slice(0, 900); })));
+    ca.put('caja', JSON.stringify(l.slice(-30)), 21600);
+  } catch (x) { try { console.error('caja negra: ' + x); } catch (y) {} }
+}
+/** colaWebhook: pasa a Errores lo que quedó en la caja negra, y avisa por mail si una ejecución murió con un error. */
+function cajaVaciar_() {
+  if (EX_SIN_ESCRIBIR) return;
+  const ca = CacheService.getScriptCache(), v = ca.get('caja'); if (!v) return;
+  let l = []; try { l = JSON.parse(v) || []; } catch (x) {}
+  ca.remove('caja'); if (!l.length) return;
+  try { sheet_('Errores').getRange(sheet_('Errores').getLastRow() + 1, 1, l.length, 5).setValues(l.map(function (r) { return [new Date(r[0]), r[1], r[2], r[3], ('(anotado después: la planilla no respondía) ' + r[4]).slice(0, 500)]; })); }
+  catch (e) { cajaVolver_(l); return; } // sigue colgada: vuelve a la caja para la próxima vuelta
+  const murio = l.filter(function (r) { return r[3] === 'falló'; })[0];
+  if (murio) alerta_('caja_fallo', 'El bot tuvo un error y no pudo anotarlo', 'Una ejecución falló' + (murio[1] ? ' con el paciente +' + murio[1] : '') + '. Revisá si le contestó, y si no, respondele desde el hub.\n\n' + String(murio[4]).slice(0, 600), 900);
+}
+function cajaVolver_(l) { try { const ca = CacheService.getScriptCache(), a = JSON.parse(ca.get('caja') || '[]'); ca.put('caja', JSON.stringify(l.concat(a).slice(-30)), 21600); } catch (x) {} }
 
 /** Llamadas a la IA de esta ejecución (cada ejecución de Apps Script tiene sus propias variables, así que no se mezclan turnos). */
 let IA_CALLS = 0, IA_ROLES = [], IA_USD = 0;
@@ -883,7 +923,19 @@ function drenarCola_() {
   return pend;
 }
 
+/** Todo error que se escape de doPost queda en la caja negra, con los pasos y el paciente, y se vuelve a tirar: como antes, Meta ve el error. */
 function doPost(e) {
+  rastroNuevo_(); CON_CANDADO = false;
+  try { return doPostAdentro_(e); }
+  catch (err) {
+    const det = short_(String(err && err.stack || err), 600) + ' | Pasos: ' + rastroTxt_(15);
+    try { console.error(det); } catch (x) {}
+    cajaGuardar_([Date.now(), RASTRO_WA, 'doPost', 'falló', det]); // no se intenta la hoja: si la planilla está colgada, se colgaría otra vez
+    throw err;
+  }
+  finally { CON_CANDADO = false; }
+}
+function doPostAdentro_(e) {
   const tDo = Date.now();
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return ok_(); }
@@ -917,7 +969,7 @@ function doPost(e) {
     return ok_();
   }
   const lockMs = Date.now() - t0;
-  cache.put('lockini', String(Date.now()), 600);
+  cache.put('lockini', String(Date.now()), 600); CON_CANDADO = true;
   let pendientes = [];
   let estadoDo = 'ok';
   try {
@@ -928,16 +980,18 @@ function doPost(e) {
   catch (err) { // antes solo quedaba en el registro de Apps Script: ahora también en la hoja Errores y con aviso
     estadoDo = 'error';
     console.error(err && err.stack ? err.stack : err);
-    logError_(nuevos[0] ? nuevos[0].from : '', 'doPost', 'error', short_(String(err), 300));
+    logError_(nuevos[0] ? nuevos[0].from : '', 'doPost', 'error', short_(String(err), 300) + ' | Pasos: ' + rastroTxt_(12));
     alerta_('dopost_error', 'El bot tuvo un error al procesar un mensaje', short_(String(err), 300) + (nuevos[0] ? '\nPaciente +' + nuevos[0].from + ': revisá si le contestó, y si no, respondele desde el hub.' : ''), 600);
   }
   finally {
+    paso_('guardar la planilla (flush)');
     try { SpreadsheetApp.flush(); } catch (x) {}
     try { cache.remove('lockini'); } catch (x) {}
     try { lock.releaseLock(); } catch (x) {}
+    CON_CANDADO = false;
   }
   const dur = Date.now() - t0;
-  if (dur > 25000) logError_(nuevos[0] ? nuevos[0].from : '', 'lock', 'lento', 'Tuvo el candado ' + Math.round(dur / 1000) + ' s. Último paso: ' + (cache.get('paso') || '?'));
+  if (dur > 25000) logError_(nuevos[0] ? nuevos[0].from : '', 'lock', 'lento', 'Tuvo el candado ' + Math.round(dur / 1000) + ' s. Pasos: ' + rastroTxt_(15));
   met_({ wa_id: nuevos[0] ? nuevos[0].from : '', evento: 'doPost', dur_ms: Date.now() - tDo, lock_ms: lockMs, estado: estadoDo, detalle: 'nuevos=' + nuevos.length + ' pend=' + pendientes.length });
   pendientes.forEach(function (pd) { iaDiferida_(pd, lock); });
   return ok_();
@@ -947,6 +1001,8 @@ function ok_() { return ContentService.createTextOutput('ok'); }
 
 /** Cada minuto: procesa la cola y avisa si una ejecución lleva demasiado con el candado. */
 function colaWebhook() {
+  rastroNuevo_(); CON_CANDADO = false;
+  try { cajaVaciar_(); } catch (e) { console.error('caja negra: ' + e); }
   try { marcarVersion_(); } catch (e) {}
   try { enviarColaMails_(); } catch (e) { console.error('cola mails: ' + e); }
   try { enviarProgramados_(); } catch (e) { console.error('programados: ' + e); }
@@ -956,8 +1012,8 @@ function colaWebhook() {
     if (li && Date.now() - li > 120000 && !cache.get('cuelgue_avisado')) {
       cache.put('cuelgue_avisado', '1', 900);
       const paso = cache.get('paso') || '?';
-      logError_('', 'lock', 'colgado', 'Una ejecución lleva ' + Math.round((Date.now() - li) / 1000) + ' s con el candado. Último paso: ' + paso);
-      alerta_('lock_colgado', 'El bot está trabado', 'Una ejecución tiene el candado hace más de 2 minutos. Último paso: ' + paso, 900);
+      logError_('', 'lock', 'colgado', 'Una ejecución lleva ' + Math.round((Date.now() - li) / 1000) + ' s con el candado. Último paso ' + pasoLegible_(paso));
+      alerta_('lock_colgado', 'El bot está trabado', 'Una ejecución tiene el candado hace más de 2 minutos. Último paso ' + pasoLegible_(paso), 900);
     }
   } catch (x) {}
   if (!hayQueMirar_('cola')) return; // encolar_ marca 'cola' en la caché
@@ -967,11 +1023,12 @@ function colaWebhook() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
   let pendientes = [];
-  try { cache.put('lockini', String(Date.now()), 600); pendientes = drenarCola_(); }
+  try { cache.put('lockini', String(Date.now()), 600); CON_CANDADO = true; paso_('colaWebhook: cola'); pendientes = drenarCola_(); }
   finally {
     try { SpreadsheetApp.flush(); } catch (x) {}
     try { cache.remove('lockini'); } catch (x) {}
     try { lock.releaseLock(); } catch (x) {}
+    CON_CANDADO = false;
   }
   pendientes.forEach(function (pd) { iaDiferida_(pd, lock); });
 }
@@ -1024,6 +1081,7 @@ function iaDiferida_(pd, lock) {
     }
     if (Date.now() - tLk > 2000) met_({ wa_id: pd.wa, evento: 'iaDiferida', dur_ms: Date.now() - tLk, lock_ms: Date.now() - tLk, estado: 'espera_lock', detalle: 'mid=' + pd.mid });
     const tT = Date.now();
+    paso_('turno de IA', pd.wa);
     EN_TURNO_CHAT = true;
     try { iaTurno_(pd); }
     finally {
@@ -1031,12 +1089,12 @@ function iaDiferida_(pd, lock) {
       try { SpreadsheetApp.flush(); } catch (x) {}
       chatUnlock_(pd.wa, tok);
     }
-    if (Date.now() - tT > 60000) logError_(pd.wa, 'turno', 'lento', 'El turno de este paciente tardó ' + Math.round((Date.now() - tT) / 1000) + ' s (los demás no esperan).');
+    if (Date.now() - tT > 60000) logError_(pd.wa, 'turno', 'lento', 'El turno de este paciente tardó ' + Math.round((Date.now() - tT) / 1000) + ' s (los demás no esperan). Pasos: ' + rastroTxt_(15));
     // lo que quedó en cola mientras tanto sale ahora (con el candado general, un momento), no un minuto después con el disparador
     let pendCola = [];
     if (cache.get('cola') && lock.tryLock(3000)) { try { pendCola = drenarCola_(); } finally { try { SpreadsheetApp.flush(); } catch (x) {} try { lock.releaseLock(); } catch (x) {} } }
     pendCola.forEach(function (x) { iaDiferida_(x, lock); });
-  } catch (err) { console.error('IA diferida: ' + (err && err.stack ? err.stack : err)); try { logError_(pd && pd.wa, 'ia_diferida', 'error', short_(String(err), 300)); alerta_('iadif_' + (pd && pd.wa), 'El bot no pudo contestar un mensaje', 'Paciente +' + (pd && pd.wa) + ': falló la respuesta de la IA y puede haber quedado sin contestar. Respondele desde el hub.\nError: ' + short_(String(err), 300), 1800); } catch (x) {} } // antes solo a la consola
+  } catch (err) { console.error('IA diferida: ' + (err && err.stack ? err.stack : err)); try { logError_(pd && pd.wa, 'ia_diferida', 'error', short_(String(err), 300) + ' | Pasos: ' + rastroTxt_(12)); alerta_('iadif_' + (pd && pd.wa), 'El bot no pudo contestar un mensaje', 'Paciente +' + (pd && pd.wa) + ': falló la respuesta de la IA y puede haber quedado sin contestar. Respondele desde el hub.\nError: ' + short_(String(err), 300), 1800); } catch (x) {} } // antes solo a la consola
 }
 
 /** ¿Este número ya aceptó el uso de sus datos? Caché de 6 h; si no está, se lee el chat (solo lectura, fuera del candado). */
@@ -1064,12 +1122,14 @@ function procesar_(body) {
       (v.messages || []).forEach(function (m) {
         try {
           if (cache.get('m' + m.id)) return;
+          paso_('mensaje ' + (m.type || '?'), m.from);
           const p = parseMsg_(m);
           if (!p) { cache.put('m' + m.id, '1', 21600); return; }
           if (botonViejo_(m.from, p.btn)) { cache.put('m' + m.id, '1', 21600); console.log('Botón de una pregunta anterior, se ignora: ' + p.btn); return; } // doble toque o botón viejo: no cuenta como respuesta
           try { cache.put('ult_' + m.from, m.id, 3600); } catch (x) {}
           const ctx = upsertChat_(m.from, nombres[m.from]);
           ctx.mid = m.id; ctx.pendientes = pendientes;
+          paso_('atender el mensaje');
           onInbound_(ctx, m, p);
           saveChat_(ctx);
           cache.put('m' + m.id, '1', 21600); // procesado recién ahora: si la ejecución muere a mitad de camino, el reintento de Meta no se descarta (antes se marcaba al empezar)
@@ -2280,6 +2340,7 @@ function filaDesde_(sh, last, desde) {
   return tope;
 }
 function iaHistorial_(wa, desde, max) {
+  paso_('leer el historial (Mensajes)');
   const sh = sheet_('Mensajes');
   const last = sh.getLastRow();
   const out = [];
@@ -6150,6 +6211,7 @@ function short_(s, n) {
 function bump_() { CacheService.getScriptCache().put('v', String(Date.now()), 21600); }
 
 function chatRow_(wa) {
+  paso_('leer Chats');
   const sh = sheet_('Chats');
   const last = sh.getLastRow();
   if (last < 2) return null;
@@ -6196,6 +6258,7 @@ function chatCopia_(c) { const o = {}; H_CHAT.forEach(function (k) { o[k] = c[k]
 /** Guarda el chat. Si se sabe cómo estaba al leerlo (_base), mezcla: lo que cambió otro desde entonces (el hub tomó el chat, llegó un mensaje)
  *  y este turno no tocó, queda como lo dejó el otro; en datos, lo mismo clave por clave. Busca la fila por número (por si se movió). */
 function saveChat_(ctx) {
+  paso_('guardar el chat');
   return conCandado_(function () {
     const c = ctx.c;
     if (c._datos) c.datos = JSON.stringify(c._datos);
@@ -6256,6 +6319,7 @@ function textoCelda_(v) {
 
 var MSG_HDR_OK = false;
 function logMsg_(o) {
+  paso_('anotar en Mensajes');
   formatoTexto_();
   const sh = sheet_('Mensajes');
   if (!MSG_HDR_OK) { try { if (sh.getLastColumn() < H_MSG.length) sh.getRange(1, 1, 1, H_MSG.length).setValues([H_MSG]).setFontWeight('bold'); } catch (e) {} MSG_HDR_OK = true; } // hoja vieja: suma las columnas nuevas
@@ -7809,6 +7873,7 @@ function rcRecienEnviada_(c) { const a = datos_(c)._receta_ant; return !!a && Da
 
 /** Últimos mensajes de un chat con quién los escribió (paciente, bot o equipo). */
 function ultimosMsgs_(wa, n) {
+  paso_('leer Mensajes');
   const sh = sheet_('Mensajes');
   const last = sh.getLastRow();
   const out = [];

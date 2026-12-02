@@ -250,6 +250,11 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 
 ---
 
+### Seguimiento de errores (desde la 1.9.350)
+- **Los `doPost` no tienen registros en el panel Ejecuciones:** Meta los llama sin sesión y Apps Script no los muestra. Todo lo que haga falta saber de ellos tiene que quedar en la hoja Errores.
+- **Rastro (`paso_`, `rastroTxt_`):** cada paso de la ejecución queda con el segundo en que empezó y el paciente ("leer Chats 0.1s › anotar en Mensajes 0.4s › …"). Va en los registros de error y en los de lentitud (`lento`). Con el candado general, también en la caché, para que `colaWebhook` diga dónde quedó una ejecución colgada.
+- **Caja negra (`cajaGuardar_`, `cajaVaciar_`):** si la hoja Errores no responde (la planilla colgada, que suele ser la causa), el error queda en la caché y `colaWebhook` lo pasa a la hoja al minuto siguiente, marcado "(anotado después)". Un error que se escapa de `doPost` va a la caja negra y se vuelve a tirar, para que Meta siga viendo el error como antes.
+
 ## 13. Convenciones de código
 
 - **Comentarios en español que explican el porqué,** muchas veces con lo que pasaba antes ("antes se perdía todo", "un paciente escribió X y pasó Y"). Mantené ese estilo: es lo que permite entender por qué hay una regla rara.
@@ -268,6 +273,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - Que Meta apruebe `gestion_lista`, `receta_emitida` y `orden_emitida` (Utilidad, Spanish (ARG), sin botones). Los cuerpos están en `AVISO_LISTO_TXT`, `AVISO_RECETA_TXT` y `AVISO_ORDEN_TXT`.
 - Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `LIMITE_USD_CLIENTE_DIA` = 1.5, `LIMITE_IA_DIA` = 150, `MODELO_RECETA_CORTA` = haiku.
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
+- **Separar la hoja Mensajes por mes.** Nico lo quiere hacer, pero dijo "no lo hagamos aún" (2 de diciembre). No arrancarlo sin que lo pida.
 - Subir al repo `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs` (los usan algunas pruebas).
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
 
