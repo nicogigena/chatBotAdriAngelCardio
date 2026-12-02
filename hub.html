@@ -621,10 +621,12 @@ function abrir(wa) {
   var enMem = S.cacheMsgs[wa];
   if (enMem) { pintarMsgs(conViejos(wa, enMem)); $('msgs').scrollTop = $('msgs').scrollHeight; S.ultimoEsPaciente = enMem.length && enMem[enMem.length - 1].dir === 'in'; S.ultimoMsgsKey = enMem.length + '|' + (enMem.length ? enMem[enMem.length - 1].id + enMem[enMem.length - 1].estado : ''); } // al instante lo que ya había; abajo se actualiza
   else $('msgs').innerHTML = '<div class="vacio">Cargando…</div>';
+  // El borrador de este chat va ANTES de pintar la cabecera: con la ventana de 24 h cerrada, pintarAviso24 pasa lo que haya en la caja
+  // al mensaje del aviso, y antes ahí quedaba todavía el borrador del chat anterior (el mensaje para un paciente podía salirle a otro)
+  if (antes !== wa) ponerBorrador(wa);
   pintarCabecera(); pintarChats(); pintarRapidas();
   var cL = chatSel(); if (cL && cL.no_leidos) run('hubMarcarLeido', [wa], function () {}, function () {}); // en paralelo: no demora la carga
   cargarMsgs(true);
-  if (antes !== wa) ponerBorrador(wa);
 }
 $('volver').addEventListener('click', function () { clearTimeout(S.tBorr); guardarBorrador(S.sel); $('app').classList.remove('abierto'); S.sel = null; pintarChats(); });
 
