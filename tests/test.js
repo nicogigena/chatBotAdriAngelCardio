@@ -102,11 +102,11 @@ eq(R(`__sent[__sent.length-1]`), 'Antes de terminar me falta un dato. ¿Me pasa 
 eq(R(`Array.isArray(__sysUlt) && __sysUlt[0].text.indexOf('R')===0 && /marcaste listo=true/.test(__sysUlt[__sysUlt.length-1].text)`), true, 'la consulta extra conserva reglas y contexto');
 // completa insumos (mail incluido) y vuelve a primera_vez
 R(`var __dF=JSON.parse(C.c.datos); __dF.identificacion.ficha_clinica='si (planilla)'; C.c.datos=JSON.stringify(__dF); delete C.c._datos;`); // con ficha: cierra directo (sin ficha, ver ficha.js)
-sim([{ respuesta: 'Gracias, Natalia le escribe.', listo: true, derivar: false, datos: { mail: 'x@y.com', domicilio_entrega: 'Calle 1', peso: '70', situacion: 'Crónico', incontinencia: 'Severo', autonomia: 'Dependiente', intolerancia: 'No', vive_en: 'En domicilio vive solo' } }]);
+sim([{ respuesta: 'Gracias, Natalia le escribe.', listo: true, derivar: false, datos: { mail: 'x@y.com', domicilio_entrega: 'Calle 1', peso: '70', situacion: 'Crónico', incontinencia: 'Severo', autonomia: 'Dependiente', intolerancia: 'No', vive_en: 'En domicilio vive solo' } }, { resumen: 'Pide pañales.' }, { respuesta: '¿Qué días y horarios le quedan cómodos para el turno?', listo: false, derivar: false, datos: {} }]); // 1.9.365: sigue directo con el turno
 R(`pasoIA_(C)`);
 eq(R(`__sol[__sol.length-1]`), 'insumos:nueva', 'solicitud de insumos');
 eq(R(`__notes[__notes.length-1]`), 'Nueva solicitud: insumos -> Natalia', 'aviso a Natalia');
-eq(R(`[C.c.tramite, C.c.pendientes]`), ['', '["primera_vez"]'], '1.9.291: cierra y el pendiente queda en la cola (se le ofrece seguir)');
+eq(R(`[C.c.tramite, C.c.pendientes]`), ['primera_vez', ''], '1.9.365: cierra y sigue directo con el pendiente (antes se le ofrecía seguir con botones)');
 eq(R(`__sent.some(function(x){return /Seguimos con|dejado a medias/.test(x)})`), false, 'no ofrece seguir');
 eq(R(`JSON.parse(C.c.datos).primera_vez.peso`), '65 kg', 'primera vez conserva datos');
 // afiliado inválido

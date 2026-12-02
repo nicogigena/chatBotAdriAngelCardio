@@ -46,6 +46,7 @@
  *   PLANTILLA_PROGRAMADO    plantilla de Meta para los mensajes programados con la ventana de 24 h cerrada ({{1}} = sobre qué es; botón con payload aviso_continuar). Sin ella, usa PLANTILLA_PEDIDO
  *   PLANTILLA_PROGRAMADO_TXT el texto aprobado de esa plantilla, con {{1}} (solo para que se vea igual en el hub)
  *   PUBLICAR_TEST           "si": lo que está en "test" en las hojas (y las recetas por chat) vale para todos los pacientes. "no" o vacío: vuelve atrás
+ *   PEDIDO_ENCADENAR        "no": al cerrar un pedido, vuelve a preguntar "¿Seguimos con eso ahora?" con botones. Por defecto sigue directo con el próximo de la cola
  *   RECETA_DIAS             "si": se vuelve a preguntar para cuántos días le quedan remedios. Por defecto no: las recetas salen en 24 h y la pregunta solo sumaba un mensaje
  *   RECETA_CORTA            "no" para volver a la lista de a un remedio y de a un dato (por defecto, lo que falta de todos va en un solo mensaje y la lista se confirma una vez, al final)
  *   RECETA_FOTO_REPITE      "no": cuando repite un remedio igual que la vez anterior, no se pide la foto de la caja (por defecto se pide siempre)
@@ -63,7 +64,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.364';
+const BOT_VERSION = '1.9.365';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -395,7 +396,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO PEDIDO_ENCADENAR RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -2904,6 +2905,7 @@ function recuperarDicho_(wa, f) {
 
 /** Un turno de conversación: llama a la IA, guarda los datos, cambia de trámite si hace falta, cierra o deriva. */
 function pasoIA_(ctx) {
+  ctx._enPaso = true; // cerrarTramite_ sigue solo con el próximo pedido únicamente desde la charla del bot
   try { TEST_CHAT = testActivo_(ctx.c); } catch (e) { TEST_CHAT = false; } // también cuando la IA corre después (cola, espera)
   const c = ctx.c;
   const cat = catalogo_();
@@ -2918,7 +2920,8 @@ function pasoIA_(ctx) {
   }
   const msgs = iaHistorial_(c.wa_id, Number(c.sesion_ts) || 0);
   if (!msgs.length) return;
-  if (msgs[msgs.length - 1].role !== 'user') {
+  if (c._sigueAuto) msgs.push({ role: 'user', content: '[El sistema: la solicitud anterior ya se mandó y el paciente ya lo sabe. Seguí ahora con ' + (PEDIDO_CORTO[c._sigueAuto] || etiquetaPedido_(c._sigueAuto)) + ', que también había pedido: hacé solo la primera pregunta, sin saludar, sin agradecer y sin repetir lo anterior.]' });
+  else if (msgs[msgs.length - 1].role !== 'user') {
     // Después de leer la credencial, el sistema ya mandó el número: el último mensaje es nuestro y hay que seguir igual
     if (!CacheService.getScriptCache().get('afilfoto_' + c.wa_id)) return;
     msgs.push({ role: 'user', content: '[El sistema ya le mostró el número de afiliado leído de la foto. Seguí con la próxima pregunta.]' });
@@ -3539,7 +3542,24 @@ function pasoIA_(ctx) {
     // (y el ejemplo de respuesta en alimentación) y, en antecedentes, una sola pregunta más por lo que falte. La IA a veces la partía en una por
     // enfermedad ("¿familiar con cáncer?", después "¿demencia?") o sacaba el ejemplo ("cuénteme cómo come en una semana común"): más mensajes y
     // respuestas que después no se podían repartir.
+    // Pregunta de un tema que no toca: la IA saltó a alimentación con antecedentes familiares, vacunas y hábitos sin contestar (y el aviso de la
+    // mitad no salía, porque la ficha seguía en salud). Si el que toca es un bloque armado por código, va esa pregunta; si no, lo rehace el modelo mayor.
     if (respuesta && !r.listo && !r.derivar && !pv && (c.tramite === 'primera_vez' || c.tramite === FICHA_T)) {
+      try {
+        const fO = faltantes_(cat, datos_(c), c.tramite)[0], ultO = String(respuesta).split(/\|\|?/).pop();
+        const trO = function (k) { const f = cat[c.tramite].campos.filter(function (x) { return x.campo === k; })[0]; return f ? parseInt(f.tramo, 10) || 0 : 0; };
+        const saltoA = fO && fO.tramite === c.tramite && /\?/.test(ultO) ? Object.keys(BLOQUE_ITEMS).filter(function (k) { return trO(k) > (parseInt(fO.f.tramo, 10) || 0) && bloqueAbierto_(k, ultO); })[0] : '';
+        if (saltoA) {
+          logError_(c.wa_id, 'fuera_de_orden', fO.f.campo + ' -> ' + saltoA, respuesta.slice(0, 300));
+          const pO = preguntaBloque_(c, cat, respuesta, true);
+          if (pO) { respuesta = pO; r.pregunta_campo = ''; }
+          else {
+            const sysO = sysMas_(systemIA_(c, cat), 'IMPORTANTE: tu mensaje preguntaba por un tema que todavía no toca. Seguí el orden de la ficha: preguntá ahora por ' + fO.f.campo + ' (' + fO.f.tramo + '), con su guía. Si antes agradecías o comentabas algo de lo que contestó, mantenelo en pocas palabras.');
+            const rO = iaLlamar_(c.wa_id, mayor || modTurno, sysO, tools, msgs, 'fuera de orden');
+            if (rO && String(rO.respuesta || '').trim() && !(function (u) { return Object.keys(BLOQUE_ITEMS).some(function (k) { return trO(k) > (parseInt(fO.f.tramo, 10) || 0) && bloqueAbierto_(k, u); }); })(String(rO.respuesta))) { respuesta = String(rO.respuesta).trim(); r.pregunta_campo = rO.pregunta_campo || ''; }
+          }
+        }
+      } catch (e) { console.error('fuera de orden: ' + e); }
       const pB = preguntaBloque_(c, cat, respuesta);
       if (pB) { respuesta = pB; r.pregunta_campo = ''; }
     }
@@ -3603,6 +3623,7 @@ function pasoIA_(ctx) {
  * y, una vez, "Vamos por la mitad" con la posibilidad de cortar, al terminar salud y antecedentes (Nico: ahí, no más adelante; antes iba por cantidad de preguntas y salía tarde). Temas: datos básicos (tramos 1-2), salud y antecedentes (3-6),
  * alimentación y hábitos (7-8), el día a día (9-11) y, en el turno de primera vez, el turno.
  */
+const PEDIDO_CORTO = { receta: 'las recetas', insumos: 'los pañales o apósitos', primera_vez: 'el turno', control: 'el turno de control', estudios: 'la orden de estudios', derivacion_especialista: 'la derivación', otra_orden: 'la otra orden' };
 const FICHA_TEMAS = ['los datos básicos', 'salud y antecedentes', 'alimentación y hábitos', 'el día a día', 'el turno'];
 function temaFicha_(tramo) {
   if (/turno/i.test(String(tramo || ''))) return 4;
@@ -3625,6 +3646,9 @@ function avanceFicha_(c, cat) {
     const mitad = !av.mitad && av.tema <= 1 && tema >= 2;
     if (mitad) av.mitad = true;
     out.push('Listo con ' + FICHA_TEMAS[av.tema] + (mitad ? ', vamos por la mitad' : '') + '. ' + (resto.length === 1 ? 'Último tema: ' + FICHA_TEMAS[resto[0]] + '.' : 'Quedan ' + resto.length + ' temas: ' + y(resto.map(function (k) { return FICHA_TEMAS[k]; })) + '.'));
+    // Lo que pidió además queda a la vista, en el mismo mensaje: una familiar escribió tres pedidos y no supo si se habían anotado
+    const cola = (t === FICHA_T && d._espera ? [d._espera] : []).concat(pendientesList_(c)).filter(function (x, i, v) { return x && x !== t && x !== FICHA_T && v.indexOf(x) === i; });
+    if (cola.length) out.push('Después seguimos con ' + y(recetaAlFinal_(cola).map(function (x) { return PEDIDO_CORTO[x] || etiquetaPedido_(x); })) + '.');
     if (mitad) out.push('Si necesita cortar, seguimos cuando me escriba.');
   }
   av.tema = Math.max(av.tema, tema);
@@ -3737,7 +3761,7 @@ function campoCat_(cat, c, campo) {
 /** La pregunta de alimentación o de antecedentes familiares, armada por el código (ver pasoIA_). '' si no toca o la IA está hablando de otra cosa.
  *  Lo que la IA dijo antes de la pregunta (un "Gracias", el aviso de avance) queda; su pregunta se reemplaza. */
 const FAM_NOMBRE = { fam_cardiovascular: 'enfermedades del corazón', fam_diabetes: 'diabetes', fam_cancer: 'cáncer', fam_demencia: 'demencia (como Alzheimer)' };
-function preguntaBloque_(c, cat, respuesta) {
+function preguntaBloque_(c, cat, respuesta, forzar) { // forzar: la IA preguntó otro tema; si el que toca es alimentación o antecedentes familiares, va esa pregunta igual
   const t = c.tramite, d = datos_(c), dt = d[t] || {};
   if (!cat[t]) return '';
   const f1 = faltantes_(cat, d, t)[0]; if (!f1 || f1.tramite !== t) return '';
@@ -3759,12 +3783,12 @@ function preguntaBloque_(c, cat, respuesta) {
   }
   if (/^alim_/.test(campo)) {
     const alim = cat[t].campos.filter(function (f) { return /^alim_/.test(f.campo); }).map(function (f) { return f.campo; });
-    if (alim.some(lleno) || !/verdura|fruta|carne|aliment|come|comida/i.test(ult)) return ''; // ya contestó algo: lo que falte lo pregunta la IA
+    if (alim.some(lleno) || (!forzar && !/verdura|fruta|carne|aliment|come|comida/i.test(ult))) return ''; // ya contestó algo: lo que falte lo pregunta la IA
     return armar('¿Cada cuánto come' + (otro ? ' ' + pac : '') + ' estos alimentos? Verduras, frutas, carne roja, pescado, legumbres, semillas, aceites (de oliva, girasol) y sal en las comidas. Por ejemplo: verduras todos los días, pescado una vez por semana, legumbres nunca. Puede contármelo escribiendo o con un audio.');
   }
   if (/^fam_/.test(campo)) {
     const fam = BLOQUES_FICHA.fam_cardiovascular.filter(tiene), falta = fam.filter(function (k) { return !lleno(k); });
-    if (falta.length < 2 || !/famil|coraz|diabet|c[aá]ncer|demencia|alzheimer/i.test(ult)) return ''; // uno solo: lo pregunta la IA, con botones
+    if (falta.length < 2 || (!forzar && !/famil|coraz|diabet|c[aá]ncer|demencia|alzheimer/i.test(ult))) return ''; // uno solo: lo pregunta la IA, con botones
     const ses = String(c.sesion_ts || '1'), fq = d._famQ && d._famQ.s === ses ? d._famQ : { s: ses, n: 0 };
     if (fq.n >= 2) return ''; // la lista y una pregunta más, como dice la guía: no se repite sin fin
     fq.n++; d._famQ = fq; c.datos = JSON.stringify(d); delete c._datos;
@@ -5218,7 +5242,17 @@ function cerrarTramite_(ctx, t, respuesta) {
   c.tramite = ''; c.pendientes = cola.length ? JSON.stringify(cola) : '';
   c.ia_turnos = 0;
   c.nota = 'cerrado:' + t; // para que la IA no lo vuelva a empezar si después dice "gracias"
-  if (cola.length) {
+  // Sigue directo con el próximo pedido, sin "¿Seguimos con eso ahora?" (un mensaje cobrado por pedido, Nico 2 de diciembre). Solo desde la charla
+  // del bot (no desde el hub) y una vez por ejecución; PEDIDO_ENCADENAR = no vuelve a preguntar con botones.
+  if (cola.length && ctx._enPaso && !ctx._encadeno && !/^no/i.test(prop_('PEDIDO_ENCADENAR'))) {
+    ctx._encadeno = true;
+    const sigT = cola.shift();
+    c.pendientes = cola.length ? JSON.stringify(cola) : '';
+    c.tramite = sigT; c.nota = ''; c.ia_turnos = 1; c._sigueAuto = sigT;
+    c.datos = JSON.stringify(d); delete c._datos;
+    try { pasoIA_(ctx); } catch (e) { console.error('encadenar: ' + e); logError_(c.wa_id, 'encadenar', sigT, String(e)); }
+    delete c._sigueAuto;
+  } else if (cola.length) {
     d._sig = { t: cola[0], ts: Date.now() }; c.datos = JSON.stringify(d); delete c._datos;
     botButtons_(ctx, txt_('seguir_pedido').replace('{tramite}', etiquetaPedido_(cola[0])), [{ id: 'sig_si', title: 'Sí, sigamos' }, { id: 'sig_no', title: 'Ahora no' }]);
   }

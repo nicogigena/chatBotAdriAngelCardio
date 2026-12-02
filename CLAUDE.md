@@ -160,6 +160,8 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
   - **La encuesta sale igual,** sea quien sea el que mandó el último mensaje.
 - **En el hub:** se reacciona a un mensaje con ☺, y hay un aviso en gris que recuerda reaccionar cuando alcanza.
 - **La plantilla `gestion_lista`** para "ya está hecho" pasadas las 24 h.
+- **Pedidos en cola (desde la 1.9.365):** al cerrar uno, el bot sigue directo con el próximo, sin "¿Seguimos con eso ahora?" (`PEDIDO_ENCADENAR` = no vuelve a preguntar con botones). Solo desde la charla del bot, no desde el hub. El aviso de avance de la ficha suma "Después seguimos con…", en el mismo mensaje.
+- **Dirección, con quién vive y otro teléfono en una sola pregunta** (`pregunta_direccion`, 1.9.363), interpretada por Sonnet.
 - **`metricasHoy`:** muestra los mensajes del día y del mes contra los 1000 gratis, y la proyección en dólares (`MSG_COSTO_USD`, `MSG_GRATIS`).
 
 **Lo que falta, de más a menos ahorro**
