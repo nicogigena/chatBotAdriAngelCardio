@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.347';
+const BOT_VERSION = '1.9.348';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -6883,23 +6883,29 @@ function hubReaccionar(wa, msgId, emoji) {
   bump_();
   return { ok: r.ok, error: r.ok ? '' : 'WhatsApp no aceptó la reacción: ' + r.error };
 }
-function hubMarcarLeido(wa) { assertOwner_(); marcarLeido_(String(wa)); return { ok: true }; }
+/** Devuelve ok: false con reintentar: true si el bot estaba ocupado y no se pudo anotar: el hub vuelve a probar solo.
+ *  Antes respondía ok aunque no hubiera anotado nada: con el bot contestando a otro paciente (5 a 30 s con el candado tomado) el chat
+ *  quedaba sin leer y el punto verde volvía en la lista aunque se hubiera abierto y cerrado. */
+function hubMarcarLeido(wa) { assertOwner_(); const r = marcarLeido_(String(wa)); return r === 'ocupado' ? { ok: false, reintentar: true, error: 'El bot está ocupado.' } : { ok: true }; }
 
 function marcarLeido_(wa) {
   // Sin candado primero: si no hay nada sin leer (lo más común) se vuelve enseguida y abrir un chat no espera al bot
   const f0 = chatRow_(wa);
-  if (!f0 || !(Number(readChat_(f0.sh, f0.row).no_leidos) > 0)) return;
+  if (!f0 || !(Number(readChat_(f0.sh, f0.row).no_leidos) > 0)) return 'ya';
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(3000)) return; // el bot está ocupado: queda para la próxima vez, no es urgente
+  if (!lock.tryLock(10000)) return 'ocupado'; // el hub lo pide de fondo: puede esperar más, y si igual no se pudo, reintenta
+  let leidoId = '';
   try {
     const f = chatRow_(wa);
-    if (!f) return;
+    if (!f) return 'ya';
     const c = readChat_(f.sh, f.row);
-    if (!(Number(c.no_leidos) > 0)) return;
+    if (!(Number(c.no_leidos) > 0)) return 'ya';
     c.no_leidos = 0;
     writeChat_(f.sh, f.row, c);
-    if (c.ultimo_in_id) { try { api_({ messaging_product: 'whatsapp', status: 'read', message_id: c.ultimo_in_id }); } catch (e) {} }
+    leidoId = c.ultimo_in_id || '';
   } finally { lock.releaseLock(); }
+  if (leidoId) { try { api_({ messaging_product: 'whatsapp', status: 'read', message_id: leidoId }); } catch (e) {} } // fuera del candado: no frena al bot
+  return 'ok';
 }
 
 function enviarTextoEquipo_(wa, texto) {

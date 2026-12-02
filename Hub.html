@@ -298,13 +298,19 @@
   .panel.solo .prompt, .panel.solo #btnGuardar, .panel.solo .mandar, .panel.solo .vincular { display:none; }
   .mandar { display:inline-flex; gap:.3rem; align-items:center; } .mandar select { padding:.35rem; border-radius:8px; }
   .vincular { display:flex; align-items:center; gap:.5rem; margin:0 0 .7rem; } .vincular small { opacity:.7; line-height:1.25; }
+  /* Acciones de fondo: el botón queda gris con ⏳ hasta que el servidor termina; el aviso de abajo se va solo */
+  .btn.fondo, .dropmenu button.fondo { opacity:.6; cursor:progress; }
+  .btn.fondo::after, .dropmenu button.fondo::after { content:' ⏳'; }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(5.5rem + env(safe-area-inset-bottom, 0px)); width:max-content; max-width:min(92vw, 520px); background:#1b2626; color:#fff; padding:.6rem .9rem; border-radius:.6rem; font-size:.88rem; line-height:1.35; z-index:9999; box-shadow:0 4px 16px rgba(0,0,0,.25); }
+  .toast.mal { background:var(--rojo); }
+  .it2.borrando { opacity:.45; pointer-events:none; }
 </style>
 </head>
 <body>
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.41</small></h1><small id="estadoConexion">Conectando…</small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.42</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -457,6 +463,7 @@
   </div>
 </div>
 
+<div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 <div class="busca prog" id="progBox" hidden>
   <div class="caja">
     <div class="cab"><b style="flex:1">⏰ Programar mensaje</b><button class="btn" id="progCerrar" aria-label="Cerrar">✕</button></div>
@@ -513,19 +520,87 @@ function run(fn, args, ok, mal) {
   });
   r[fn].apply(r, args || []);
 }
+/* ---------- Acciones de fondo ----------
+ * Lo que se toca cambia en pantalla al instante y el servidor lo hace de fondo: antes cada botón esperaba la respuesta (2 a 10 s, y más
+ * con el bot ocupado contestando a otro paciente). Mientras tanto el botón de esa acción queda bloqueado (gris, con ⏳), también si se
+ * cambia de chat y se vuelve: la clave es acción + chat. Si se corta la conexión reintenta solo lo que se puede repetir sin duplicar nada
+ * (etiqueta, estado, leído, cancelar); lo que manda mensajes o mails no se reintenta. Si al final no se pudo, se deshace lo de la pantalla
+ * y se avisa. Arriba dice "Guardando…" mientras haya algo pendiente, y el navegador pregunta antes de cerrar la pestaña.
+ * o: { fn, args, clave, wa, btn, ya(), ok(r), mal(msg, r), repintar(), esOk(r), reintentar, silencioso, error } */
+var FONDO = { ocupado: {}, visibles: 0 };
+function fondoOcupado(clave) { return !!(clave && FONDO.ocupado[clave]); }
+function trabar(btn, clave) { if (!btn) return; var oc = fondoOcupado(clave); btn.disabled = oc; btn.classList.toggle('fondo', oc); }
+function fondoIndicador() { var n = FONDO.visibles, e = $('fondoInd'); if (!e) return; e.hidden = !n; e.textContent = n ? '· ⏳ Guardando' + (n > 1 ? ' ' + n + ' cosas' : '') + '…' : ''; }
+window.addEventListener('beforeunload', function (e) { if (FONDO.visibles) { e.preventDefault(); e.returnValue = ''; } });
+function deFondo(o) {
+  var clave = o.clave, vis = !o.silencioso, termino = false, reloj;
+  if (clave) FONDO.ocupado[clave] = (FONDO.ocupado[clave] || 0) + 1;
+  if (vis) FONDO.visibles++;
+  fondoIndicador();
+  var trabarBtn = function () { if (o.btn && (!o.wa || o.wa === S.sel)) trabar(o.btn, clave); };
+  trabarBtn();
+  if (o.ya) { try { o.ya(); } catch (e) { console.error(e); } }
+  var fin = function () {
+    if (termino) return false; termino = true; clearTimeout(reloj);
+    if (clave && !--FONDO.ocupado[clave]) delete FONDO.ocupado[clave];
+    if (vis) FONDO.visibles--;
+    fondoIndicador(); trabarBtn();
+    if (o.repintar) { try { o.repintar(); } catch (e) { console.error(e); } }
+    return true;
+  };
+  var mal = function (msg, r) { if (fin() && o.mal) o.mal(msg, r); };
+  reloj = setTimeout(function () { mal('El servidor no respondió en 90 s: puede que se haya hecho igual, revisalo antes de repetirlo.'); }, 90000);
+  var intento = function (n) {
+    run(o.fn, o.args || [], function (r) {
+      var bien = o.esOk ? o.esOk(r) : !!(r && r.ok);
+      if (!bien && r && r.reintentar && n < 5) { setTimeout(function () { intento(n + 1); }, 1500 * n); return; } // el servidor pide otra vuelta (bot ocupado)
+      if (bien) { if (fin() && o.ok) o.ok(r); } else mal((r && r.error) || o.error || 'No se pudo.', r);
+    }, function (e) {
+      if (o.reintentar && n < 3) { setTimeout(function () { intento(n + 1); }, 1500 * n); return; }
+      mal(o.error || 'No se pudo: ' + ((e && e.message) || 'revisá la conexión') + '.');
+    });
+  };
+  intento(1);
+}
+/** Aviso abajo, que se va solo: para lo que termina de fondo, también con la ventana ya cerrada o en otro chat. */
+function toast(t, mal) { var e = $('toast'); if (!e) return; e.textContent = t; e.className = 'toast' + (mal ? ' mal' : ''); e.hidden = false; clearTimeout(S.tToast); S.tToast = setTimeout(function () { e.hidden = true; }, mal ? 9000 : 3500); }
+function chatPorWa(wa) { for (var i = 0; i < S.chats.length; i++) if (S.chats[i].wa_id === wa) return S.chats[i]; return null; }
+function repintarChat(wa) { if (S.sel === wa) pintarCabecera(); pintarChats(); }
 
 /* ---------- Lista de chats ---------- */
 /* Etiquetas recién cambiadas: si llega una lista pedida antes del cambio (o mientras se guardaba), manda lo que se eligió acá hasta que el servidor lo confirme */
-S.etPend = {};
+/* Lo mismo con el estado (bot o equipo) y con el leído: una lista vieja no deshace lo que se acaba de tocar */
+S.etPend = {}; S.estPend = {}; S.leidoPend = {};
 function conEtPend(lista) {
   var now = Date.now();
   (lista || []).forEach(function (c) {
-    var p = S.etPend[c.wa_id]; if (!p) return;
-    if ((c.etiqueta || '') === p.e && p.ok) { delete S.etPend[c.wa_id]; return; }
-    if (now - p.ts > 120000) { delete S.etPend[c.wa_id]; return; }
-    c.etiqueta = p.e; c.revisar_dra = p.e === 'Revisar Dra.';
+    var p = S.etPend[c.wa_id];
+    if (p) {
+      if (((c.etiqueta || '') === p.e && p.ok) || now - p.ts > 120000) delete S.etPend[c.wa_id];
+      else { c.etiqueta = p.e; c.revisar_dra = p.e === 'Revisar Dra.'; }
+    }
+    var pe = S.estPend[c.wa_id];
+    if (pe) {
+      if ((c.estado === pe.e && pe.ok) || now - pe.ts > 120000) delete S.estPend[c.wa_id];
+      else c.estado = pe.e;
+    }
+    var pl = S.leidoPend[c.wa_id];
+    if (pl) { // el punto verde vuelve solo si el paciente escribió algo nuevo después de abrir el chat
+      if ((Number(c.ultimo_in_ts) || 0) > pl.inTs || now - pl.ts > 120000 || (pl.ok && !(c.no_leidos > 0))) delete S.leidoPend[c.wa_id];
+      else c.no_leidos = 0;
+    }
   });
   return lista || [];
+}
+/** Abrir un chat lo marca leído: el punto verde se va ya y el servidor lo anota de fondo. Antes el punto quedaba hasta que el servidor
+ *  respondía, y si el bot estaba ocupado con otro paciente el servidor no lo anotaba: el punto volvía aunque se hubiera abierto y cerrado. */
+function marcarLeidoYa(c) {
+  if (!c || !(c.no_leidos > 0)) return;
+  var wa = c.wa_id, p = { inTs: Number(c.ultimo_in_ts) || 0, ts: Date.now(), ok: false };
+  S.leidoPend[wa] = p; c.no_leidos = 0; pintarChats();
+  deFondo({ fn: 'hubMarcarLeido', args: [wa], clave: 'leido:' + wa, silencioso: true, reintentar: true,
+    ok: function () { p.ok = true; p.ts = Date.now(); },
+    mal: function () { if (S.leidoPend[wa] === p) delete S.leidoPend[wa]; } }); // no se pudo: la próxima lista lo vuelve a mostrar sin leer
 }
 function cargarChats() { run('hubChats', [], function (c) { S.chats = conEtPend(c); pintarChats(); if (S.sel) pintarCabecera(); preCargar(); }); }
 /* ---------- Abrir rápido: lo último de cada chat queda en memoria y se muestra al instante; después se actualiza ----------
@@ -628,7 +703,7 @@ function abrir(wa) {
   // al mensaje del aviso, y antes ahí quedaba todavía el borrador del chat anterior (el mensaje para un paciente podía salirle a otro)
   if (antes !== wa) ponerBorrador(wa);
   pintarCabecera(); pintarChats(); pintarRapidas();
-  var cL = chatSel(); if (cL && cL.no_leidos) run('hubMarcarLeido', [wa], function () {}, function () {}); // en paralelo: no demora la carga
+  marcarLeidoYa(chatSel()); // en paralelo: no demora la carga
   cargarMsgs(true);
 }
 $('volver').addEventListener('click', function () { clearTimeout(S.tBorr); guardarBorrador(S.sel); $('app').classList.remove('abierto'); S.sel = null; pintarChats(); });
@@ -640,14 +715,16 @@ function pintarCabecera() {
   $('convDet').innerHTML = '<a class="tel" href="https://wa.me/' + esc(c.wa_id) + '" target="_blank" rel="noopener" title="Abrir en WhatsApp">+' + esc(c.wa_id) + '</a>' +
     [c.zona, c.ficha, c.origen].filter(Boolean).map(function (x) { return ' · ' + esc(x); }).join('');
   $('btnEstado').textContent = c.estado === 'humano' ? 'Devolver al bot' : 'Tomar el chat';
+  trabar($('btnEstado'), 'estado:' + c.wa_id);
   pintarEtBoton(c);
   $('btnSeguirFicha').hidden = !/ficha incompleta|sin ficha en la hoja/.test(c.ficha || '');
   $('btnPriv').hidden = c.consentimiento !== false; avisoBot();
   pintarResponder();
+  ['btnResponder', 'btnPriv', 'btnSeguirFicha'].forEach(function (id) { trabar($(id), 'bot:' + c.wa_id); });
   var cerrada = !(c.ventana_ms > 0);
   $('aviso').hidden = !cerrada;
   $('aviso').textContent = cerrada ? 'Pasaron más de 24 h desde el último mensaje del paciente: se manda un aviso con el botón «Sí, continuar» (Meta lo cobra) y tu mensaje queda en cola: sale solo cuando el paciente responda.' : '';
-  $('btnEnviar').disabled = false; $('btnFirma').disabled = false; $('texto').disabled = false; $('btnPulir').disabled = false; $('micMsg').disabled = cerrada;
+  $('btnEnviar').disabled = cerrada && fondoOcupado('envio24:' + c.wa_id); $('btnFirma').disabled = false; $('texto').disabled = false; $('btnPulir').disabled = false; $('micMsg').disabled = cerrada;
   $('btnEnviar').querySelector('small').textContent = cerrada ? 'Con aviso, como:' : 'Enviar como:';
   pintarAviso24(c);
 }
@@ -666,38 +743,27 @@ function pintarHintReac(c) {
 }
 /** Punto verde en «Bot ▾» cuando adentro hay algo para hacer (que responda el bot o seguir la ficha). */
 function avisoBot() { $('btnDropBot').classList.toggle('aviso', !$('btnResponder').hidden || !$('btnSeguirFicha').hidden || !$('btnPriv').hidden); }
-$('btnResponder').addEventListener('click', function () {
-  var c = chatSel(); if (!c) return;
-  var b = $('btnResponder'), txt = b.textContent;
-  b.disabled = true; b.textContent = 'Respondiendo…'; mostrarError('');
-  run('hubDevolverResponder', [c.wa_id], function (r) {
-    b.disabled = false; b.textContent = txt;
-    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo.'); return; }
-    c.estado = 'bot'; S.ultimoEsPaciente = false; pintarCabecera(); cargarChats(); cargarMsgs(true);
-  }, function () { b.disabled = false; b.textContent = txt; mostrarError('No se pudo.'); });
-});
-$('btnPriv').addEventListener('click', function () {
-  var c = chatSel(); if (!c) return;
-  var b = $('btnPriv'), txt = b.textContent;
-  b.disabled = true; b.textContent = 'Enviando…'; mostrarError('');
-  run('hubEnviarPrivacidad', [c.wa_id], function (r) {
-    b.disabled = false; b.textContent = txt;
-    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo mandar.'); return; }
-    b.textContent = '✓ Enviado'; setTimeout(function () { b.textContent = txt; }, 2500);
-    c.estado = 'bot'; pintarCabecera(); cargarChats(); cargarMsgs(true);
-  }, function () { b.disabled = false; b.textContent = txt; mostrarError('No se pudo mandar.'); });
-});
-$('btnSeguirFicha').addEventListener('click', function () {
-  var c = chatSel(); if (!c) return;
-  var b = $('btnSeguirFicha'), txt = b.textContent;
-  b.disabled = true; b.textContent = 'Enviando…'; mostrarError('');
-  run('hubSeguirFicha', [c.wa_id], function (r) {
-    b.disabled = false; b.textContent = txt;
-    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo mandar.'); return; }
-    b.textContent = '✓ Enviado'; setTimeout(function () { b.textContent = txt; }, 2500);
-    c.estado = 'bot'; pintarCabecera(); cargarChats(); cargarMsgs(true);
-  }, function () { b.disabled = false; b.textContent = txt; mostrarError('No se pudo mandar.'); });
-});
+/* Que responda el bot, aviso de privacidad y seguir ficha: el chat pasa al bot en pantalla ya y el servidor manda el mensaje de fondo
+ * (no se reintenta: mandaría dos veces). Si falla, vuelve como estaba y se avisa. */
+function accionBot(id, fn, okTxt) {
+  $(id).addEventListener('click', function () {
+    var c = chatSel(); if (!c || fondoOcupado('bot:' + c.wa_id)) return;
+    var wa = c.wa_id, antes = c.estado, p = { e: 'bot', ts: Date.now(), ok: false };
+    S.estPend[wa] = p; mostrarError('');
+    deFondo({ fn: fn, args: [wa], clave: 'bot:' + wa, error: 'No se pudo mandar.',
+      ya: function () { c.estado = 'bot'; if (id === 'btnResponder') S.ultimoEsPaciente = false; repintarChat(wa); },
+      repintar: function () { repintarChat(wa); },
+      ok: function () { p.ok = true; p.ts = Date.now(); toast(okTxt); cargarChats(); if (S.sel === wa) cargarMsgs(true); },
+      mal: function (msg) {
+        if (S.estPend[wa] === p) delete S.estPend[wa];
+        var cc = chatPorWa(wa) || c; cc.estado = antes; repintarChat(wa);
+        if (S.sel === wa) { mostrarError(msg); cargarMsgs(true); } else toast(msg, true);
+      } });
+  });
+}
+accionBot('btnResponder', 'hubDevolverResponder', '✓ El bot está respondiendo.');
+accionBot('btnPriv', 'hubEnviarPrivacidad', '✓ Aviso de privacidad enviado.');
+accionBot('btnSeguirFicha', 'hubSeguirFicha', '✓ Enviado: el bot retoma la ficha.');
 /* ---------- Etiquetas: una por chat, desde la lista desplegable ---------- */
 S.etiquetas = ['Pendiente Pablo', 'Pendiente Natalia', 'Listo', 'Revisar Dra.']; S.filtroEt = '';
 function etClase(e) { return 'et-' + String(e || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
@@ -711,6 +777,7 @@ function pintarEtBoton(c) {
   var b = $('btnEt'), e = c.etiqueta || '';
   b.textContent = '🏷 ' + (e || 'Etiqueta') + ' ▾';
   b.className = 'btn' + (e ? ' et ' + etClase(e) : '');
+  trabar(b, 'et:' + c.wa_id);
   $('dropEt').innerHTML = S.etiquetas.map(function (x) { return '<button data-et="' + esc(x) + '"' + (x === e ? ' class="marcada"' : '') + '>' + esc(x) + '</button>'; }).join('') +
     (e ? '<button data-et="">✕ Quitar etiqueta</button>' : '');
 }
@@ -726,25 +793,31 @@ $('dropEt').addEventListener('click', function (ev) {
   var volver = function (msg) {
     if (S.etPend[wa] !== p) return; // ya se eligió otra después
     delete S.etPend[wa];
-    var cc = buscar(); cc.etiqueta = antes; cc.revisar_dra = antes === 'Revisar Dra.'; pintarCabecera(); pintarChats(); mostrarError(msg || 'No se pudo cambiar la etiqueta.');
+    var cc = buscar(); cc.etiqueta = antes; cc.revisar_dra = antes === 'Revisar Dra.'; repintarChat(wa); if (S.sel === wa) mostrarError(msg || 'No se pudo cambiar la etiqueta.'); else toast(msg || 'No se pudo cambiar la etiqueta.', true);
   };
-  var intentar = function (n) {
-    run('hubSetEtiqueta', [wa, nueva], function (r) {
-      if (r && r.ok) { p.ok = true; p.ts = Date.now(); return; }
-      if (r && r.error) return volver(r.error);
-      if (n < 2) return setTimeout(function () { intentar(n + 1); }, 1500); volver();
-    }, function (e) { if (n < 2) return setTimeout(function () { intentar(n + 1); }, 1500); volver(e && e.message); });
-  };
-  intentar(1);
+  deFondo({ fn: 'hubSetEtiqueta', args: [wa, nueva], clave: 'et:' + wa, reintentar: true, error: 'No se pudo cambiar la etiqueta.',
+    ya: function () { if (S.sel === wa) pintarCabecera(); }, // ahora con el botón trabado
+    repintar: function () { if (S.sel === wa) pintarCabecera(); },
+    ok: function () { p.ok = true; p.ts = Date.now(); },
+    mal: function (msg) { volver(msg); } });
 });
 $('filtroEt').addEventListener('change', function () { S.filtroEt = this.value; this.classList.toggle('on', !!this.value); pintarChats(); });
 run('hubEtiquetas', [], function (l) { if (l && l.length) { S.etiquetas = l; pintarEtiquetas(); } });
 pintarEtiquetas();
-$('btnEstado').addEventListener('click', function () {
-  var c = chatSel(); if (!c) return;
-  var nuevo = c.estado === 'humano' ? 'bot' : 'humano';
-  $('btnEstado').disabled = true;
-  run('hubSetEstado', [c.wa_id, nuevo], function () { $('btnEstado').disabled = false; c.estado = nuevo; pintarCabecera(); pintarChats(); }, function () { $('btnEstado').disabled = false; });
+$('btnEstado').addEventListener('click', function () { // tomar el chat o devolverlo al bot: se ve ya, se guarda de fondo
+  var c = chatSel(); if (!c || fondoOcupado('estado:' + c.wa_id)) return;
+  var wa = c.wa_id, antes = c.estado, nuevo = antes === 'humano' ? 'bot' : 'humano', p = { e: nuevo, ts: Date.now(), ok: false };
+  S.estPend[wa] = p; mostrarError('');
+  deFondo({ fn: 'hubSetEstado', args: [wa, nuevo], clave: 'estado:' + wa, reintentar: true,
+    ya: function () { c.estado = nuevo; repintarChat(wa); },
+    repintar: function () { repintarChat(wa); },
+    ok: function () { p.ok = true; p.ts = Date.now(); },
+    mal: function (msg) {
+      if (S.estPend[wa] === p) delete S.estPend[wa];
+      var cc = chatPorWa(wa) || c; cc.estado = antes; repintarChat(wa);
+      var t = 'No se pudo ' + (nuevo === 'bot' ? 'devolver el chat al bot' : 'tomar el chat') + ': ' + msg;
+      if (S.sel === wa) mostrarError(t); else toast(t, true);
+    } });
 });
 
 function cargarMsgs(scroll) {
@@ -766,7 +839,7 @@ function cargarMsgs(scroll) {
     S.ultimoEsPaciente = msgs.length && msgs[msgs.length - 1].dir === 'in';
     pintarResponder();
     if (abajo) box.scrollTop = box.scrollHeight;
-    var c = chatSel(); if (c && c.no_leidos) { c.no_leidos = 0; pintarChats(); run('hubMarcarLeido', [wa], function () {}, function () {}); } // llegó algo con el chat abierto: leído
+    marcarLeidoYa(chatSel()); // llegó algo con el chat abierto: leído
   }, function () { S.cargandoMsgs = false; });
 }
 function tilde(e) { return e === 'read' ? ' ✓✓' : e === 'delivered' ? ' ✓✓' : e === 'sent' ? ' ✓' : e === 'failed' ? ' ⚠ no enviado' : ''; }
@@ -838,6 +911,7 @@ function pintarMsgs(msgs) {
   var ids = {};
   msgs.forEach(function (m) { if (m.id) ids[m.id] = true; });
   pend = pend.filter(function (p) {
+    if (p.plantilla && p.estado === 'ok') return Date.now() - p.listo < 120000 && !msgs.some(function (m) { return m.dir === 'out' && Number(m.ts) >= p.ts - 5000; }); // la plantilla ya está en Mensajes
     if (p.estado !== 'ok') return true;
     if (p.wid && ids[p.wid]) return false;
     return Date.now() - p.listo < 120000;
@@ -991,7 +1065,7 @@ function pintarAviso24(c) { // subventana dentro del chat: no tapa la lista de l
   $('aviso24txt').placeholder = listo && LISTO_PH[tipoL] ? LISTO_PH[tipoL] : 'Escribí acá el mensaje';
   actualizarAviso24();
 }
-function actualizarAviso24() { $('btnEnviar').disabled = ($('aviso24msg').checked || $('aviso24listo').checked) && !$('aviso24txt').value.trim(); vista24(); }
+function actualizarAviso24() { $('btnEnviar').disabled = fondoOcupado('envio24:' + S.sel) || (($('aviso24msg').checked || $('aviso24listo').checked) && !$('aviso24txt').value.trim()); vista24(); }
 /** Vista previa de la subventana: el aviso con su botón, la respuesta del paciente y el mensaje que sale después. */
 function vista24() {
   var c = chatSel(), box = $('aviso24prev'); if (!c || !box || $('aviso24').hidden) return;
@@ -1029,6 +1103,7 @@ $('aviso').addEventListener('click', function () { if ($('aviso').classList.cont
 function enviar() {
   var cs = chatSel();
   if (cs && !(cs.ventana_ms > 0)) { // pasaron 24 h: único camino, la subventana
+    if (fondoOcupado('envio24:' + cs.wa_id)) return; // todavía está saliendo el anterior
     if ($('aviso24listo').checked && !cs.cola) { var tl = $('aviso24txt').value.trim(); if (!tl || !S.sel) return; enviarListo(tl, pedidoAviso24(), $('aviso24tipo').value); return; }
     var ta = $('aviso24msg').checked ? $('aviso24txt').value.trim() : ''; if ((!ta && $('aviso24msg').checked) || !S.sel) return;
     $('aviso24').hidden = true; enviarConAviso(ta, pedidoAviso24()); return;
@@ -1036,26 +1111,49 @@ function enviar() {
   var t = $('texto').value.trim(); if (!t || !S.sel) return;
   enviarLibre(t);
 }
+/* Lo que sale con plantilla (aviso de 24 h y "ya está hecho"): la caja se cierra y aparece la burbuja "enviando" al instante; el servidor
+ * lo manda de fondo y el botón Enviar de ese chat queda trabado hasta que termina. Si falla, la caja vuelve con lo escrito.
+ * No se reintenta: una plantilla mandada dos veces se cobra dos veces. */
+function burbujaPlantilla(wa, texto) { var p = { id: ++pendN, wa: wa, texto: texto, ts: Date.now(), estado: 'enviando', plantilla: true }; pend.push(p); if (S.sel === wa) renderPend(); return p; }
+function sacarBurbuja(p) { pend = pend.filter(function (x) { return x !== p; }); if (S.sel === p.wa) renderPend(); }
+function burbujaLista(p) { p.estado = 'ok'; p.listo = Date.now(); if (S.sel === p.wa) { renderPend(); S.ultimoMsgsKey = ''; cargarMsgs(false); } cargarChats(); } // se va cuando llega el mensaje de verdad
+function textoAvisoPlano(pedido) {
+  var a = pedido ? String((S.avisoTxt || {}).pedido || '').replace('{{1}}', pedido) : String((S.avisoTxt || {}).gen || '');
+  return a.replace(/\s*\[([^\]]+)\]\s*$/, '\n[$1]');
+}
 function enviarConAviso(t, pedido) {
-  {
-    var b = $('btnEnviar'); b.disabled = true; mostrarError('');
-    var tx = t ? prefijoFirma() + t : ''; // sale solo cuando el paciente responda al aviso
-    run('hubSendPlantilla', [S.sel, tx, pedido || '', quienFirma()], function (r) {
-      b.disabled = false;
-      if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo enviar.'); return; }
-      $('aviso24txt').value = ''; S.av24sucio = false; S.ultimoMsgsKey = ''; cargarMsgs(false); cargarChats();
-    }, function () { b.disabled = false; mostrarError('No se pudo enviar.'); });
-  }
+  var wa = S.sel, tx = t ? prefijoFirma() + t : '', burb; // tx sale solo cuando el paciente responda al aviso
+  deFondo({ fn: 'hubSendPlantilla', args: [wa, tx, pedido || '', quienFirma()], clave: 'envio24:' + wa, error: 'No se pudo enviar.',
+    ya: function () {
+      $('aviso24').hidden = true; $('aviso24txt').value = ''; S.av24sucio = false; mostrarError(''); $('btnEnviar').disabled = true;
+      burb = burbujaPlantilla(wa, textoAvisoPlano(pedido) + (tx ? '\n\nEn cola, sale cuando responda:\n' + tx : ''));
+    },
+    repintar: function () { if (S.sel === wa) actualizarAviso24(); },
+    ok: function () { burbujaLista(burb); },
+    mal: function (msg) {
+      sacarBurbuja(burb);
+      if (S.sel === wa) { $('aviso24txt').value = t; S.av24sucio = true; $('aviso24').hidden = false; pintarAviso24(chatSel()); mostrarError(msg); }
+      else toast('No salió el aviso: ' + msg, true);
+    } });
 }
 /** Pasadas las 24 h y ya está hecho: un solo mensaje con plantilla (sin «Sí, continuar» ni mensaje en cola).
  *  tipo receta u orden: receta_emitida u orden_emitida (texto fijo, t = de qué son); vacío: gestion_lista (t = el mensaje). */
 function enviarListo(t, pedido, tipo) {
-  var b = $('btnEnviar'); b.disabled = true; mostrarError('');
-  run('hubSendListo', [S.sel, t, pedido || '', quienFirma(), tipo || '', firmaVisible(firmaActual)], function (r) {
-    b.disabled = false;
-    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo enviar.'); return; }
-    $('aviso24').hidden = true; $('aviso24txt').value = ''; $('aviso24listo').checked = false; S.av24sucio = false; S.ultimoMsgsKey = ''; cargarMsgs(false); cargarChats();
-  }, function () { b.disabled = false; mostrarError('No se pudo enviar.'); });
+  var wa = S.sel, burb, txt;
+  if (tipo) { var d = document.createElement('div'); d.innerHTML = vistaListo(tipo, t, firmaActual, (S.avisoTxt || {}).listos); txt = d.textContent; }
+  else txt = String((S.avisoTxt || {}).listo || '{{2}}').replace('{{1}}', pedido || 'su solicitud').replace('{{2}}', t);
+  deFondo({ fn: 'hubSendListo', args: [wa, t, pedido || '', quienFirma(), tipo || '', firmaVisible(firmaActual)], clave: 'envio24:' + wa, error: 'No se pudo enviar.',
+    ya: function () {
+      $('aviso24').hidden = true; $('aviso24txt').value = ''; $('aviso24listo').checked = false; S.av24sucio = false; mostrarError(''); $('btnEnviar').disabled = true;
+      burb = burbujaPlantilla(wa, txt);
+    },
+    repintar: function () { if (S.sel === wa) actualizarAviso24(); },
+    ok: function () { burbujaLista(burb); },
+    mal: function (msg) {
+      sacarBurbuja(burb);
+      if (S.sel === wa) { $('aviso24listo').checked = true; $('aviso24tipo').value = tipo || ''; $('aviso24txt').value = t; S.av24sucio = true; $('aviso24').hidden = false; pintarAviso24(chatSel()); mostrarError(msg); }
+      else toast('No salió el mensaje: ' + msg, true);
+    } });
 }
 function enviarLibre(t) {
   $('texto').value = ''; ajustar(); mostrarError(''); $('sugerido').hidden = true;   // la caja se vacía ya: no hay doble envío
@@ -1113,7 +1211,7 @@ function abrirProg() {
   $('progTxt').value = $('texto').value.trim();
   $('progFirma').innerHTML = FIRMAS.map(function (f) { return '<option' + (f === firmaActual ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('');
   $('progTipo').value = '';
-  progTipoPintar();
+  progTipoPintar(); trabar($('progGuardar'), 'prog:' + c.wa_id);
   $('progBox').hidden = false; progError(''); cargarProg(); progVista();
 }
 /** Recetas u orden emitidas: texto fijo de la plantilla, sale igual con o sin ventana; solo se completa de qué son. */
@@ -1144,17 +1242,23 @@ function progVista() { // cómo le llega, según cómo esté la ventana de 24 h 
     '<div class="nota">Si el paciente responde con otra cosa en vez de tocar el botón, igual le llega el mensaje. Si escribe antes de esa hora, sale directo como mensaje normal.</div>';
 }
 ['progCuando', 'progSobre', 'progSobreOtro', 'progTxt', 'progFirma'].forEach(function (id) { $(id).addEventListener('input', progVista); $(id).addEventListener('change', progVista); });
+/* La lista suma lo que se está guardando (S.progTemp) y esconde lo que se está cancelando (S.progCanc): se ve al instante */
+S.progTemp = {}; S.progCanc = {}; S.progItems = []; S.progItemsWa = '';
 function cargarProg() {
-  var wa = S.sel; $('progLista').innerHTML = '';
+  var wa = S.sel; if (S.progItemsWa !== wa) { S.progItems = []; S.progItemsWa = wa; } pintarProg();
   run('hubProgramados', [wa], function (r) {
     if (wa !== S.sel) return;
     if (r && r.aviso) { S.progAviso = r.aviso; S.progAvisoGen = r.avisoGen; S.progListos = r.listos; progVista(); }
-    var it = (r && r.items) || [];
-    $('progLista').innerHTML = it.length ? '<label>Programados de este chat</label>' + it.map(function (x) {
-      return '<div class="pi"><div class="pc"><span>' + esc(x.cuando) + (x.sobre ? ' · ' + esc(x.sobre) : '') + ' · <b>' + esc(x.estado) + '</b>' + (x.detalle ? ' (' + esc(x.detalle) + ')' : '') + '</span>' +
-        (x.estado === 'pendiente' ? '<button class="btn" data-cancel="' + esc(x.id) + '">Cancelar</button>' : '') + '</div>' + (x.tipo ? esc(x.texto) : conFirma_(x.texto)) + '</div>';
-    }).join('') : '';
+    S.progItems = (r && r.items) || []; S.progItemsWa = wa; pintarProg();
   });
+}
+function pintarProg() {
+  var wa = S.sel, it = (S.progItemsWa === wa ? S.progItems : []).filter(function (x) { return !S.progCanc[x.id]; }).concat(S.progTemp[wa] || []);
+  it.sort(function (a, b) { return a.ts - b.ts; });
+  $('progLista').innerHTML = it.length ? '<label>Programados de este chat</label>' + it.map(function (x) {
+    return '<div class="pi"><div class="pc"><span>' + esc(x.cuando) + (x.sobre ? ' · ' + esc(x.sobre) : '') + ' · <b>' + esc(x.estado) + '</b>' + (x.detalle ? ' (' + esc(x.detalle) + ')' : '') + '</span>' +
+      (x.estado === 'pendiente' && !x.temp ? '<button class="btn" data-cancel="' + esc(x.id) + '">Cancelar</button>' : '') + '</div>' + (x.tipo ? esc(x.texto) : conFirma_(x.texto)) + '</div>';
+  }).join('') : '';
 }
 $('btnProg').addEventListener('click', abrirProg);
 $('progCerrar').addEventListener('click', function () { $('progBox').hidden = true; });
@@ -1162,8 +1266,12 @@ $('progSobre').addEventListener('change', function () { $('progOtroBox').hidden 
 $('progCancelar').addEventListener('click', function () { $('progBox').hidden = true; });
 $('progLista').addEventListener('click', function (e) {
   var b = e.target.closest('button[data-cancel]'); if (!b) return;
-  b.disabled = true;
-  run('hubCancelarProgramado', [b.getAttribute('data-cancel')], function (r) { if (!r || !r.ok) progError((r && r.error) || 'No se pudo cancelar.'); cargarProg(); }, function () { b.disabled = false; });
+  var id = b.getAttribute('data-cancel'), wa = S.sel;
+  deFondo({ fn: 'hubCancelarProgramado', args: [id], clave: 'progc:' + id, reintentar: true, error: 'No se pudo cancelar.',
+    esOk: function (r) { return !!(r && (r.ok || /cancelado/.test(String(r.error || '')))); }, // si el reintento llega después del primero, ya estaba cancelado
+    ya: function () { S.progCanc[id] = true; pintarProg(); },
+    ok: function () { if (S.sel === wa && !$('progBox').hidden) cargarProg(); },
+    mal: function (msg) { delete S.progCanc[id]; if (S.sel === wa && !$('progBox').hidden) { pintarProg(); progError(msg); } else toast('No se pudo cancelar el programado: ' + msg, true); } });
 });
 /** Error del programador, visible también en el celular: el campo en rojo (y a la vista), el botón en rojo con el texto, y el aviso al lado del botón. */
 var PROG_ERR_T = null;
@@ -1187,13 +1295,23 @@ $('progGuardar').addEventListener('click', function () {
   if (!tipo && $('progSobre').value === '__otro' && !$('progSobreOtro').value.trim()) { progError('Escribí sobre qué es.', 'progSobreOtro'); return; }
   var sobre = tipo ? firmaVisible($('progFirma').value) : progSobreTxt(); // con plantilla, sobre guarda quién firma ({{1}})
   var tx = tipo ? t : progTextoFinal();
-  var b = $('progGuardar'); b.disabled = true; progError('');
-  run('hubProgramar', [S.sel, tx, sobre, cuando, tipo], function (r) {
-    b.disabled = false;
-    if (!r || !r.ok) { progError((r && r.error) || 'No se pudo programar.'); return; }
-    $('progTxt').value = ''; if ($('texto').value.trim() === t) { $('texto').value = ''; ajustar(); }
-    cargarProg(); progVista();
-  }, function () { b.disabled = false; progError('No se pudo programar. Probá de nuevo.'); });
+  var wa = S.sel, cuandoTxt = new Date(cuando).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  var vis = tipo ? (function () { var d = document.createElement('div'); d.innerHTML = vistaListo(tipo, t, $('progFirma').value, S.progListos); return d.textContent; })() : tx;
+  var temp = { id: 't' + Date.now(), ts: cuando, cuando: cuandoTxt, texto: vis, sobre: tipo ? (tipo === 'receta' ? 'recetas emitidas' : 'orden emitida') : sobre, tipo: tipo, estado: 'guardando…', temp: true };
+  var quitar = function () { S.progTemp[wa] = (S.progTemp[wa] || []).filter(function (x) { return x !== temp; }); };
+  if (fondoOcupado('prog:' + wa)) return;
+  deFondo({ fn: 'hubProgramar', args: [wa, tx, sobre, cuando, tipo], clave: 'prog:' + wa, wa: wa, btn: $('progGuardar'), error: 'No se pudo programar. Probá de nuevo.',
+    ya: function () { // se ve en la lista ya, y la caja queda libre para el próximo
+      (S.progTemp[wa] = S.progTemp[wa] || []).push(temp); progError('');
+      $('progTxt').value = ''; if ($('texto').value.trim() === t) { $('texto').value = ''; ajustar(); }
+      pintarProg(); progVista();
+    },
+    ok: function () { quitar(); if (S.sel === wa && !$('progBox').hidden) cargarProg(); toast('✓ Programado para el ' + cuandoTxt + '.'); },
+    mal: function (msg) {
+      quitar();
+      if (S.sel === wa && !$('progBox').hidden) { if (!$('progTxt').value.trim()) $('progTxt').value = t; pintarProg(); progVista(); progError(msg); }
+      else toast('No se pudo programar el mensaje: ' + msg, true);
+    } });
 });
 /* ---------- Quién firma el mensaje ---------- */
 /* "Pablo (Nico)": el paciente ve "Pablo", pero el registro guarda que escribió Nico (para las métricas de quién ayudó al bot) */
@@ -1297,7 +1415,7 @@ function pintarPanel(r) {
       return '<option value="' + esc(t) + '"' + (t === F.tramite ? ' selected' : '') + '>' + esc(lindo(t) + tag) + '</option>';
     }).join('');
     pintarForm({}); destinoSol(); estadoPanel(F.sinChat ? 'Ficha buscada, sin chat: podés revisarla y generar el informe. Para editarla, abrí el chat del paciente.' : '');
-    if (F.sinChat) $('btnGuardar').disabled = $('btnCerrarSol').disabled = true;
+    trabarDatos();
     if (F.autoRevisar) { F.autoRevisar = false; if (!F.sinChat && !F.otro) { estadoPanel('Elegí el trámite si no es este. Leyendo la conversación…'); $('btnRevisarChat').click(); } }
 }
 function campoHtml(f, valor, deIA, pre) {
@@ -1452,24 +1570,28 @@ $('solLista').addEventListener('click', function (e) {
   if (bd) { // borrar una solicitud de su hoja S_
     var boxD = bd.closest('.it2'), xD = (S.solic || [])[Number(boxD.dataset.i)], cD = chatSel(); if (!xD || !cD) return;
     if (!confirm('¿Eliminar la solicitud ' + titulo(xD.etiqueta) + (xD.id ? ' #' + xD.id : '') + ' del ' + xD.fecha + '? Se borra de la hoja ' + xD.hoja + ' y no se puede deshacer. Los mails que ya salieron no se borran.')) return;
-    bd.disabled = true;
-    run('hubEliminarSolicitud', [cD.wa_id, xD.hoja, xD.fila], function (r) {
-      if (!r || !r.ok) { bd.disabled = false; var mD = boxD.querySelector('.msg2'); mD.className = 'msg2 mal2'; mD.textContent = (r && r.error) || 'No se pudo eliminar.'; return; }
-      abrirSolic(); // se vuelve a cargar la lista (las filas de abajo se corrieron)
-    }, function () { bd.disabled = false; });
+    var mD = boxD.querySelector('.msg2'), waD = cD.wa_id;
+    if (fondoOcupado('solDel:' + waD)) return; // de a una: al borrar, las filas de abajo se corren
+    deFondo({ fn: 'hubEliminarSolicitud', args: [waD, xD.hoja, xD.fila], clave: 'solDel:' + waD, error: 'No se pudo eliminar.',
+      ya: function () { boxD.classList.add('borrando'); mD.className = 'msg2'; mD.textContent = 'Eliminando…'; Array.prototype.forEach.call($('solLista').querySelectorAll('.del2'), function (x) { x.disabled = true; }); },
+      ok: function () { toast('Solicitud eliminada.'); if (!$('solBox').hidden && S.sel === waD) abrirSolic(); }, // se vuelve a cargar la lista (las filas de abajo se corrieron)
+      mal: function (msg) {
+        boxD.classList.remove('borrando'); mD.className = 'msg2 mal2'; mD.textContent = msg;
+        Array.prototype.forEach.call($('solLista').querySelectorAll('.del2'), function (x) { x.disabled = false; });
+      } });
     return;
   }
   var b = e.target.closest('.e2'); if (!b) return;
   var box = b.closest('.it2'), x = (S.solic || [])[Number(box.dataset.i)], c = chatSel(); if (!x || !c) return;
   var a = box.querySelector('.a2') ? box.querySelector('.a2').value : 'yo', msg = box.querySelector('.msg2');
-  b.disabled = true; b.textContent = 'Enviando…'; msg.className = 'msg2'; msg.textContent = '';
-  run('hubReenviarSolicitud', [c.wa_id, x.hoja, x.fila, a, box.querySelector('.n2').value], function (r) {
-    b.disabled = false; b.textContent = 'Enviar mail';
-    if (!r || !r.ok) { msg.className = 'msg2 mal2'; msg.textContent = (r && r.error) || 'No se pudo mandar.'; return; }
-    msg.className = 'msg2 ok2';
-    msg.textContent = (r.cola ? '✓ Sale en menos de un minuto a ' + r.para + ', desde ' + r.desde + '.' : '✓ Enviado a ' + r.para + (r.desde ? ', desde ' + r.desde : '') + '.') + (r.adjFaltan ? ' Ojo: ' + r.adjFaltan + ' de ' + r.adjuntos + ' adjuntos ya no estaban en WhatsApp y no fueron.' : r.adjuntos ? ' Con ' + r.adjuntos + ' adjuntos.' : '');
-    box.querySelector('.n2').value = '';
-  }, function () { b.disabled = false; b.textContent = 'Enviar mail'; msg.className = 'msg2 mal2'; msg.textContent = 'No se pudo mandar.'; });
+  var nota = box.querySelector('.n2').value, enPantalla = function () { return document.body.contains(msg) && !$('solBox').hidden; };
+  deFondo({ fn: 'hubReenviarSolicitud', args: [c.wa_id, x.hoja, x.fila, a, nota], clave: 'solMail:' + x.hoja + ':' + x.fila, btn: b, error: 'No se pudo mandar.', // no se reintenta: saldría dos veces
+    ya: function () { msg.className = 'msg2'; msg.textContent = 'Enviando… podés cerrar esta ventana, sigue de fondo.'; box.querySelector('.n2').value = ''; },
+    ok: function (r) {
+      var t = (r.cola ? '✓ Sale en menos de un minuto a ' + r.para + ', desde ' + r.desde + '.' : '✓ Enviado a ' + r.para + (r.desde ? ', desde ' + r.desde : '') + '.') + (r.adjFaltan ? ' Ojo: ' + r.adjFaltan + ' de ' + r.adjuntos + ' adjuntos ya no estaban en WhatsApp y no fueron.' : r.adjuntos ? ' Con ' + r.adjuntos + ' adjuntos.' : '');
+      if (enPantalla()) { msg.className = 'msg2 ok2'; msg.textContent = t; } else toast(t);
+    },
+    mal: function (m) { if (enPantalla()) { msg.className = 'msg2 mal2'; msg.textContent = m; if (!box.querySelector('.n2').value) box.querySelector('.n2').value = nota; } else toast('No salió el mail: ' + m, true); } });
 });
 /* ---------- Buscador de fichas ---------- */
 var BF = { t: null, n: 0 };
@@ -1580,20 +1702,35 @@ function guardarDatos(cerrar, forzar) {
   if (F.otro) { estadoPanel('Es otra persona del mismo teléfono: no se edita desde acá.', true); return; }
   var datos = {};
   Array.prototype.forEach.call($('formDatos').elements, function (el) { if (el.name) datos[el.name] = el.value; });
-  $('btnGuardar').disabled = $('btnCerrarSol').disabled = true; estadoPanel('Guardando…');
-  var para = cerrar ? $('selDestSol').value : '';
-  run('hubGuardarDatos', [S.sel, F.tramite, datos, !!cerrar, para, !!forzar], function (r) {
-    $('btnGuardar').disabled = $('btnCerrarSol').disabled = false;
-    if (r && !r.ok && r.faltan && r.faltan.length && cerrar && !forzar) {
-      if (confirm('Faltan: ' + r.faltan.join(', ') + '.\n\n¿Mandar la solicitud igual? En la hoja queda anotado qué faltaba.')) { guardarDatos(true, true); return; }
-      estadoPanel(r.error, true); return;
-    }
-    if (!r || !r.ok) { estadoPanel((r && r.error) || 'No se pudo guardar.', true); return; }
-    F.ficha = r.ficha; $('promptDatos').value = '';
-    $('formDatos').innerHTML = ''; pintarForm({});
-    estadoPanel(r.cerrado ? 'Listo: la solicitud quedó en la hoja S_' + F.tramite + (r.mailA ? ' y salió el mail a ' + r.mailA : '') + '. La ves en 📨 Solicitudes.' : 'Guardado.');
-    cargarChats();
-  }, function () { $('btnGuardar').disabled = $('btnCerrarSol').disabled = false; estadoPanel('No se pudo guardar.', true); });
+  var wa = S.sel, tram = F.tramite, para = cerrar ? $('selDestSol').value : '', foto = JSON.stringify(datos);
+  if (fondoOcupado('datos:' + wa)) return;
+  // Se guarda de fondo: se puede seguir mirando o escribiendo. Si mientras tanto se cambió algo, no se pisa con lo que vuelve del servidor
+  var mismo = function () { return S.sel === wa && F.tramite === tram && !$('panel').hidden && !F.sinChat; };
+  var sinCambios = function () { var d = {}; Array.prototype.forEach.call($('formDatos').elements, function (el) { if (el.name) d[el.name] = el.value; }); return JSON.stringify(d) === foto; };
+  deFondo({ fn: 'hubGuardarDatos', args: [wa, tram, datos, !!cerrar, para, !!forzar], clave: 'datos:' + wa, error: 'No se pudo guardar.',
+    esOk: function (r) { return !!r; }, // las faltas se resuelven abajo (preguntan si se manda igual)
+    ya: function () { trabarDatos(); estadoPanel(cerrar ? 'Cerrando la solicitud…' : 'Guardando… podés seguir.'); },
+    repintar: function () { if (S.sel === wa) trabarDatos(); },
+    ok: function (r) {
+      if (!r.ok && r.faltan && r.faltan.length && cerrar && !forzar) {
+        if (mismo() && confirm('Faltan: ' + r.faltan.join(', ') + '.\n\n¿Mandar la solicitud igual? En la hoja queda anotado qué faltaba.')) { guardarDatos(true, true); return; }
+        if (mismo()) estadoPanel(r.error, true); else toast(r.error, true); return;
+      }
+      if (!r.ok) { if (mismo()) estadoPanel(r.error || 'No se pudo guardar.', true); else toast('No se guardaron los datos: ' + (r.error || ''), true); return; }
+      var t = r.cerrado ? 'Listo: la solicitud quedó en la hoja S_' + tram + (r.mailA ? ' y salió el mail a ' + r.mailA : '') + '. La ves en 📨 Solicitudes.' : 'Guardado.';
+      if (mismo()) {
+        F.ficha = r.ficha;
+        if (sinCambios()) { $('promptDatos').value = ''; $('formDatos').innerHTML = ''; pintarForm({}); estadoPanel(t); }
+        else { pintarForm({}); estadoPanel(t + ' Tenés cambios nuevos sin guardar.'); } // pintarForm deja lo que está en pantalla
+      } else toast(t);
+      cargarChats();
+    },
+    mal: function (msg) { if (mismo()) estadoPanel(msg, true); else toast('No se guardaron los datos: ' + msg, true); } });
+}
+/** Guardar y Cerrar solicitud quedan trabados mientras se guarda ese chat (y siempre con otra persona del teléfono o sin chat). */
+function trabarDatos() {
+  var oc = fondoOcupado('datos:' + S.sel);
+  [$('btnGuardar'), $('btnCerrarSol')].forEach(function (b) { b.disabled = oc || !!F.otro || !!F.sinChat; b.classList.toggle('fondo', oc); });
 }
 $('btnGuardar').addEventListener('click', function () { guardarDatos(false); });
 $('btnCerrarSol').addEventListener('click', function () { guardarDatos(true); });
@@ -1622,6 +1759,7 @@ function abrirGenSol() {
   if (gg && gg.wa === wa && Date.now() - gg.ts < 3600000) { // lo que había escrito antes de cerrar
     $('gsTexto').value = gg.texto || ''; $('gsLimite').value = gg.limite || '';
     G.tocoTexto = !!String(gg.texto || '').trim(); G.tocoLim = !!gg.tocoLim; G.edit = gg.edit || {};
+    G.tipoRest = gg.tipo || ''; G.paraRest = gg.para || ''; G.errEnvio = gg.error || ''; // vuelve de un envío que falló
   }
   run('hubFicha', [wa, ''], function (r) { if (G.wa !== wa) return; if (!r || !r.ok) { gsEstado((r && r.error) || 'No se pudieron cargar los datos.'); return; } G.ficha = r; gsPintar(); }, function () { gsEstado('No se pudieron cargar los datos.'); });
   gsBorrador('');
@@ -1640,6 +1778,7 @@ function gsBorrador(tramite) {
     }
     gsPintar();
     if (r && r.ok && r.datos && Object.keys(r.datos).length && $('gsTipo').value === r.tramite) { gsDatos(); if (gsFaltan().length === 0) gsAcor('gsAcorDat', false); }
+    if (G.errEnvio) { gsEstado('No se pudo mandar: ' + G.errEnvio + ' Revisalo y probá de nuevo.'); G.errEnvio = ''; return; }
     gsEstado(r && r.ok ? 'Revisá el texto antes de mandarlo.' : ((r && r.error) || 'No se pudo leer el chat: escribí la solicitud a mano.'), r && r.ok ? 'info' : '');
   }, function () { if (G.wa !== wa || n !== G.pidiendo) return; $('gsRehacer').disabled = false; $('gsTexto').placeholder = 'Lo que se le pide al equipo.'; gsEstado('No se pudo leer el chat: escribí la solicitud a mano.'); gsPintar(); });
 }
@@ -1649,12 +1788,12 @@ function gsPintar() {
   var r = G.ficha; if (!r) return;
   var ts = gsTipos(r), sel = $('gsTipo');
   if (!G.tocoTipo) {
-    var t = (G.borr && G.borr.tramite) || r.tramite || (r.pendientes || [])[0] || '';
+    var t = G.tipoRest || (G.borr && G.borr.tramite) || r.tramite || (r.pendientes || [])[0] || '';
     sel.innerHTML = (ts.indexOf(t) < 0 ? '<option value="">Elegí el tipo…</option>' : '') + ts.map(function (x) {
       var tag = x === r.tramite ? ' (en curso)' : (r.pendientes || []).indexOf(x) >= 0 ? ' (pendiente)' : '';
       return '<option value="' + esc(x) + '"' + (x === t ? ' selected' : '') + '>' + esc(lindo(x) + tag) + '</option>';
     }).join('');
-    gsDestino();
+    gsDestino(); if (G.paraRest) $('gsPara').value = G.paraRest;
   }
   sel.disabled = false;
   // Paciente (solo lectura: para editarlo está "Datos del pte.")
@@ -1666,7 +1805,7 @@ function gsPintar() {
   $('gsEditarPac').addEventListener('click', function () { $('gsBox').hidden = true; abrirPanel(); });
   $('gsPacInfo').textContent = '· ' + (id.nombre_apellido || 'sin nombre') + (afil ? ' · ' + afil : '');
   gsDatos();
-  $('gsEnviar').disabled = !!r.otro;
+  $('gsEnviar').disabled = !!r.otro || fondoOcupado('gs:' + G.wa);
   if (r.otro) gsEstado('Es otra persona del mismo teléfono: la solicitud se genera desde su chat.');
 }
 /** Los campos del tipo elegido, con lo que ya está cargado (se pueden corregir antes de mandar). */
@@ -1745,15 +1884,18 @@ $('gsEnviar').addEventListener('click', function () {
   }
   var datos = {};
   Array.prototype.forEach.call($('gsForm').elements, function (el) { if (el.name) datos[el.name] = el.value; });
-  var b = this, wa = G.wa; b.disabled = true; gsEstado('Mandando…', 'info');
-  run('hubEnviarSolicitud', [wa, t, texto, $('gsLimite').value, $('gsPara').value, datos], function (r) {
-    if (G.wa !== wa) return;
-    b.disabled = false;
-    if (!r || !r.ok) { gsEstado((r && r.error) || 'No se pudo mandar.'); return; }
-    gsEstado('Listo: quedó en S_' + t + (r.mailA ? ' y salió el mail a ' + r.mailA : '') + '.', 'ok');
-    b.disabled = true; cargarChats();
-    S.gsGuardado = null; setTimeout(function () { if (G.wa === wa) cerrarGenSol(true); }, 1800);
-  }, function () { b.disabled = false; gsEstado('No se pudo mandar.'); });
+  // La ventana se cierra ya y la solicitud sale de fondo. Si falla, queda guardada tal cual y la ventana vuelve a abrirse con el error
+  var wa = G.wa; if (fondoOcupado('gs:' + wa)) return;
+  try { gsLeerForm(); } catch (e) {}
+  var guard = { wa: wa, ts: Date.now(), texto: texto, limite: $('gsLimite').value, tocoTexto: true, tocoLim: G.tocoLim, edit: G.edit, tipo: t, para: $('gsPara').value };
+  deFondo({ fn: 'hubEnviarSolicitud', args: [wa, t, texto, $('gsLimite').value, $('gsPara').value, datos], clave: 'gs:' + wa, error: 'No se pudo mandar.', // no se reintenta: duplicaría la solicitud
+    ya: function () { cerrarGenSol(true); toast('Mandando la solicitud de ' + lindo(t) + '…'); },
+    ok: function (r) { toast('✓ Solicitud guardada en S_' + t + (r.mailA ? ' y mail a ' + r.mailA : '') + '.'); cargarChats(); },
+    mal: function (msg) {
+      guard.error = msg; S.gsGuardado = guard;
+      if (S.sel === wa && $('gsBox').hidden) abrirGenSol();
+      toast('No se pudo mandar la solicitud: ' + msg + (S.sel === wa ? '' : ' Quedó guardada: abrí «Generar solicitud» en ese chat.'), true);
+    } });
 });
 
 /* ---------- Iniciar gestión (desde «Bot ▾») ---------- */
@@ -1780,11 +1922,16 @@ function abrirInstr() {
     if (r.activa) { $('insActTxt').textContent = 'El bot ya tiene una indicación en este chat: «' + r.activa.t.replace(/ \([a-z_]+\)\./, '.') + '»'; $('insActiva').hidden = false; }
     var av = !r.consentimiento ? 'El paciente todavía no aceptó el uso de sus datos: el bot no puede seguir esta charla.' : !r.ventana ? 'Pasaron más de 24 h desde el último mensaje del paciente: el bot ya no le puede escribir. Mandale un mensaje desde el hub y, cuando conteste, usá esto.' : '';
     $('insAviso').textContent = av; $('insAviso').hidden = !av;
+    var ig = S.insGuardado; // vuelve de un envío que falló: lo escrito no se pierde
+    if (ig && ig.wa === wa && Date.now() - ig.ts < 3600000) {
+      $('insTxt').value = ig.txt; $('insTram').value = ig.tram; $('insMsg').value = ig.msg; $('insMsgBox').hidden = !ig.msg; $('insArmar').hidden = !!ig.msg;
+      insEstado('No se pudo mandar: ' + ig.error + ' Revisalo y probá de nuevo.');
+    }
     insListo();
   }, function () { insEstado('No se pudo cargar.'); });
 }
 function insTram() { var v = $('insTram').value; return v === '-' ? '' : v; }
-function insListo() { var r = I.info; $('insEnviar').disabled = !(r && r.consentimiento && r.ventana && $('insTram').value && $('insMsg').value.trim()); }
+function insListo() { var r = I.info; $('insEnviar').disabled = fondoOcupado('ins:' + I.wa) || !(r && r.consentimiento && r.ventana && $('insTram').value && $('insMsg').value.trim()); }
 $('btnInstr').addEventListener('click', abrirInstr);
 $('insTxt').addEventListener('input', insListo);
 $('insTram').addEventListener('change', function () { insListo(); if (this.value === '-') { insEstado('Escribí abajo qué tiene que responder.', 'info'); $('insTxt').focus(); } else insEstado(''); });
@@ -1808,19 +1955,27 @@ function insArmar() {
 $('insArmar').addEventListener('click', insArmar);
 $('insRehacer').addEventListener('click', insArmar);
 $('insEnviar').addEventListener('click', function () {
-  var b = this, wa = I.wa; b.disabled = true; insEstado('Mandando…', 'info');
-  run('hubInstruccionEnviar', [wa, $('insTxt').value.trim(), insTram(), $('insMsg').value.trim()], function (r) {
-    if (I.wa !== wa) return;
-    if (!r || !r.ok) { b.disabled = false; insEstado((r && r.error) || 'No se pudo mandar.'); return; }
-    insEstado('Listo: lo mandó el bot y sigue él la charla.', 'ok');
-    var c = chatSel(); if (c) { c.estado = 'bot'; pintarCabecera(); }
-    cargarChats(); cargarMsgs(true);
-    setTimeout(function () { if (I.wa === wa) cerrarInstr(); }, 1500);
-  }, function () { b.disabled = false; insEstado('No se pudo mandar.'); });
+  // La ventana se cierra ya y el bot lo manda de fondo; si falla, se vuelve a abrir con lo escrito y el error
+  var wa = I.wa; if (fondoOcupado('ins:' + wa)) return;
+  var guard = { wa: wa, ts: Date.now(), txt: $('insTxt').value, tram: $('insTram').value, msg: $('insMsg').value };
+  deFondo({ fn: 'hubInstruccionEnviar', args: [wa, guard.txt.trim(), insTram(), guard.msg.trim()], clave: 'ins:' + wa, error: 'No se pudo mandar.', // no se reintenta: saldría dos veces
+    ya: function () { S.insGuardado = null; cerrarInstr(); toast('El bot está mandando el mensaje…'); },
+    ok: function () {
+      toast('✓ Lo mandó el bot y sigue él la charla.');
+      var c = chatPorWa(wa); if (c) { c.estado = 'bot'; repintarChat(wa); }
+      cargarChats(); if (S.sel === wa) cargarMsgs(true);
+    },
+    mal: function (msg) {
+      guard.error = msg; S.insGuardado = guard;
+      if (S.sel === wa && $('insBox').hidden) abrirInstr();
+      toast('No se pudo mandar: ' + msg, true);
+    } });
 });
 $('insQuitar').addEventListener('click', function () {
-  var b = this, wa = I.wa; b.disabled = true;
-  run('hubInstruccionQuitar', [wa], function (r) { b.disabled = false; if (r && r.ok) { $('insActiva').hidden = true; insEstado('Indicación quitada: el bot sigue como siempre.', 'ok'); } else insEstado((r && r.error) || 'No se pudo quitar.'); }, function () { b.disabled = false; insEstado('No se pudo quitar.'); });
+  var wa = I.wa;
+  deFondo({ fn: 'hubInstruccionQuitar', args: [wa], clave: 'insq:' + wa, wa: wa, btn: this, reintentar: true, error: 'No se pudo quitar.',
+    ya: function () { $('insActiva').hidden = true; insEstado('Indicación quitada: el bot sigue como siempre.', 'ok'); },
+    mal: function (msg) { if (I.wa === wa && !$('insBox').hidden) { $('insActiva').hidden = false; insEstado(msg); } else toast('No se pudo quitar la indicación: ' + msg, true); } });
 });
 function cerrarInstr() { $('insBox').hidden = true; I.n++; }
 $('insCerrar').addEventListener('click', cerrarInstr);
