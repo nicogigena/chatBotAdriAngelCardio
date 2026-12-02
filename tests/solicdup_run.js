@@ -29,7 +29,7 @@ eq(R('__rows.length'),4,'otro paciente: fila nueva');
 // mail completo a Pablo con actualización
 R(`__mails=[]; mail_=function(o){__mails.push(o);}; mailLog_=function(){}; copiaTodo_=function(){}; telChat_=function(){return '+549';}; mailDestino_=function(x){return x+'@x';}; resumenSolicitud_=function(){return 'Primera vez presencial, tardes';};
  var C3=chat({modalidad:'Presencial',disponibilidad:'tardes'}); C3._solActualiza=true; mailSolicitud_({c:C3},'primera_vez','Pablo');`);
-eq([R("__mails[0].to"), /^Primera vez - .*\(actualización\)$|actualización/.test(R("__mails[0].subject")), /modalidad: Presencial/.test(R("__mails[0].body")), /Primera vez presencial/.test(R("__mails[0].body"))],['Pablo@x',true,true,true],'Pablo recibe el mail completo, marcado como actualización');
+eq([R("__mails[0].to"), /^Primera vez - .*\(actualización\)$|actualización/.test(R("__mails[0].subject")), /modalidad: Presencial/i.test(R("__mails[0].body")), /Primera vez presencial/.test(R("__mails[0].body"))],['Pablo@x',true,true,true],'Pablo recibe el mail completo, marcado como actualización');
 console.log(ok+' ok, '+f+' fallas');
 // 1.9.295: número de pedido en la hoja y en el asunto
 R("__rows.length=0;"); R("var C9=chat({modalidad:'Presencial'}); guardarSolicitud_(C9,'primera_vez','nueva','');");
@@ -46,7 +46,7 @@ R(`catalogo_=function(){return {identificacion:{campos:[]},primera_vez:{destino:
  __mails=[]; mail_=function(o){__mails.push(o);};
  var CP={wa_id:'549115',datos:JSON.stringify({identificacion:{nombre_apellido:'Ana M',ficha_clinica:'si (bot 30/11/2026)'},primera_vez:{sexo:'Femenino',alergias:'No',modalidad:'Presencial',disponibilidad:'tardes'}})}; mailSolicitud_({c:CP},'primera_vez','Pablo');`);
 const sb=R("__mails[0].subject"), bb=R("__mails[0].body");
-eq([/turno de primera vez/i.test(sb), /ficha primera vez/i.test(sb), /modalidad: Presencial/.test(bb), /sexo|alergias/.test(bb), /ficha clínica: completa/.test(bb)],[true,false,true,false,true],'primera vez: el pedido es el turno, la ficha solo como "completa"');
+eq([/turno de primera vez/i.test(sb), /ficha primera vez/i.test(sb), /modalidad: Presencial/i.test(bb), /alergias/i.test(bb), /ficha clínica: completa/.test(bb)],[true,false,true,false,true],'primera vez: el pedido es el turno, la ficha solo como "completa" (desde la 1.9.351 la modalidad va en "Para dar el turno", y el sexo también: Pablo lo carga; lo clínico no)');
 R("__rows=[['fecha','id','estado','wa_id'],['2026-12-01 01:00','PV-1','nueva','549115'],['2026-12-01 01:05','PV-2','nueva','549000']]; ss_=function(){return {getSheetByName:function(){return __sh;}};}; __sh.deleteRow=function(r){__rows.splice(r-1,1);}; assertOwner_=function(){};");
 eq(R("hubEliminarSolicitud('549115','S_primera_vez',3).ok"),false,'no borra la de otro chat');
 eq([R("hubEliminarSolicitud('549115','S_primera_vez',2).ok"),R('__rows.length'),R('__rows[1][1]')],[true,2,'PV-2'],'borra la de este chat');

@@ -1,0 +1,60 @@
+const fs=require('fs'),vm=require('vm');
+const code=fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8');
+function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'&&t[i+1]=='"'){f+='"';i++;}else if(ch=='"')q=false;else f+=ch;}else if(ch=='"')q=true;else if(ch==','){r.push(f);f='';}else if(ch=='\n'){r.push(f.replace(/\r$/,''));rows.push(r);r=[];f='';}else f+=ch;}if(f||r.length){r.push(f);rows.push(r);}return rows;}
+const cat={}; parseCSV(fs.readFileSync(require('path').join(__dirname, '..', 'config', 'tramites.csv'),'utf8').replace(/^﻿/,'')).slice(1).forEach(r=>{const [t,dest,tramo,campo,guia,opc,obl,act]=r;if(!t||!campo||campo[0]=='['||act=='no')return;(cat[t]=cat[t]||{destino:dest,campos:[]}).campos.push({campo,tramo,guia,opciones:opc,obl:obl!=='no'});});
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,__cat:cat,
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='HORARIO_PABLO'?'9-13,16-18':null,setProperty(){}})},
+ CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},
+ Utilities:{formatDate:(d,tz,f)=>({u:'4',H:'10',m:'0'}[f]||'2026-11-19 10:00')}};
+vm.createContext(ctx); vm.runInContext(code,ctx);
+vm.runInContext(`
+var __env=[], __resp=[];
+catalogo_=function(){return __cat;}; reglas_=function(){return 'R';}; conocimiento_=function(){return 'C';}; iaActiva_=function(){return true;}; iaLimiteDia_=function(){return false;};
+iaHistorial_=function(){return [{role:'user',content:'hola'}];}; iaLlamar_=function(){return __resp.shift();};
+api_=function(p){ __env.push(p); return {ok:true,id:'w'}; }; logMsg_=function(){}; notify_=function(){}; guardarSolicitud_=function(){}; guardarPaciente_=function(){};
+txt_=function(k){return k;}; excedeMensajes_=function(){return false;};
+var C={c:{wa_id:'549',estado:'bot',consentimiento:'si',tramite:'primera_vez',datos:'{}',pendientes:'',ia_turnos:0,sesion_ts:1}};
+`,ctx);
+const R=s=>vm.runInContext(s,ctx); let ok=0,fail=0; const eq=(a,b,m)=>{const A=JSON.stringify(a),B=JSON.stringify(b);if(A===B)ok++;else{fail++;console.log('FALLA',m,'\n got',A,'\n exp',B);}};
+// Turno de primera vez o control: Pablo lo asigna sin escribirle al paciente. Pidió que el mail traiga lo que carga en su sistema
+// (nombre, DNI, nacimiento, sexo, estado civil, escolaridad, teléfono, domicilio), el afiliado, la modalidad y la disponibilidad,
+// y que el bot avise la demora apenas el paciente elige: presencial, más de un mes; virtual, 1 a 2 semanas.
+const turno=(resp,hist)=>{ R(`__env.length=0; iaHistorial_=function(){return ${JSON.stringify(hist)};}; __resp.push(${JSON.stringify(resp)}); pasoIA_(C)`); return R(`__env.map(function(p){return p.text?p.text.body:(p.interactive?p.interactive.body.text:'');}).join(' || ')`); };
+const ficha={sexo:'Femenino',peso:'60',altura:'1,60',estado_civil:'Viuda',escolaridad:'Secundario',direccion:'Calle Falsa 123, 4° B'};
+R(`C.c.tramite='primera_vez'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000',par:'00',atendido_dra:'no'},primera_vez:ficha}))};`);
+let txt=turno({respuesta:'¿Qué días y en qué horario le queda más cómodo?',listo:false,derivar:false,datos:{modalidad:'Presencial'},pregunta_campo:'disponibilidad'},
+  [{role:'assistant',content:'La doctora prefiere que la primera consulta sea en persona, en el consultorio. ¿Puede venir, o la prefiere virtual?'},{role:'user',content:'Puedo ir al consultorio'}]);
+eq([R(`JSON.parse(C.c.datos).primera_vez.modalidad`),/^demora_presencial ¿Qué días/.test(txt)],['Presencial',true],'eligió presencial: la demora va en el mismo mensaje que la disponibilidad');
+txt=turno({respuesta:'¿Me dice qué días le quedan mejor y si prefiere mañana o tarde?',listo:false,derivar:false,datos:{},pregunta_campo:'disponibilidad'},[{role:'user',content:'cuando sea'}]);
+eq(/demora_/.test(txt),false,'la demora se avisa una sola vez');
+// virtual, y la IA ya lo dijo: no se repite
+R(`C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',atendido_dra:'no'},primera_vez:ficha}))};`);
+txt=turno({respuesta:'Perfecto, los turnos virtuales suelen salir en 1 o 2 semanas. ¿Qué días le quedan cómodos?',listo:false,derivar:false,datos:{modalidad:'Virtual'}},
+  [{role:'assistant',content:'¿Puede venir, o la prefiere virtual?'},{role:'user',content:'virtual'}]);
+eq(/demora_virtual/.test(txt),false,'si la IA ya dijo la demora, no se suma');
+// control: la demora ya fue en la pregunta de modalidad
+R(`C.c.tramite='control'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',atendido_dra:'si'},control:{motivo_control:'rutina'}}))};`);
+txt=turno({respuesta:'¿Qué días le quedan cómodos?',listo:false,derivar:false,datos:{modalidad:'presencial'}},
+  [{role:'assistant',content:'¿Prefiere virtual o presencial? El turno virtual suele salir en 1 o 2 semanas, y el presencial hoy tarda más de un mes.'},{role:'user',content:'presencial'}]);
+eq(/demora_presencial/.test(txt),false,'control: ya se dijo en la pregunta, no se repite');
+// el mail para Pablo
+R(`var __mails=[]; MailApp={sendEmail:function(a,b,c){ if(typeof a==='object') __mails.push(a); else __mails.push({to:a,subject:b,body:c}); }};
+PropertiesService={getScriptProperties:function(){return {getProperty:function(k){return {HUB_URL:'https://script.google.com/macros/s/ABC/exec',MAIL_PABLO:'pablo@x.com',MAIL_NATALIA:'natalia@x.com'}[k]||null;},setProperty:function(){}};}};
+resumenSolicitud_=function(){return 'Pide turno de primera vez.';}; telChat_=function(w){return '+'+w;}; fichaFila_=function(){return {o:{sexo:'Femenino',estado_civil:'Viuda',escolaridad:'Secundario',direccion:'Calle Falsa 123'}};};
+C.c.wa_id='5491100000001'; delete C.c._datos;
+C.c.datos=JSON.stringify({identificacion:{nombre_apellido:'Ana Prueba',dni:'10000000',fecha_nacimiento:'01/02/1945',nro_afiliado:'150000000000',par:'00'},primera_vez:{modalidad:'Virtual',disponibilidad:'Lunes y miércoles a la mañana',observaciones:'Usa audífono'}});
+mailSolicitud_({c:C.c},'primera_vez','Pablo');`);
+const m=R('__mails[0]');
+eq(m.to,'pablo@x.com','va a Pablo');
+eq(/\(virtual\)/.test(m.subject),true,'el asunto dice la modalidad');
+
+const T=m.htmlBody.slice(m.htmlBody.indexOf('Para dar el turno'));
+eq(['Ana Prueba','10000000','01/02/1945','Femenino','Viuda','Secundario','+5491100000001','Calle Falsa 123','150000000000/00','Virtual','Lunes y miércoles a la mañana'].filter(x=>T.indexOf(x)<0),[],'la tarjeta trae todo lo que Pablo carga (lo de la ficha sale de la hoja Fichas)');
+eq(m.htmlBody.indexOf('Para dar el turno')<m.htmlBody.indexOf('>Paciente<'),true,'la tarjeta del turno va antes que la del paciente');
+eq((m.htmlBody.match(/Lunes y miércoles a la mañana/g)||[]).length,1,'la disponibilidad no se repite en Pedido');
+eq(/PARA DAR EL TURNO[\s\S]*- Disponibilidad: Lunes y miércoles a la mañana/.test(m.body),true,'también en el texto plano');
+// lo que falta se ve
+R(`__mails.length=0; fichaFila_=function(){return null;}; delete C.c._datos; C.c.datos=JSON.stringify({identificacion:{nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000'},primera_vez:{modalidad:'Presencial',disponibilidad:'cualquier día'}}); mailSolicitud_({c:C.c},'primera_vez','Pablo');`);
+eq(/- DNI: \(falta\)/.test(R('__mails[0].body')),true,'lo que falta queda marcado');
+eq(R(`turnoDatos_(C.c,'receta',{},{},{})`),null,'otros trámites: sin tarjeta');
+console.log(ok+' ok, '+fail+' fallas');

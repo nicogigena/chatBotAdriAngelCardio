@@ -90,6 +90,11 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
   - **"Ya está hecho"** (`hubSendListo`, plantilla `gestion_lista`): un solo mensaje que no espera respuesta. Se agregó en la 1.9.344, y la plantilla hay que crearla y aprobarla en Meta.
 - **Recetas y órdenes emitidas** (desde la 1.9.347): plantillas fijas `receta_emitida` y `orden_emitida` ({{1}} = quién firma, {{2}} = de qué son). Salen **igual con la ventana abierta o cerrada**, en un solo mensaje, desde "Ya está hecho" o desde un mensaje programado con tipo receta u orden (columna `tipo` de Programados). Natalia ve en la vista previa exactamente lo que le llega al paciente. Si se cambia el texto aprobado en Meta, poner el nuevo en `PLANTILLA_RECETA_TXT` o `PLANTILLA_ORDEN_TXT`.
 
+### Turnos (primera vez y control)
+- **Pablo asigna el turno sin escribirle al paciente.** El mail trae arriba la tarjeta "Para dar el turno" (`turnoDatos_`) con lo que carga en su sistema: nombre, DNI, nacimiento, sexo, estado civil, escolaridad, teléfono, domicilio, afiliado, modalidad y disponibilidad. Lo que no está en la charla sale de la ficha (la del bot o la hoja Fichas). Lo que falta va en rojo. El asunto dice la modalidad.
+- **Demoras:** presencial, hoy más de un mes; virtual, 1 a 2 semanas (Conocimiento). Se avisan apenas elige la modalidad, en el mismo mensaje que pide la disponibilidad. Si la IA no lo dijo, el código suma `demora_presencial` o `demora_virtual` (una vez por trámite, `_demora_avisada`).
+- **Disponibilidad con precisión:** días y horario, para dar el turno lo antes posible. Si es vaga, el bot insiste una sola vez.
+
 ### Hojas
 - **Configuración:** Config, Reglas y Conocimiento (el prompt del bot), Tramites (campos de cada trámite), Textos (textos que pisan los del código), Respuestas (respuestas rápidas del hub), Medicamentos.
 - **Datos:** Chats (una fila por chat), Mensajes (todo lo que entra y sale), Fichas, Pacientes, Padron, Programados.
@@ -273,6 +278,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - Que Meta apruebe `gestion_lista`, `receta_emitida` y `orden_emitida` (Utilidad, Spanish (ARG), sin botones). Los cuerpos están en `AVISO_LISTO_TXT`, `AVISO_RECETA_TXT` y `AVISO_ORDEN_TXT`.
 - Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `LIMITE_USD_CLIENTE_DIA` = 1.5, `LIMITE_IA_DIA` = 150, `MODELO_RECETA_CORTA` = haiku.
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
+- **Bajar el consumo de `colaWebhook`** (90 min diarios de disparadores): corre cada minuto y tarda 2 a 3 s aunque no tenga nada, unos 60 min por día. Propuesto y aceptado en principio, pero Nico lo dejó para después: vía rápida que mira solo marcas de la caché antes de abrir la planilla, y `MAIL_CUENTA` sin leer Config cada 2 minutos. Si no alcanza, pasarlo a cada 2 minutos.
 - **Separar la hoja Mensajes por mes.** Nico lo quiere hacer, pero dijo "no lo hagamos aún" (2 de diciembre). No arrancarlo sin que lo pida.
 - Subir al repo `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs` (los usan algunas pruebas).
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.

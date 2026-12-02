@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.350';
+const BOT_VERSION = '1.9.351';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -128,6 +128,9 @@ const TXT = {
   cierre_derivacion: 'Listo, ya le pasé la solicitud de derivación a Natalia. Ella la gestiona y le escribe por este chat si hace falta algo más.',
   cierre_pablo: 'Muchas gracias, ya tengo todo. Pablo le va a escribir por este chat para darle una respuesta.',
   cierre_adriana: 'Muchas gracias, ya tengo todo. Se lo paso a la Dra. Angel y le escribimos por este chat.',
+  // Demoras de los turnos: se avisan apenas elige la modalidad (si la IA no lo dijo, lo suma el código), así elige sabiendo y deja la disponibilidad
+  demora_presencial: 'Le cuento que hoy los turnos presenciales tienen una demora de más de un mes. Igual Pablo le va a asignar el primero que haya.',
+  demora_virtual: 'Los turnos virtuales suelen salir en 1 o 2 semanas.',
   pablo_toma: 'Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   urgencia: 'Por este chat no podemos atender urgencias ni dar turnos en el día. Si los síntomas son fuertes o empeoran, comuníquese ahora con PAMI al 138 o vaya a la guardia más cercana. Igual sigo con su consulta.',
   escuchando: 'Escuchando su audio... 🎧',
@@ -3421,6 +3424,18 @@ function pasoIA_(ctx) {
   } catch (e) { console.error('orden derivación: ' + e); }
   // Turno de primera vez con la ficha completa: lo primero que falta es la modalidad. Si la IA pregunta otra cosa (el motivo, "¿en qué le puedo ayudar?"), se rehace una vez; si sigue igual, va la pregunta de la guía.
   try {
+    // Turno: apenas eligió la modalidad, la demora va en este mismo mensaje (una sola vez). Con Haiku a veces no la decía y el paciente
+    // se enteraba al final, o nunca; Pablo no tiene que escribirle para eso. Domicilio no tiene demora fija: no se dice nada.
+    if (respuesta && !r.derivar && (c.tramite === 'primera_vez' || c.tramite === 'control')) {
+      const dT = datos_(c)[c.tramite] || {}, modT = String(dT.modalidad || '');
+      if (modT && !dT._demora_avisada && /presencial|virtual/i.test(modT)) {
+        const pres = /presencial/i.test(modT);
+        const ultB = msgs.filter(function (x) { return x.role === 'assistant'; }).map(function (x) { return typeof x.content === 'string' ? x.content : ''; }).pop() || '';
+        const dijo = function (x) { return (pres ? /\bmes\b/ : /semana/).test(norm_(x)); }; // en control la demora va en la misma pregunta: no se repite
+        if (!dijo(respuesta) && !dijo(ultB)) respuesta = txt_(pres ? 'demora_presencial' : 'demora_virtual') + ' ' + respuesta;
+        dT._demora_avisada = 'si';
+      }
+    }
     if (respuesta && !r.derivar && !pv && c.tramite === 'primera_vez') {
       const fM = faltantes_(cat, datos_(c), 'primera_vez')[0];
       if (fM && fM.f.campo === 'modalidad' && !/consultorio|presencial|virtual|en persona/i.test(respuesta)) {
@@ -5126,6 +5141,29 @@ function resumenSolicitud_(c, t, val) {
 }
 
 /** Mail a Natalia con la solicitud completa: datos con los nombres del formulario, resumen, y links para consultar a la Dra. y para pedirle al paciente lo que falte. */
+/** Turno de primera vez o control: los datos que Pablo carga en su sistema para dar el turno, en el orden de su formulario. Lo que la charla
+ *  no trae (sexo, estado civil, escolaridad, domicilio) sale de la ficha: la que completó el bot o la de la hoja Fichas. Lo que falta se ve
+ *  en rojo. [etiqueta, valor, resaltado]. null para los demás trámites. */
+function turnoDatos_(c, t, d, id, val) {
+  if (t !== 'primera_vez' && t !== 'control') return null;
+  const fc = d[FICHA_T] || {};
+  let fh = null;
+  const deFicha = function (k) {
+    const v = String(val[k] || fc[k] || (d.primera_vez || {})[k] || '').trim();
+    if (v) return v;
+    if (fh === null) { fh = {}; try { const ff = id.nro_afiliado ? fichaFila_(id, Number(d._frow) || 0) : null; if (ff) fh = ff.o; } catch (e) {} }
+    return String(fh[k] || '').trim();
+  };
+  const afil = id.nro_afiliado ? id.nro_afiliado + (id.par ? '/' + id.par : '') : '';
+  const tel = deFicha('telefono'), wa = telChat_(c.wa_id);
+  return [
+    ['Nombre y apellido', id.nombre_apellido || ''], ['DNI', id.dni || deFicha('dni')], ['Fecha de nacimiento', id.fecha_nacimiento || deFicha('fecha_nacimiento')],
+    ['Sexo', deFicha('sexo')], ['Estado civil', deFicha('estado_civil')], ['Escolaridad', deFicha('escolaridad')],
+    ['Teléfono', tel && tel.replace(/\D/g, '').slice(-8) !== String(c.wa_id).slice(-8) ? tel + ' (WhatsApp: ' + wa + ')' : wa],
+    ['Domicilio', deFicha('direccion')], ['Afiliado PAMI', afil],
+    ['Modalidad', String(val.modalidad || '').trim(), true], ['Disponibilidad', String(val.disponibilidad || '').trim(), true]
+  ];
+}
 function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Adriana o Pablo (desde el hub)
   const c = ctx.c;
   try {
@@ -5135,7 +5173,9 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
     const resumen = c._solTexto ? String(c._solTexto) : c._sinResumen ? '' : resumenSolicitud_(c, t, val);
     const limTxt = /^\d{4}-\d{2}-\d{2}$/.test(String(c._solLimite || '')) ? String(c._solLimite).split('-').reverse().join('/') : '';
     const solNum = String(c._solId || '').trim();
-    const lineas = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim(); }).map(function (f) { return '- ' + f.campo.replace(/_/g, ' ') + ': ' + val[f.campo]; });
+    const turno = turnoDatos_(c, t, d, id, val); // primera vez y control: todo lo que Pablo carga para dar el turno, sin escribirle al paciente
+    const enTurno = turno ? { modalidad: 1, disponibilidad: 1 } : {};
+    const lineas = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim() && !enTurno[f.campo]; }).map(function (f) { return '- ' + f.campo.replace(/_/g, ' ') + ': ' + val[f.campo]; });
     if (t === 'primera_vez') lineas.push('- ficha clínica: ' + (/^si/i.test(String(id.ficha_clinica || '')) ? 'completa (en la hoja Fichas)' : 'incompleta'));
     const extrasR = c._soloArmar && t !== 'primera_vez' ? Object.keys(val).filter(function (k) { return !/^(solicitud|fecha_limite)$/.test(k) && k.charAt(0) !== '_' && String(val[k] || '').trim() && !cat[t].campos.some(function (f) { return f.campo === k; }); }) : []; // reenvío armado con la fila: también las columnas que no están en la hoja Trámites
     extrasR.forEach(function (k) { lineas.push('- ' + k.replace(/_/g, ' ') + ': ' + val[k]); });
@@ -5147,6 +5187,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
     const txtPac = 'Hola, le escribe ' + (destino === 'Pablo' ? 'Pablo' : destino === 'Adriana' ? 'el equipo' : 'Natalia') + ' del consultorio de la Dra. Angel por su solicitud de ' + nombreT + '. Para completarla necesitamos: ';
     const cuerpo = [
       'Solicita: ' + nombreT + (solNum ? ' (pedido #' + solNum + ')' : ''),
+      turno ? '\nPARA DAR EL TURNO\n' + turno.map(function (x) { return '- ' + x[0] + ': ' + (x[1] || '(falta)'); }).join('\n') + '\n' : '',
       limTxt ? 'Fecha límite: ' + limTxt : '',
       resumen ? (c._solTexto ? 'Solicitud: ' : 'Resumen: ') + resumen : '',
       '',
@@ -5171,7 +5212,8 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
     ]).filter(function (x, i, a) { return x !== '' || (a[i - 1] !== '' && i > 0); }).join('\n');
     const mr = c._mailReceta || null; // recetas por chat: prioridad, alertas y la lista como tabla
     // Asunto corto, primero lo que es: "Receta - Mirian Benitez #REC-3 (le quedan menos de 7 días)"
-    const marcas = [c._solActualiza ? 'actualización' : '', mr ? String(mr.prefijo || '').replace(/\s*-\s*$/, '').split(/\s+-\s+/).join(', ').toLowerCase() : '', limTxt ? 'antes del ' + limTxt.slice(0, 5) : ''].filter(String);
+    const modA = turno ? String(val.modalidad || '').trim().toLowerCase() : '';
+    const marcas = [modA, c._solActualiza ? 'actualización' : '', mr ? String(mr.prefijo || '').replace(/\s*-\s*$/, '').split(/\s+-\s+/).join(', ').toLowerCase() : '', limTxt ? 'antes del ' + limTxt.slice(0, 5) : ''].filter(String);
     const asunto = (TEST_CHAT ? '[TEST] ' : '') + mayus_(nombreT) + ' - ' + (id.nombre_apellido || '+' + c.wa_id) + (solNum ? ' #' + solNum : '') + (marcas.length ? ' (' + marcas.join(', ') + ')' : '');
     let html = '';
     try {
@@ -5191,7 +5233,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
       if (id.control) alertas.push('Control del afiliado: ' + id.control);
       else if (id.verif_afiliado === 'NOMBRE_DISTINTO') alertas.push('Ojo: el número de afiliado no coincide con el nombre en el padrón.');
       const fichaTxt = c._fichaCompletada ? 'La teníamos y el bot completó lo que faltaba (hoja Fichas)' : c._fichaNueva ? 'La completó por el bot recién (hoja S_' + FICHA_T + ')' : /^si/i.test(String(id.ficha_clinica || '')) ? (/planilla/.test(id.ficha_clinica) ? 'Ya la tenemos (hoja Fichas)' : 'Completada por el bot ' + String(id.ficha_clinica).replace(/^si\s*\(bot\s*|\)$/g, '')) : '';
-      let pedido = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim(); }).map(function (f) { const k = f.campo.replace(/_/g, ' '); return fila(k.charAt(0).toUpperCase() + k.slice(1), val[f.campo]); }).join('');
+      let pedido = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim() && !enTurno[f.campo]; }).map(function (f) { const k = f.campo.replace(/_/g, ' '); return fila(k.charAt(0).toUpperCase() + k.slice(1), val[f.campo]); }).join('');
       if (t === 'primera_vez') pedido += fila('Ficha clínica', /^si/i.test(String(id.ficha_clinica || '')) ? 'Completa (en la hoja Fichas)' : 'Incompleta');
       pedido += extrasR.map(function (k) { const kk = k.replace(/_/g, ' '); return fila(kk.charAt(0).toUpperCase() + kk.slice(1), val[k]); }).join('');
       if (mr && (mr.filas || []).length) {
@@ -5205,6 +5247,9 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
         '<div style="margin:0 0 14px;padding:16px 18px;border-radius:10px;background:' + (mr && mr.urgente ? '#9b1c1c' : '#0f5c4d') + ';color:#ffffff"><div style="font-size:12px;opacity:.8">Nueva solicitud</div><div style="font-size:19px;font-weight:700;margin-top:2px">' + E(nombreT) + '</div><div style="font-size:14px;margin-top:4px;opacity:.95">' + E(id.nombre_apellido || '(sin nombre)') + (afil ? ' · afiliado ' + E(afil) : '') + '</div></div>' +
         '<div style="margin:0 0 6px">' + boton(linkChat, 'Ver el chat', true) + boton(linkDra, 'Consultar a la Dra.', false) + boton(linkPac, 'Pedirle al paciente lo que falta', false) + '</div>' +
         alertas.map(aviso).join('') +
+        (turno ? tarjeta('Para dar el turno', '<table style="border-collapse:collapse;font-size:14px">' + turno.map(function (x) {
+          return '<tr><td style="padding:3px 12px 3px 0;color:#6b7280;vertical-align:top;white-space:nowrap">' + E(x[0]) + '</td><td style="padding:3px 0;' + (x[1] ? 'color:#111827' + (x[2] ? ';font-weight:700' : '') : 'color:#b42318') + '">' + E(x[1] || 'falta') + '</td></tr>';
+        }).join('') + '</table>') : '') +
         (resumen ? tarjeta(c._solTexto ? 'Solicitud' : 'Resumen', '<div style="color:#111827;white-space:pre-wrap">' + E(resumen) + '</div>') : '') +
         tarjeta('Paciente', '<table style="border-collapse:collapse;font-size:14px">' + fila('Nombre y apellido', id.nombre_apellido) + fila('DNI', id.dni) + fila('Fecha de nacimiento', id.fecha_nacimiento) + fila('Afiliado PAMI', afil) + fila('Teléfono', telChat_(c.wa_id)) + fila('Correo', id.mail) + (id.quien_escribe && !/^paciente/i.test(id.quien_escribe) ? fila('Escribe', id.quien_escribe) : '') + fila('Ficha clínica', fichaTxt) + '</table>') +
         (pedido ? tarjeta('Pedido', '<table style="border-collapse:collapse;font-size:14px">' + pedido + '</table>') : '') +
