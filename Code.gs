@@ -64,7 +64,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.366';
+const BOT_VERSION = '1.9.367';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1738,6 +1738,19 @@ function faltantes_(cat, d, tramite) {
   return out.concat(despues);
 }
 
+/** Notas para la ficha: lo que el paciente cuenta al pasar ("mi padre vive solo y no puede tomar su medicación") antes de que la ficha llegue a ese
+ *  tema. La IA ve solo los últimos mensajes: cuando la ficha llegaba a "Cómo vive", esa frase ya no estaba y se le volvía a preguntar ("ya le dije").
+ *  Quedan en datos._notas (hasta 8, sin repetir) hasta que se cierra la ficha. */
+function notasFichaGuardar_(d, nota) {
+  const n = String(nota || '').replace(/\s+/g, ' ').trim();
+  if (n.length < 4 || /^(no|ninguna?|nada|vac[ií]o|-|n\/?a)\.?$/i.test(n)) return;
+  const id = d[ID_TRAMITE] || {};
+  if (/^si/i.test(String(id.ficha_clinica || '')) && !/planilla/.test(String(id.ficha_clinica))) return; // la ficha ya está completa
+  const v = Array.isArray(d._notas) ? d._notas : [];
+  if (v.some(function (x) { return norm_(x) === norm_(n); })) return;
+  v.push(n.slice(0, 160));
+  d._notas = v.slice(-8);
+}
 /** Contó con quién vive junto con la dirección: el bloque "Cómo vive" ya no tiene nada obligatorio y se saltaba entero. Lo que queda (actividades,
  *  internación domiciliaria, pañales) se pregunta una vez, en una sola pregunta (preguntaBloque_). */
 function restoVive_(d, val) { return !!(d && d._dirQ && !d._b11 && (String(val.convivencia || '').trim() || String(val.tipo_domicilio || '').trim())); }
@@ -2250,6 +2263,9 @@ function contexto_(c, cat) {
   const dias = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
   const out = ['CONTEXTO ACTUAL',
     '- Ahora: ' + dias[Number(Utilities.formatDate(ahora, TZ, 'u'))] + ' ' + Utilities.formatDate(ahora, TZ, 'dd/MM/yyyy HH:mm') + '. Pablo ' + (pabloEnHorario_(ahora) ? 'está en su horario.' : 'está fuera de su horario.')];
+  try { // notas para la ficha: una pregunta suelta que ya contestó no se hace; en un bloque, se nombra lo que contó y se pregunta lo que falta
+    if (Array.isArray(d._notas) && d._notas.length && (c.tramite === 'primera_vez' || c.tramite === FICHA_T)) out.push('- Lo que contó antes sobre la persona atendida (notas para la ficha): ' + d._notas.join(' | ') + '. Cuando llegues a esos temas: si una nota contesta claramente una pregunta que va sola (por ejemplo estado civil o alergias), anotala en datos y no la preguntes. Si contesta parte de una pregunta de bloque (cómo vive, el día a día, caídas, enfermedades), nombrala en la pregunta ("Me contó que vive solo") y preguntá solo lo que falta. Si es dudosa, no la anotes: nombrala para que la confirme en la misma pregunta.');
+  } catch (e) {}
   try { // la pregunta de la dirección también pidió con quién vive y otro teléfono (preguntaBloque_)
     const tD = c.tramite, dD = d[tD] || {};
     if (d._dirQ && (tD === 'primera_vez' || tD === FICHA_T) && !String(dD.direccion || '').trim()) out.push('- La última pregunta pidió la dirección, con quién vive (o si está en una residencia) y otro teléfono de contacto. Con la respuesta anotá direccion; telefono solo si da otro número; y convivencia y tipo_domicilio, con las opciones exactas, si dice con quién o dónde vive. Lo que no dijo dejalo vacío y no lo preguntes ahora: se pregunta más adelante. No pidas un teléfono.');
@@ -2364,9 +2380,10 @@ function toolFicha_(cat) {
         derivar_a: { type: 'string', enum: ['', 'Pablo', 'Natalia', 'Adriana'], description: 'a quién derivás: Pablo (turnos, otra obra social, cardiología particular, consultas generales), Natalia (recetas, órdenes, estudios, insumos, padrón de diabéticos) o Adriana (traslados e internaciones). Vacío: a quien recibe el trámite' },
         motivo: { type: 'string', description: 'solo para el equipo: por qué derivás, en pocas palabras' },
         pregunta_campo: { type: 'string', description: 'si en este mensaje preguntás un campo que tiene opciones, su nombre exacto (uno solo por mensaje). El sistema agrega las opciones como botones: no las escribas en el texto. Vacío si no' },
-        respuesta: { type: 'string', description: 'mensaje para el paciente, de usted, corto, cálido y con empatía. Si tiene que ser más de un mensaje, separarlos con ||' }
+        respuesta: { type: 'string', description: 'mensaje para el paciente, de usted, corto, cálido y con empatía. Si tiene que ser más de un mensaje, separarlos con ||' },
+        notas_ficha: { type: 'string', description: 'Si en este mensaje contó algo de la persona atendida que sirve para la ficha clínica y NO lo anotaste en datos (con quién vive, si se maneja sola, la medicación, caídas, pañales, enfermedades, internaciones, alergias, estado civil), escribilo en pocas palabras, tal como lo dijo ("vive solo; no puede tomar la medicación solo"). Nada de lo que no dijo, ni de quién escribe. Vacío si no contó nada de eso' }
       },
-      required: ['respuesta', 'listo', 'derivar']
+      required: ['respuesta', 'listo', 'derivar', 'notas_ficha']
     }
   };
 }
@@ -3226,6 +3243,7 @@ function pasoIA_(ctx) {
   try { nombreDeQuienEscribe_(d, r, msgs); } catch (e) { console.error('nombre de quien escribe: ' + e); }
   const nomPrev_ = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim();
   mergeDatos_(cat, d, c.tramite, r.datos || {});
+  notasFichaGuardar_(d, r.notas_ficha);
   try { const nomNuevo = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim(); if (nomPrev_ && nomNuevo && nomNuevo !== nomPrev_) d._nomPrevio = nomPrev_; } catch (e) {} // para corregir la ficha que el bot creó con el nombre anterior
   try { if (datos_(c) === d) afiliadoPorDni_(c, msgs); } catch (e) { console.error('afiliado por dni: ' + e); } // con el nombre o la fecha que llegó recién
   juntoSesion_(d, c);
@@ -5231,6 +5249,7 @@ function cerrarTramite_(ctx, t, respuesta) {
     ped.push({ t: t, ts: Date.now(), a: cat[t].destino, r: res });
     d._pedidos = ped.slice(-5);
   } catch (e) { console.error('pedidos: ' + e); }
+  if (t === 'primera_vez' || t === FICHA_T) delete d._notas; // la ficha ya está: las notas no hacen falta
   if (d._instr && d._instr.tr === t) delete d._instr; // la instrucción del hub era para esta gestión: ya terminó
   delete d[t]; // queda en la hoja de solicitudes; el chat se libera para otro pedido
   if (d._junto) delete d._junto[t];
