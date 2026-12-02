@@ -1,0 +1,12 @@
+const fs=require('fs'),vm=require('vm');
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},CacheService:{getScriptCache:()=>({get:()=>null,put(){}})}};
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
+const lista=['150451286607100','50080795502723 01','905389107040000','14772452970/00','145053001','1504112611205  00     afiliado','14000598709/00','5008076551281601','14979911275/00','15754112278/00','15705537478','500807 85884697 01','504400870  00','5008079550272301','5008073558504101','150430084100600','14028882490','50237453409 99'];
+const N=(x,pad)=>{ vm.runInContext('var __P='+JSON.stringify(pad||{})+'; padron_=function(){return __P;};',ctx); const r=vm.runInContext('normAfiliado_('+JSON.stringify(x)+')',ctx); return r.ok? r.afiliado+'/'+r.par+(r.padron?' (padrón)':'') : 'REVISAR'+(r.dudoso?' (dudoso)':''); };
+console.log('--- sin padrón');
+lista.forEach(x=>console.log(x.padEnd(32),N(x)));
+console.log('--- si el padrón tiene 157613958872 y 500807955027:');
+const P={'157613958872':[{par:'00'}],'500807955027':[{par:'23'}],'000145053001':[{par:'00'}]};
+['150451286607100','5008079550272301','50080795502723 01','145053001'].forEach(x=>console.log(x.padEnd(32),N(x,P)));
+const viejos=[['123412341234','123412341234/'],['123412341234/0','123412341234/00'],['1234123412340','123412341234/00'],['15-70426904-71/00','157042690471/00'],['147036726876 - 00','147036726876/00']];
+viejos.forEach(([i,e])=>{ if(N(i)!==e) console.log('FALLA',i,N(i)); });

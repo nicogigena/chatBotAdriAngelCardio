@@ -1,0 +1,16 @@
+const fs=require('fs'),vm=require('vm');
+const code=fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8');
+const m=code.match(/function sexoPorIA_[\s\S]*?\n}\n/)[0];
+let llamada=null;
+const ctx={console,JSON,Object,Array,String,iaModelo_:()=>({id:'h'}),iaLlamar_:(wa,mod,sis,tools,msgs,rol)=>{llamada={sis,tools,msgs,rol};return ctx.__r;}};
+vm.createContext(ctx);vm.runInContext(m,ctx);
+const f=(r,msgs)=>{ctx.__r=r;return vm.runInContext('sexoPorIA_("1",__m)',Object.assign(ctx,{__m:msgs}));};
+let ok=0,fa=0;const eq=(a,b,t)=>{if(a===b)ok++;else{fa++;console.log('FALLA',t,a,b);}};
+const ms=[{role:'user',content:'es mi tia'}];
+eq(f({sexo:'Femenino'},ms),'Femenino','femenino');
+eq(f({sexo:'desconocido'},ms),'','desconocido');
+eq(f(null,ms),'','sin respuesta');
+eq(f({sexo:'x'},ms),'','valor raro');
+eq(llamada.rol,'sexo','rol');
+eq(/Paciente o familiar: es mi tia/.test(llamada.msgs[0].content),true,'charla armada');
+console.log(ok+' ok, '+fa+' fallas');

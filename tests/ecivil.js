@@ -1,0 +1,16 @@
+const fs=require('fs'),vm=require('vm');
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,RegExp,isNaN,PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},CacheService:{getScriptCache:()=>({get:()=>null,put(){}})}};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
+let ok=0,fail=0;const eq=(a,b,n)=>{if(a===b)ok++;else{fail++;console.log('FALLA',n,JSON.stringify(a),'!=',JSON.stringify(b));}};
+const f=(u,b)=>vm.runInContext('estadoCivilPorVinculo_('+JSON.stringify(u)+','+JSON.stringify(b||[])+')',ctx);
+eq(f(['Es para mi esposo']),'Casado','es para mi esposo');
+eq(f(['familiar: Nora, esposa']),'',"qe 'esposa' sola no dice el vínculo de la atendida");
+eq(f(['mi marido necesita una receta']),'Casado','mi marido');
+eq(f(['Es mi esposa']),'Casada','es mi esposa');
+eq(f(['hola'],['¿En qué le puedo ayudar con su esposo?']),'Casado','bot dice su esposo');
+eq(f(['Es para mi mamá'],['¿Cuánto pesa su mamá?']),'','mamá: nada');
+console.log(ok+' ok, '+fail+' fallas');
+eq(f(['Es mi ex esposo']),'','ex esposo: se pregunta');
+eq(f(['Es para mi esposo, estamos separados']),'','separados: se pregunta');
+eq(f(['Es mi exmarido']),'','exmarido');
+console.log(ok+' ok, '+fail+' fallas');

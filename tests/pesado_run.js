@@ -1,0 +1,15 @@
+const fs=require('fs'),vm=require('vm');
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,Utilities:{newBlob:(b,m,n)=>({n}),base64Encode:()=>'x'},PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})}};
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
+const MB=1048576; ctx.__m={a:{ok:true,bytes:{length:10*MB},mime:'image/jpeg'},b:{ok:true,bytes:{length:12*MB},mime:'application/pdf'},c:{ok:false},d:{ok:true,bytes:{length:1*MB},mime:'image/jpeg'}};
+let subidas=0; ctx.__sub=()=>{subidas++; return 'https://files/1';};
+vm.runInContext("bajarMedia_=function(m){return __m[m];}; subirAGemini_=function(){return __sub();};",ctx);
+let ok=0,f=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else {f++; console.log('FALLA',m,JSON.stringify(a),'exp',JSON.stringify(b));} };
+const o=vm.runInContext("conAdjuntos_({to:'n@x',subject:'s',body:'cuerpo',htmlBody:'<p>h</p>',_adj:[{m:'a',n:'caja'},{m:'b',n:'estudio'},{m:'c',n:'indicación'},{m:'d',n:'otra caja'}]})",ctx);
+eq(o.attachments.map(x=>x.n),['1 - caja.jpg','4 - otra caja.jpg'],'van los que entran');
+eq(/^Adjuntos que no van en este mail \(se ven en el chat del hub\): 2 - estudio \(12 MB: no entra en el mail\); 3 - indicación \(ya no está en WhatsApp/.test(o.body),true,'aviso en el texto');
+eq(/fff7e0.*2 - estudio/.test(o.htmlBody),true,'aviso en el html');
+eq(Object.keys(vm.runInContext("geminiParte_('k',__m.d)",ctx)),['inlineData'],'chico: adentro');
+eq(vm.runInContext("geminiParte_('k',__m.b)",ctx),{fileData:{mimeType:'application/pdf',fileUri:'https://files/1'}},'grande: se sube'); eq(subidas,1,'una subida');
+eq(vm.runInContext("geminiParte_('k',{ok:true,bytes:{length:50*1048576},mime:'application/pdf'})",ctx),null,'más de 40 MB: no');
+console.log(ok+' ok, '+f+' fallas');

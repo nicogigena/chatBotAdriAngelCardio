@@ -1,0 +1,11 @@
+const fs=require('fs'),vm=require('vm');const code=fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8');
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})}};
+vm.createContext(ctx);vm.runInContext(code,ctx);
+const cat={control:{},insumos:{},receta:{},derivacion_estudios:{},primera_vez:{},identificacion:{},traslado:{}};ctx.__cat=cat;
+const t=(n,c,txt,esp)=>{ctx.__c=c;ctx.__m=[{role:'user',content:txt}];const r=vm.runInContext('iaModeloTurno_(__c,__cat,__m).id',ctx);console.log(n,r.includes(esp)?'ok':'FALLA '+r);};
+t('pañales en control',{tramite:'control',ia_turnos:2},'Ah, y también necesito pañales para mí','sonnet');
+t('orden en receta',{tramite:'receta',ia_turnos:2},'Y también necesito una orden para un electrocardiograma','sonnet');
+t('responde virtual',{tramite:'control',ia_turnos:2},'Virtual','haiku');
+t('mismo trámite',{tramite:'insumos',ia_turnos:2},'los pañales son talle M','haiku');
+t('sin trámite activo',{tramite:'',ia_turnos:2},'necesito pañales','haiku');
+t('primer turno',{tramite:'control',ia_turnos:0},'necesito una receta','haiku');

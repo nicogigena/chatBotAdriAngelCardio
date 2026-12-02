@@ -1,0 +1,16 @@
+const fs=require('fs'),vm=require('vm');
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},CacheService:{getScriptCache:()=>({get:()=>null,put(){}})},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}};
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
+let ok=0,f=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else {f++; console.log('FALLA',m,JSON.stringify(a),'exp',JSON.stringify(b));} };
+const now=Date.now();
+ctx.__rows=[[now-60000*60*17,'549','out'],[now-60000*60*2,'549','in'],[now-1000,'otro','out']];
+vm.runInContext(`var __paso=null; assertOwner_=function(){}; bump_=function(){}; saveChat_=function(){};
+ var __c={wa_id:'549',estado:'humano',tramite:'',ultimo_in_ts:${now}-7200000,sesion_ts:1,ia_turnos:5};
+ chatRow_=function(){return {sh:{},row:2};}; readChat_=function(){return __c;};
+ sheet_=function(){return {getLastRow:function(){return __rows.length+1;}, getRange:function(){return {getValues:function(){return __rows;}};}};};
+ pasoIA_=function(ctx){ __paso={estado:ctx.c.estado,ses:ctx.c.sesion_ts}; };`,ctx);
+let r=vm.runInContext("hubDevolverResponder('549')",ctx);
+eq(r.ok,true,'responde'); eq(vm.runInContext('__paso.estado',ctx),'bot','vuelve al bot'); eq(vm.runInContext('__paso.ses',ctx),now-60000*60*17,'la charla arranca en el último mensaje del equipo');
+ctx.__rows.push([now-1000,'549','out']); vm.runInContext('__paso=null; __c.estado="humano"',ctx);
+r=vm.runInContext("hubDevolverResponder('549')",ctx); eq([r.ok, vm.runInContext('__paso',ctx)],[false,null],'lo último es nuestro: no hace nada');
+console.log(ok+' ok, '+f+' fallas');

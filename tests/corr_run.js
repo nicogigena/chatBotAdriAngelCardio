@@ -1,0 +1,13 @@
+const fs=require('fs'),vm=require('vm');
+let ok=0,fail=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)){ok++;} else {fail++;console.log('FALLA',m,JSON.stringify(a),JSON.stringify(b));} };
+let d=[['nro_afiliado','peso','altura','faltan','revisar','nombre_apellido'],['1','67k 500',new Date(2026,5,1),'','','Ana'],['2','No sé','1m 74cm','sexo','x','Juan'],['3','70 kg','1,60 m','','','Eva']];
+const sh={getLastRow:()=>d.length,getLastColumn:()=>6,getRange:(r,c,nr,nc)=>({getValues:()=>d.map(x=>x.slice()),setNumberFormat(){},setValues(v){v.forEach((row,i)=>{d[r-1+i][c-1]=row[0];});}})};
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,Logger:{log:m=>ctx.__log=m},CacheService:{getScriptCache:()=>({remove(){}})},Utilities:{formatDate:()=>'x'}};
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8')+'\n'+fs.readFileSync(require('path').join(__dirname, '..', 'Importar.gs'),'utf8'),ctx); ctx.__sh=sh;
+vm.runInContext('ss_=function(){return {getSheetByName:function(){return __sh;}};}; corregirAlturaYPesoPrueba();',ctx);
+eq(d[1][1],'67k 500','prueba no toca'); 
+vm.runInContext('corregirAlturaYPeso();',ctx);
+eq([d[1][1],d[1][2]],['67,5 kg','1,60 m'],'fila 1'); eq([d[2][1],d[2][2],d[2][3]],['','1,74 m','sexo, peso'],'fila 2: no sé vacío y a faltan');
+eq(/no lo sabe/.test(d[2][4]),true,'nota revisar'); eq([d[3][1],d[3][2],d[3][4]],['70 kg','1,60 m',''],'fila 3 intacta');
+vm.runInContext('corregirAlturaYPeso();',ctx); eq(d[1][4].split('|').length,1,'segunda corrida no duplica notas');
+console.log(ok+' ok, '+fail+' fallas');

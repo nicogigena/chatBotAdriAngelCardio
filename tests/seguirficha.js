@@ -1,0 +1,18 @@
+const fs=require('fs'),vm=require('vm');
+let ok=0,fail=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)){ok++;} else {fail++;console.log('FALLA',m,JSON.stringify(a),JSON.stringify(b));} };
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},Utilities:{formatDate:()=>'x'}};
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
+ctx.__env=[];
+vm.runInContext(`assertOwner_=function(){}; txt_=function(k){return TXT[k]||k;}; var __C={wa_id:'1',estado:'humano',consentimiento:'si',tramite:'',ultimo_in_ts:Date.now()-3600e3,datos:JSON.stringify({identificacion:{nombre_apellido:'Ana',nro_afiliado:'150000000001'}})};
+chatRow_=function(){return {sh:{},row:2};}; readChat_=function(){return __C;}; saveChat_=function(){}; bump_=function(){};
+catalogo_=function(){return {identificacion:{campos:[]},ficha_clinica:{ficha:true,campos:[{campo:'peso',obl:true}]},receta:{campos:[]}};};
+fichaPendiente_=function(){return {pre:{},planilla:false};}; fichaDePedido_=function(){};
+botButtons_=function(c,t,b){__env.push(t+' ['+b.map(function(x){return x.title}).join('|')+']');return true;}; api_=function(p){__env.push('TPL '+p.template.name);return {ok:true};}; out_=function(){};`,ctx);
+let r=vm.runInContext("hubSeguirFicha('1')",ctx);
+eq(r.ok,true,'ok'); eq(ctx.__env[0],'Tenemos que seguir con la ficha, es un requisito de la Dra. que sus pacientes la tengan completa. ¿Seguimos? [Sí, sigamos|Más tarde]','mensaje con botones');
+eq(vm.runInContext("[__C.estado,__C.tramite]",ctx),['bot','ficha_clinica'],'vuelve al bot en la ficha');
+ctx.__env.length=0; vm.runInContext("__C.ultimo_in_ts=Date.now()-30*3600e3",ctx); r=vm.runInContext("hubSeguirFicha('1')",ctx);
+eq(ctx.__env[0],'TPL aviso_continuar_pedido','ventana cerrada: plantilla');
+vm.runInContext("fichaPendiente_=function(){return null;}",ctx); r=vm.runInContext("hubSeguirFicha('1')",ctx);
+eq(r.ok,false,'ficha completa: no manda');
+console.log(ok+' ok, '+fail+' fallas');

@@ -44,7 +44,7 @@ Los pacientes escriben como escriben: audios, fotos de cajas, "1/2 a la noche", 
 
 ## 4. Archivos
 
-En el repo los archivos van en minúscula (`code.gs`, `hub.html`...) y en Apps Script con mayúscula (`Code.gs`, `Hub.html`...).
+Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`...): las pruebas los cargan con esos nombres.
 
 | Archivo | Qué es |
 |---|---|
@@ -60,7 +60,7 @@ En el repo los archivos van en minúscula (`code.gs`, `hub.html`...) y en Apps S
 | `config/*.csv` | Copias de las hojas Tramites, Reglas, Conocimiento, Textos, Respuestas y Config (sin datos de pacientes; en Config, mails, teléfonos, el id del número y la URL del hub van tapados). La fuente de verdad es la planilla: cuando se cambia una hoja, se actualiza la copia en el mismo commit. |
 | `tests/` | Pruebas en Node que corren fuera de Apps Script (ver la sección 12). |
 
-**Todavía no están en el repo:** `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` y `tests/`. `examenModelos.gs` usa `exMsgs_` y `exEscenarios_`, que están en `Examen.gs`. `Importar.gs` ya cumplió su función y no hace falta subirlo.
+**Todavía no están en el repo:** `Examen.gs`, `ExamenRecetas.gs` y `ExamenRecetasNuevo.gs` (`ExamenModelos.gs` usa `exMsgs_` y `exEscenarios_`, que están en `Examen.gs`), e `Importar.gs`. Las pruebas que los cargan dan error de archivo no encontrado hasta que se suban.
 
 **Versiones**
 - `BOT_VERSION` en `Code.gs` se sube **en cada cambio**: el tercer número (1.9.344 pasa a 1.9.345).
@@ -238,7 +238,8 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 ```
 
 - **Cómo funcionan:** cada prueba carga los `.gs` en un `vm` de Node con mocks de los servicios de Google (`PropertiesService`, `CacheService`, hojas en memoria, `UrlFetchApp`) y compara resultados.
-- **Fallas que ya estaban (no las arreglaste ni las rompiste vos):** `botonviejo.js` (1), `cambio.js` (1), `escala.js` (3), `ordinal.js` (1), `queue.js` (1). Lo que importa es que el `diff` no muestre nada nuevo.
+- **Fallas que ya estaban (no las arreglaste ni las rompiste vos):** `botonviejo.js` (1), `cambio.js` (1), `escala.js` (3), `ordinal.js` (1), `queue.js` (1), `autonomia_run.js` (3). También dan error las que cargan archivos que no están en el repo, y las que arman un script en `/tmp` y lo corren desde ahí (buscan `/Code.gs`): `algomas_run.js`, `avance_run.js`, `despedida_run.js`, `virtual_run.js`, entre otras.
+- **El catálogo de Trámites de las pruebas** es `config/tramites.csv`. Lo que importa es que el `diff` no muestre nada nuevo.
 - **Cada arreglo lleva su prueba,** con el caso real que falló, anonimizado. Y probá también el camino feliz que podría romperse.
 - **Si agregás un servicio de Google nuevo, envolvelo en `try`** o mockealo: un `CacheService` faltante en un mock rompió `configHoja_`.
 - **Lo que no se prueba en Node** (la IA real, WhatsApp, la planilla real) se prueba con los exámenes, que corren dentro de Apps Script, y con un número de prueba (`CLAVE_TEST`, `CLAVE_REINICIAR`, `MODO_PRUEBA`).
@@ -264,7 +265,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - Crear y aprobar en Meta la plantilla `gestion_lista` (Utilidad, sin botones). El cuerpo está en `AVISO_LISTO_TXT`.
 - Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `LIMITE_USD_CLIENTE_DIA` = 1.5, `LIMITE_IA_DIA` = 150, `MODELO_RECETA_CORTA` = haiku.
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
-- Subir al repo `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` y `tests/`.
+- Subir al repo `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs` (los usan algunas pruebas).
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
 
 **A confirmar con Nico**

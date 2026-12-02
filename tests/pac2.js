@@ -1,0 +1,17 @@
+const fs=require('fs'),vm=require('vm');const code=fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8');
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,Utilities:{formatDate:()=>'2026-11-23 21:00'},PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},CacheService:{getScriptCache:()=>({get:()=>null,put(){}})}};
+vm.createContext(ctx);vm.runInContext(code,ctx);
+ctx.rows=[['wa_id','nombre','fecha','afiliado','par']];
+vm.runInContext(`sheet_=function(){return{getLastRow:function(){return rows.length},getLastColumn:function(){return 30},getRange:function(r,c,nr,nc){return{getValues:function(){return rows.slice(r-1,r-1+(nr||1)).map(function(x){return x.slice(c-1,c-1+(nc||x.length))})},setValues:function(v){rows[r-1]=v[0]},setBackground:function(){},setFontWeight:function(){}}},appendRow:function(f){rows.push(f)},deleteRow:function(i){rows.splice(i-1,1)}}};`,ctx);
+const G=(id)=>vm.runInContext('guardarPaciente_({wa_id:"549"},'+JSON.stringify(id)+')',ctx);
+let ok=0,ff=0;const eq=(a,b,m)=>{if(a===b)ok++;else{ff++;console.log('FALLA',m,a,b,JSON.stringify(ctx.rows));}};
+G({nombre_apellido:'Juan Perez',nro_afiliado:'147720238974',par:'00'});
+G({nombre_apellido:'Marta Gomez',nro_afiliado:'147720238974',par:'01'});
+eq(ctx.rows.length,3,'titular y pareja con el mismo número y el mismo teléfono: dos filas');
+G({nombre_apellido:'Marta Gomez',nro_afiliado:'147720238974',par:'01',mail:'x@y.com'});
+eq(ctx.rows.length,3,'la pareja vuelve a escribir: misma fila');
+G({nombre_apellido:'Juan Perez',nro_afiliado:'147720238974',par:'00'});
+eq(ctx.rows.length,3,'el titular vuelve: misma fila');
+G({nombre_apellido:'Marta Gomez',nro_afiliado:'147720238974'});
+eq(ctx.rows.length,3,'sin par, mismo nombre: misma fila');
+console.log(ok+' ok, '+ff+' fallas');

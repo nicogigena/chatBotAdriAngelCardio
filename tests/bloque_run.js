@@ -1,0 +1,16 @@
+const fs=require('fs'),vm=require('vm');
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},CacheService:{getScriptCache:()=>({get:()=>null,put(){}})}};
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
+let ok=0,f=0; const eq=(a,b,m)=>{ if(a===b) ok++; else {f++; console.log('FALLA',m,a,b);} };
+const B=(c,t)=>vm.runInContext('bloqueAbierto_('+JSON.stringify(c)+','+JSON.stringify(t)+')',ctx);
+eq(B('alim_verdura','Esto le sirve a la doctora. ¿Cómo es su alimentación en una semana común? Cuénteme si come verduras, frutas, carnes, pescado, legumbres, semillas, aceites saludables y sal.'),true,'alimentación abierta');
+eq(B('alim_verdura','¿Con qué frecuencia come verduras?'),false,'solo verdura: botones');
+eq(B('vac_antigripal','¿Cuáles de estas vacunas tiene? Antigripal, neumococo, COVID, herpes zóster y doble adulto.'),true,'vacunas');
+eq(B('vac_antigripal','¿Tiene la vacuna antigripal?'),false,'una vacuna');
+eq(B('fam_cardiovascular','¿En la familia hubo enfermedades del corazón, diabetes, cáncer o demencia?'),true,'antecedentes');
+eq(B('caida_ultimo_anio','¿Tuvo caídas en el último año, mareos o problemas de la vista?'),true,'caídas');
+eq(B('caida_ultimo_anio','¿Se cayó en el último año?'),false,'caída sola');
+eq(B('tabaquismo','¿Fuma o fumó alguna vez?'),false,'otro campo');
+eq(B('alim_carne_roja','¿Cómo es la alimentación del paciente con la carne roja, el pescado y las legumbres? Puede contarlo escribiendo o con un audio.'),true,'carne, pescado y legumbres: sin botones (caso Adolfo)');
+eq(B('alim_carne_roja','¿Y la carne roja, cuántas veces por semana?'),false,'carne sola: con botones');
+console.log(ok+' ok, '+f+' fallas');

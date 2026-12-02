@@ -1,0 +1,21 @@
+const fs=require('fs'),vm=require('vm');
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},CacheService:{getScriptCache:()=>({get:()=>null,put(){}})},Utilities:{formatDate:()=>'27/11/2026'}};
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
+vm.runInContext(`var __P={'150300000001':[{par:'00',dni:'4197970',nombre:'PRUEBA RUIZ HUGO',nac:'05/05/1945',tipo:'DNI'}],'150300000002':[{par:'00',dni:'11222333',nombre:'PEREZ ANA',nac:'01/01/1950',tipo:'DNI'}],'150300000003':[{par:'00',dni:'11222333',nombre:'GOMEZ LUIS',nac:'',tipo:'DNI'}]}; padron_=function(){return __P;}; logError_=function(){};`,ctx);
+let ok=0,f=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else {f++; console.log('FALLA',m,'got',a,'exp',b);} };
+const run=(datos,msgs)=>{ ctx.__c={wa_id:'1',datos:JSON.stringify(datos)}; ctx.__m=msgs; const r=vm.runInContext('afiliadoPorDni_(__c,__m)',ctx); return [r, JSON.parse(ctx.__c.datos).identificacion||{}]; };
+let [r,id]=run({},[{role:'user',content:'Buenas tardes\nPrueba Ruiz Hugo\nDNI 4197970\nhugoprueba@live.com.ar\nNecesito derivación para Dermatología.'},{role:'user',content:'Si, acepto'}]);
+eq(r,true,'Hugo por DNI'); eq(id.nro_afiliado,'150300000001','afiliado'); eq(id.fecha_nacimiento,'05/05/1945','fecha del padrón'); eq(id.verif_afiliado||'','','sin nombre cargado todavía');
+[r,id]=run({},[{role:'user',content:'Mi documento es 4.197.970, soy Hugo Prueba'}]); eq(r,true,'con puntos y tilde');
+[r,id]=run({},[{role:'user',content:'DNI 4520203, soy Pedro Gonzalez'}]); eq(r,false,'nombre que no coincide: no');
+[r,id]=run({},[{role:'user',content:'DNI 11222333 Ana Perez'}]); eq([r,id.nro_afiliado],[true,'150300000002'],'DNI repetido, desempata el nombre');
+[r,id]=run({},[{role:'user',content:'DNI 11222333'}]); eq(r,false,'DNI repetido sin nombre: no');
+[r,id]=run({identificacion:{nro_afiliado:'150300000002'}},[{role:'user',content:'DNI 4197970 Hugo Prueba'}]); eq([r,id.nro_afiliado],[false,'150300000002'],'ya tenía afiliado: no se toca');
+[r,id]=run({},[{role:'user',content:'Mi celu es 1166321616 y el afiliado 150300000001'}]); eq(r,false,'celular y afiliado no son DNI');
+console.log(ok+' ok, '+f+' fallas');
+// Fallback: no está en el padrón, sí en la hoja Fichas
+vm.runInContext(`__P={}; fichasIndice_=function(){return [['150399999999','prueba ruiz hugo','4197970','00'],['150388888888','perez ana','11222333','01'],['150377777777','gomez luis','11222333','']];};`,ctx);
+[r,id]=run({},[{role:'user',content:'Prueba Ruiz Hugo\nDNI 4197970'}]); eq([r,id.nro_afiliado,id.par],[true,'150399999999','00'],'por DNI en la hoja Fichas');
+[r,id]=run({},[{role:'user',content:'DNI 11222333 Ana Perez'}]); eq([r,id.nro_afiliado,id.par],[true,'150388888888','01'],'Fichas: desempata el nombre');
+[r,id]=run({},[{role:'user',content:'DNI 4520203, soy Pedro Gonzalez'}]); eq(r,false,'Fichas: nombre que no coincide');
+console.log(ok+' ok, '+f+' fallas (con Fichas)');
