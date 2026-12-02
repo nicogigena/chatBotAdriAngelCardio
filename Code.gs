@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.348';
+const BOT_VERSION = '1.9.349';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5047,6 +5047,8 @@ function colaPedidos_(c, d, cat, r) {
   c.pendientes = colaF.length ? JSON.stringify(colaF) : '';
 }
 
+/** La IA, sin nada que resumir, a veces devuelve un relleno ("<UNKNOWN>", "N/A", "desconocido"): eso no es un resumen y llegó así al mail. */
+function resumenVacio_(t) { return /^[<\[(]?\s*(unknown|n\/?a|none|null|undefined|sin (datos|informaci[oó]n)|desconocido|no hay (datos|informaci[oó]n))\s*[>\])]?\.?$/i.test(String(t || '').trim()) || /^<[^<>]{0,40}>$/.test(String(t || '').trim()); }
 /** Resumen de una o dos líneas de lo que pide el paciente, para el mail y el mensaje a la Dra. Si la IA falla, los datos sueltos. */
 function resumenSolicitud_(c, t, val) {
   const crudo = Object.keys(val).filter(function (k) { return String(val[k] || '').trim(); }).map(function (k) { return k.replace(/_/g, ' ') + ': ' + val[k]; }).join('; ');
@@ -5056,9 +5058,10 @@ function resumenSolicitud_(c, t, val) {
     const herr = { name: 'resumen', description: 'Resumen para el equipo.', input_schema: { type: 'object', properties: { resumen: { type: 'string' } }, required: ['resumen'] } };
     const sistema = 'Sos parte del equipo de un consultorio médico. Escribí en una o dos oraciones, en tercera persona y sin datos de identificación, qué pide el paciente y por qué, con los detalles útiles para gestionarlo (por ejemplo: "Necesita kinesiología cerca de su casa por una operación de cadera; no puede trasladarse lejos"). Solo lo que se dijo, sin inventar. Resumí solo el pedido: no incluyas datos de la ficha clínica (antecedentes, vacunas, hábitos, alimentación, autonomía, caídas, con quién vive) aunque aparezcan en la charla. Si el trámite es la primera vez, sí podés mencionar el motivo de la consulta.';
     const r = iaLlamar_(c.wa_id, iaModelo_(), sistema, [herr], [{ role: 'user', content: 'Trámite: ' + t + '\nDatos: ' + crudo + '\n\nCharla:\n' + charla }], 'resumen');
-    if (r && String(r.resumen || '').trim()) return String(r.resumen).trim();
+    const rs = String((r && r.resumen) || '').trim();
+    if (rs && !resumenVacio_(rs)) return rs;
   } catch (e) { console.error('resumen: ' + e); }
-  return crudo;
+  return crudo || 'Sin datos cargados.';
 }
 
 /** Mail a Natalia con la solicitud completa: datos con los nombres del formulario, resumen, y links para consultar a la Dra. y para pedirle al paciente lo que falte. */
@@ -7413,6 +7416,10 @@ function hubGuardarDatos(wa, tramite, datos, cerrar, para, forzar, extra) {
     if (id.nombre_apellido) guardarPaciente_(c, id);
     let cerrado = false, mailA = '';
     if (cerrar) {
+      // Una solicitud sin ningún dato no se manda, ni forzada: llegó a Pablo un "turno de primera vez" con "(sin nombre)", el resumen
+      // "<UNKNOWN>" y nada más, cerrado desde "Cerrar y mandar a" en un chat que todavía no había contestado nada. Con texto del popup sí.
+      const conDatos = [ID_TRAMITE, tramite].some(function (t) { const o = d[t] || {}; return Object.keys(o).some(function (k) { return k.charAt(0) !== '_' && String(o[k] || '').trim(); }); });
+      if (!conDatos && !(extra && extra.texto)) { writeChat_(f.sh, f.row, c); return { ok: false, guardado: true, error: 'No hay ningún dato del paciente ni del pedido: no se manda una solicitud vacía.' }; }
       const delPedido = camposPedido_(cat, tramite).map(function (x) { return x.campo; });
       const falt = faltantes_(cat, datos_(c), tramite).filter(function (x) { return x.tramite !== tramite || delPedido.indexOf(x.f.campo) >= 0; }); // en primera vez, lo de la ficha no cuenta (se completa por el bot)
       if (falt.length && !forzar) {

@@ -295,8 +295,7 @@
   .busca .it small { display:block; color:var(--suave); font-size:.78rem; margin-top:.15rem; }
   .busca .it .tag { margin-left:.35rem; vertical-align:middle; }
   .busca .nada { color:var(--suave); font-size:.85rem; padding:.8rem .9rem; }
-  .panel.solo .prompt, .panel.solo #btnGuardar, .panel.solo .mandar, .panel.solo .vincular { display:none; }
-  .mandar { display:inline-flex; gap:.3rem; align-items:center; } .mandar select { padding:.35rem; border-radius:8px; }
+  .panel.solo .prompt, .panel.solo #btnGuardar, .panel.solo #btnSolPanel, .panel.solo .vincular { display:none; }
   .vincular { display:flex; align-items:center; gap:.5rem; margin:0 0 .7rem; } .vincular small { opacity:.7; line-height:1.25; }
   /* Acciones de fondo: el botón queda gris con ⏳ hasta que el servidor termina; el aviso de abajo se va solo */
   .btn.fondo, .dropmenu button.fondo { opacity:.6; cursor:progress; }
@@ -310,7 +309,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.42</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.43</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -415,7 +414,7 @@
       </div>
       <div class="panel-pie">
         <button class="btn prim" id="btnGuardar">Guardar</button>
-        <span class="mandar"><button class="btn" id="btnCerrarSol" title="Guarda la solicitud y manda el mail, como cuando la cierra el bot">Cerrar y mandar a</button><select id="selDestSol" aria-label="A quién se manda"><option value="Natalia">Natalia</option><option value="Adriana">la Dra.</option><option value="Pablo">Pablo</option></select></span>
+        <button class="btn" id="btnSolPanel" title="Abre «Generar solicitud» con el trámite elegido acá arriba. Guardá antes lo que hayas cambiado en este panel">📝 Generar solicitud</button>
         <button class="btn" id="btnInforme" title="Armar un PDF con la ficha para descargar y mandar a la doctora">📄 Generar informe</button>
         <div class="estado" id="estadoPanel"></div>
       </div>
@@ -1414,7 +1413,7 @@ function pintarPanel(r) {
       var tag = t === r.tramite ? ' (en curso)' : (r.pendientes || []).indexOf(t) >= 0 ? ' (pendiente)' : '';
       return '<option value="' + esc(t) + '"' + (t === F.tramite ? ' selected' : '') + '>' + esc(lindo(t) + tag) + '</option>';
     }).join('');
-    pintarForm({}); destinoSol(); estadoPanel(F.sinChat ? 'Ficha buscada, sin chat: podés revisarla y generar el informe. Para editarla, abrí el chat del paciente.' : '');
+    pintarForm({}); estadoPanel(F.sinChat ? 'Ficha buscada, sin chat: podés revisarla y generar el informe. Para editarla, abrí el chat del paciente.' : '');
     trabarDatos();
     if (F.autoRevisar) { F.autoRevisar = false; if (!F.sinChat && !F.otro) { estadoPanel('Elegí el trámite si no es este. Leyendo la conversación…'); $('btnRevisarChat').click(); } }
 }
@@ -1655,7 +1654,7 @@ $('buscaRes').addEventListener('click', function (e) { var b = e.target.closest(
 /** Teléfono con varios pacientes: aviso que late hasta que se elige de quién se muestran los datos. Con otra persona elegida, se ve y se arma el informe, pero no se edita. */
 function pintarMultiPac(r) {
   var box = $('multiPac'), ps = r.pacientes || [];
-  if (ps.length < 2) { box.hidden = true; box.classList.remove('ojo'); $('btnGuardar').disabled = $('btnCerrarSol').disabled = false; return; }
+  if (ps.length < 2) { box.hidden = true; box.classList.remove('ojo'); trabarDatos(); return; }
   box.hidden = false;
   $('selPaciente').innerHTML = ps.map(function (p) {
     var n = String(p.nombre || p.afil).toLowerCase().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); });
@@ -1665,13 +1664,11 @@ function pintarMultiPac(r) {
   var nota = $('mpNota');
   nota.hidden = !r.otro;
   nota.textContent = r.otro ? 'Estás viendo a otra persona del mismo teléfono: el informe sale con sus datos, pero para editarlos o cerrar una solicitud suya tiene que ser la persona elegida en el chat.' : '';
-  $('btnGuardar').disabled = $('btnCerrarSol').disabled = !!r.otro;
+  trabarDatos();
 }
 $('selPaciente').addEventListener('change', function () { F.elegido[S.sel] = true; abrirPanel(this.value); });
 $('selPaciente').addEventListener('focus', function () { F.elegido[S.sel] = true; $('multiPac').classList.remove('ojo'); });
-$('selTramite').addEventListener('change', function () { F.tramite = this.value; $('formDatos').innerHTML = ''; pintarForm({}); destinoSol(); estadoPanel(''); });
-/** A quién va la solicitud: el destino del trámite en la hoja Trámites (se puede cambiar). */
-function destinoSol() { var t = F.ficha && F.ficha.catalogo && F.ficha.catalogo[F.tramite], d = t && t.destino; $('selDestSol').value = d === 'Adriana' || d === 'Pablo' ? d : 'Natalia'; }
+$('selTramite').addEventListener('change', function () { F.tramite = this.value; $('formDatos').innerHTML = ''; pintarForm({}); estadoPanel(''); });
 $('btnGenSol').addEventListener('click', abrirGenSol);
 $('formDatos').addEventListener('input', function (e) { if (e.target.classList) e.target.classList.remove('ia'); });
 $('btnIA').addEventListener('click', function () {
@@ -1698,42 +1695,41 @@ $('btnRevisarChat').addEventListener('click', function () {
     estadoPanel(n ? n + ' dato(s) nuevos o distintos en amarillo. Revisalos y tocá Guardar.' + (r.dudas ? ' Dudas: ' + r.dudas : '') : 'No encontré datos nuevos en la conversación para este trámite.' + (r.dudas ? ' Dudas: ' + r.dudas : ''), !n);
   }, function () { b.disabled = false; estadoPanel('No se pudo.', true); });
 });
-function guardarDatos(cerrar, forzar) {
+/* El panel solo guarda los datos. "Cerrar y mandar a" se sacó: hacía lo mismo que "Generar solicitud" pero sin texto, sin fecha límite y sin
+ * vista previa, y mandó una solicitud vacía de un chat que no había contestado nada. Para mandar, el botón abre el popup con este trámite. */
+function guardarDatos() {
   if (F.otro) { estadoPanel('Es otra persona del mismo teléfono: no se edita desde acá.', true); return; }
   var datos = {};
   Array.prototype.forEach.call($('formDatos').elements, function (el) { if (el.name) datos[el.name] = el.value; });
-  var wa = S.sel, tram = F.tramite, para = cerrar ? $('selDestSol').value : '', foto = JSON.stringify(datos);
+  var wa = S.sel, tram = F.tramite, foto = JSON.stringify(datos);
   if (fondoOcupado('datos:' + wa)) return;
   // Se guarda de fondo: se puede seguir mirando o escribiendo. Si mientras tanto se cambió algo, no se pisa con lo que vuelve del servidor
   var mismo = function () { return S.sel === wa && F.tramite === tram && !$('panel').hidden && !F.sinChat; };
   var sinCambios = function () { var d = {}; Array.prototype.forEach.call($('formDatos').elements, function (el) { if (el.name) d[el.name] = el.value; }); return JSON.stringify(d) === foto; };
-  deFondo({ fn: 'hubGuardarDatos', args: [wa, tram, datos, !!cerrar, para, !!forzar], clave: 'datos:' + wa, error: 'No se pudo guardar.',
-    esOk: function (r) { return !!r; }, // las faltas se resuelven abajo (preguntan si se manda igual)
-    ya: function () { trabarDatos(); estadoPanel(cerrar ? 'Cerrando la solicitud…' : 'Guardando… podés seguir.'); },
+  deFondo({ fn: 'hubGuardarDatos', args: [wa, tram, datos, false, '', false], clave: 'datos:' + wa, error: 'No se pudo guardar.',
+    ya: function () { trabarDatos(); estadoPanel('Guardando… podés seguir.'); },
     repintar: function () { if (S.sel === wa) trabarDatos(); },
     ok: function (r) {
-      if (!r.ok && r.faltan && r.faltan.length && cerrar && !forzar) {
-        if (mismo() && confirm('Faltan: ' + r.faltan.join(', ') + '.\n\n¿Mandar la solicitud igual? En la hoja queda anotado qué faltaba.')) { guardarDatos(true, true); return; }
-        if (mismo()) estadoPanel(r.error, true); else toast(r.error, true); return;
-      }
-      if (!r.ok) { if (mismo()) estadoPanel(r.error || 'No se pudo guardar.', true); else toast('No se guardaron los datos: ' + (r.error || ''), true); return; }
-      var t = r.cerrado ? 'Listo: la solicitud quedó en la hoja S_' + tram + (r.mailA ? ' y salió el mail a ' + r.mailA : '') + '. La ves en 📨 Solicitudes.' : 'Guardado.';
       if (mismo()) {
         F.ficha = r.ficha;
-        if (sinCambios()) { $('promptDatos').value = ''; $('formDatos').innerHTML = ''; pintarForm({}); estadoPanel(t); }
-        else { pintarForm({}); estadoPanel(t + ' Tenés cambios nuevos sin guardar.'); } // pintarForm deja lo que está en pantalla
-      } else toast(t);
+        if (sinCambios()) { $('promptDatos').value = ''; $('formDatos').innerHTML = ''; pintarForm({}); estadoPanel('Guardado.'); }
+        else { pintarForm({}); estadoPanel('Guardado. Tenés cambios nuevos sin guardar.'); } // pintarForm deja lo que está en pantalla
+      } else toast('Datos guardados.');
       cargarChats();
     },
     mal: function (msg) { if (mismo()) estadoPanel(msg, true); else toast('No se guardaron los datos: ' + msg, true); } });
 }
-/** Guardar y Cerrar solicitud quedan trabados mientras se guarda ese chat (y siempre con otra persona del teléfono o sin chat). */
+/** Guardar queda trabado mientras se guarda ese chat (y siempre con otra persona del teléfono o sin chat). */
 function trabarDatos() {
-  var oc = fondoOcupado('datos:' + S.sel);
-  [$('btnGuardar'), $('btnCerrarSol')].forEach(function (b) { b.disabled = oc || !!F.otro || !!F.sinChat; b.classList.toggle('fondo', oc); });
+  var oc = fondoOcupado('datos:' + S.sel), b = $('btnGuardar');
+  b.disabled = oc || !!F.otro || !!F.sinChat; b.classList.toggle('fondo', oc);
+  $('btnSolPanel').disabled = !!F.otro || !!F.sinChat;
 }
-$('btnGuardar').addEventListener('click', function () { guardarDatos(false); });
-$('btnCerrarSol').addEventListener('click', function () { guardarDatos(true); });
+$('btnGuardar').addEventListener('click', function () { guardarDatos(); });
+$('btnSolPanel').addEventListener('click', function () { // el popup con el trámite del panel (si es uno que se puede pedir)
+  var cat = (F.ficha && F.ficha.catalogo) || {}, t = F.tramite;
+  abrirGenSol(cat[t] && t !== 'identificacion' && t !== 'ficha_clinica' && !cat[t].ficha ? t : '');
+});
 
 /* ---------- Popup "Generar solicitud" ---------- */
 // Lo importante a mano: tipo, texto (la IA lo arma leyendo el chat) y fecha límite. Paciente y datos del pedido, en pestañas cerradas.
@@ -1745,8 +1741,9 @@ function gsAcor(id, abrir) {
   c.hidden = !abrir; a.classList.toggle('abierta', abrir); b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
 }
 ['gsAcorPac', 'gsAcorDat'].forEach(function (id) { $(id).querySelector('.acor-cab').addEventListener('click', function () { gsAcor(id); }); });
-function abrirGenSol() {
+function abrirGenSol(tipo) { // tipo: el trámite con el que abre (desde el panel de datos); desde la cabecera llega el clic
   if (!S.sel) return;
+  tipo = typeof tipo === 'string' ? tipo : '';
   cerrarDrops();
   G = { wa: S.sel, ficha: null, borr: null, tocoTipo: false, tocoTexto: false, tocoLim: false, pidiendo: 0, edit: {} };
   $('gsTipo').innerHTML = '<option>Cargando…</option>'; $('gsTipo').disabled = true;
@@ -1761,8 +1758,9 @@ function abrirGenSol() {
     G.tocoTexto = !!String(gg.texto || '').trim(); G.tocoLim = !!gg.tocoLim; G.edit = gg.edit || {};
     G.tipoRest = gg.tipo || ''; G.paraRest = gg.para || ''; G.errEnvio = gg.error || ''; // vuelve de un envío que falló
   }
+  if (tipo && !G.tocoTexto) G.tipoRest = tipo; else tipo = ''; // lo escrito antes manda: no se rearma el texto
   run('hubFicha', [wa, ''], function (r) { if (G.wa !== wa) return; if (!r || !r.ok) { gsEstado((r && r.error) || 'No se pudieron cargar los datos.'); return; } G.ficha = r; gsPintar(); }, function () { gsEstado('No se pudieron cargar los datos.'); });
-  gsBorrador('');
+  gsBorrador(tipo); // con tipo, el texto se arma para ese trámite
 }
 function gsBorrador(tramite) {
   var wa = G.wa, n = ++G.pidiendo;

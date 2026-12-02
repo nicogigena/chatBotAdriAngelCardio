@@ -32,3 +32,12 @@ eq(cierre('Listo, ya completamos su ficha.'),true,'"ya completamos su ficha"');
 eq(cierre('Gracias. ¿Tuvo alguna operación?'),false,'una pregunta común no');
 eq(cierre('Gracias, ya tengo anotado el peso. ¿Cuánto mide?'),false,'"ya tengo anotado" no es cierre');
 console.log(ok+' ok, '+fail+' fallas');
+// Caso real: "Cerrar y mandar a" en un chat sin ningún dato mandó un "turno de primera vez" vacío, con el resumen "<UNKNOWN>"
+R(`__sol=[]; __mail=[]; __chat={wa_id:'549',tramite:'',datos:'{}'};`);
+let rv=R(`hubGuardarDatos('549','derivacion_especialista',{},true,'Pablo',true)`);
+eq([rv.ok, /vacía/.test(rv.error), R('__sol.length'), R('__mail.length')],[false,true,0,0],'sin ningún dato: no se manda ni forzada');
+rv=R(`hubEnviarSolicitud('549','derivacion_especialista','Pide derivación a cardiología','', 'Natalia',{})`);
+eq([rv.ok, R('__sol.length')],[true,1],'con el texto del popup sí se manda');
+eq(['<UNKNOWN>','N/A','unknown','Desconocido.','[none]'].map(t=>R('resumenVacio_('+JSON.stringify(t)+')')),[true,true,true,true,true],'rellenos de la IA: no son resumen');
+eq(R('resumenVacio_("Necesita turno de primera vez por control de presión")'),false,'un resumen de verdad pasa');
+console.log('extra: '+ok+' ok, '+fail+' fallas');

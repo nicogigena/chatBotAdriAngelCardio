@@ -99,10 +99,15 @@ const badge=()=>{const el=d.querySelector('.chat[data-wa="111"] .badge'); return
   const FI={ok:true,catalogo:{identificacion:{campos:[{campo:'nombre_apellido',tramo:'',guia:'',opciones:'',obl:false}]},estudios:{campos:[{campo:'estudio',tramo:'',guia:'',opciones:'',obl:true}]}},datos:{},tramite:'estudios'};
   ult('hubFicha').ok(FI); await espera(20);
   $('f_estudio').value='Hemograma'; $('btnGuardar').click(); await espera(20);
-  eq([$('btnGuardar').disabled,$('btnCerrarSol').disabled],[true,true],'guardar: trabado');
+  eq($('btnGuardar').disabled,true,'guardar: trabado');
   $('f_estudio').value='Hemograma y glucemia';
   ult('hubGuardarDatos').ok({ok:true,ficha:Object.assign({},FI,{datos:{estudios:{estudio:'Hemograma'}}})}); await espera(20);
   eq([$('btnGuardar').disabled,$('f_estudio').value,/sin guardar/.test($('estadoPanel').textContent)],[false,'Hemograma y glucemia',true],'guardar: no pisa lo nuevo y avisa');
+  // 9b) el panel ya no cierra solicitudes: "📝 Generar solicitud" abre el popup con el trámite del panel
+  eq(!!$('btnCerrarSol'),false,'no está más "Cerrar y mandar a"');
+  w.eval('S.gsGuardado=null'); $('btnSolPanel').click(); await espera(20);
+  eq([$('gsBox').hidden, ult('hubBorradorSolicitud').args[1]],[false,'estudios'],'abre el popup armando el texto para ese trámite');
+  w.eval("cerrarGenSol()");
   // 10) eliminar solicitud: se atenúa ya y se traban las demás
   w.eval("abrirSolic()"); await espera(20);
   ult('hubSolicitudes').ok({items:[{etiqueta:'estudios',id:'1',fecha:'02/12',hoja:'S_estudios',fila:2,destino:'Natalia'},{etiqueta:'receta',id:'2',fecha:'02/12',hoja:'S_receta',fila:3,destino:'Natalia'}]}); await espera(20);
