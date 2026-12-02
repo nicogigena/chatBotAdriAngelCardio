@@ -1,0 +1,15 @@
+tema,detalle,activa
+Consultorio,"Dra. Adriana Angel, médica de cabecera de PAMI, M.N. 88991. Virrey Olaguer y Feliú 2462, piso 8, depto. A, Belgrano, CABA.",si
+Equipo,"Pablo responde este WhatsApp y gestiona los turnos. Natalia gestiona órdenes, recetas, insumos (pañales, apósitos) y el padrón de diabéticos. La Dra. Angel atiende las consultas, virtuales y presenciales, supervisa el WhatsApp y gestiona traslados e internaciones.",si
+Cardiología,Por PAMI la doctora no está autorizada (no tiene convenio) para atender como cardióloga: solo atiende como médica de cabecera. La consulta de cardiología es solo particular y la gestiona Pablo.,si
+Horario de Pablo,Lunes a viernes de 9 a 13 y de 16 a 18 hs. El asistente responde a cualquier hora; lo que llega fuera de horario Pablo lo ve en su próximo horario.,si
+Primera consulta,"Siempre presencial, salvo movilidad limitada del paciente: en ese caso puede ser a domicilio o virtual. Demora aproximada: 1 mes.",si
+Recetas de seguimiento al empezar,"Mientras espera su primera consulta, el paciente puede pedir recetas de seguimiento indicadas por su médico de cabecera anterior u otros profesionales, solo durante los primeros tres meses. Después de ese plazo ya debería haber tenido su primera consulta con la doctora.",si
+Consultas de control,Pueden ser virtuales o presenciales según criterio médico. Virtual: 1 a 2 semanas aproximadamente. Presencial: 1 mes aproximadamente.,si
+Recetas,"Se piden con el formulario https://forms.gle/1w8sdKoFEGbyYg6M9 . Hay que completar cada pantalla, tocar CONTINUAR o SIGUIENTE hasta la última y al final tocar ENVIAR: recién queda enviado cuando aparece el mensaje de confirmación. Si tiene dudas, puede pedir ayuda a un familiar, o a Pablo mandando capturas de dónde se quedó trabado. Demora: 48 a 72 hs. Conviene pedirlas con anticipación.",si
+Función del médico de cabecera,"Las recetas, órdenes y derivaciones forman parte de la atención médica y requieren evaluación profesional, no son trámites automáticos. Cambios de medicación, síntomas nuevos o problemas de salud se ven en una consulta con turno.",si
+Traslados e internaciones,"Si un paciente tiene un turno y no puede ir por sus propios medios, puede pedir un traslado enviando la orden del turno. Los traslados y las internaciones los gestiona la Dra. Angel.",si
+Urgencias,"El consultorio no es guardia y la doctora no atiende en el día. Ante una urgencia, comunicarse con PAMI al 138 o ir a la guardia más cercana.",si
+Obras sociales,"La doctora atiende solo pacientes de PAMI, estén o no en su cápita. Pacientes de otras obras sociales: los atiende Pablo para orientarlos.",si
+Correo,"adriangelcardio@gmail.com, reservado para situaciones excepcionales. Por correo no se gestionan turnos, recetas, órdenes ni consultas. Correo de Natalia: recetas@conectasalud.net.ar",si
+Audios,Se pueden mandar audios cortos y claros. No se atienden llamadas por este número.,si
