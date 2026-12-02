@@ -63,7 +63,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.362';
+const BOT_VERSION = '1.9.363';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -136,6 +136,10 @@ const TXT = {
   // Demoras de los turnos: se avisan apenas elige la modalidad (si la IA no lo dijo, lo suma el código), así elige sabiendo y deja la disponibilidad
   demora_presencial: 'Le cuento que hoy los turnos presenciales tienen una demora de más de un mes. Igual Pablo le puede asignar el primero que haya.',
   demora_virtual: 'Los turnos virtuales suelen salir en 1 o 2 semanas.',
+  // Dirección de la ficha, armada por código: con quién vive y otro teléfono van en la misma pregunta (antes eran tres mensajes: dirección, teléfono y,
+  // mucho después, con quién vive). {persona} = el nombre de pila de quien se atiende.
+  pregunta_direccion: '¿Cuál es su dirección? Indíqueme calle, número, y piso o departamento, o si es una casa. Cuénteme también con quién vive, o si vive en una residencia. Si tiene otro teléfono de contacto, agréguelo.',
+  pregunta_direccion_familiar: '¿Cuál es la dirección donde vive {persona}? Indíqueme calle, número, y piso o departamento, o si es una casa. Cuénteme también con quién vive, o si está en una residencia. Si hay otro teléfono de contacto, agréguelo.',
   fecha_turno: 'Por último, para darle el turno Pablo necesita su fecha de nacimiento. ¿Me la escribe? Por ejemplo: 15/03/1950.',
   fecha_turno_familiar: 'Por último, para darle el turno Pablo necesita la fecha de nacimiento de la persona que se va a atender. ¿Me la escribe? Por ejemplo: 15/03/1950.',
   pablo_toma: 'Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
@@ -235,7 +239,7 @@ function iaModeloTurno_(c, cat, msgs) {
   // Las respuestas libres que hay que repartir en varios campos (alimentación, antecedentes familiares, vacunas) las interpreta el modelo mayor: Haiku las anotaba mal (IA_BLOQUES=off lo apaga, aparte de IA_CAMBIO)
   const mB = mayorDe('IA_BLOQUES');
   if (mB && t && cat[t] && (t === 'primera_vez' || t === FICHA_T)) {
-    try { const f1 = faltantes_(cat, datos_(c), t)[0]; if (f1 && /^(alim_verdura|fam_cardiovascular|vac_antigripal|puede_dinero|caida_ultimo_anio|convivencia|tabaquismo)$/.test(f1.f.campo)) {
+    try { const f1 = faltantes_(cat, datos_(c), t)[0]; if (f1 && /^(alim_verdura|fam_cardiovascular|vac_antigripal|puede_dinero|caida_ultimo_anio|convivencia|tabaquismo|direccion|actividades_sociales)$/.test(f1.f.campo)) {
         // Sonnet solo interpreta la respuesta a la pregunta abierta (una vez por bloque y charla); las preguntas puntuales que siguen las atiende Haiku
         const kc = CacheService.getScriptCache(), key = 'ab_' + c.wa_id + '_' + (c.sesion_ts || '') + '_' + f1.f.campo;
         const aQ = (msgs || []).filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).pop();
@@ -1726,12 +1730,16 @@ function faltantes_(cat, d, tramite) {
     cat[t].campos.forEach(function (f) {
       if (String(val[f.campo] || '').trim()) return;
       if (conFicha && !/turno/i.test(f.tramo)) return; // la ficha ya la completó: de primera vez solo falta el turno
-      if (f.obl) out.push({ tramite: t, f: f });
+      if (f.obl || (f.campo === 'actividades_sociales' && restoVive_(d, val))) out.push({ tramite: t, f: f });
       else if (t === ID_TRAMITE && tramite && f.obl_en && f.obl_en.indexOf(tramite) >= 0) despues.push({ tramite: t, f: f });
     });
   });
   return out.concat(despues);
 }
+
+/** Contó con quién vive junto con la dirección: el bloque "Cómo vive" ya no tiene nada obligatorio y se saltaba entero. Lo que queda (actividades,
+ *  internación domiciliaria, pañales) se pregunta una vez, en una sola pregunta (preguntaBloque_). */
+function restoVive_(d, val) { return !!(d && d._dirQ && !d._b11 && (String(val.convivencia || '').trim() || String(val.tipo_domicilio || '').trim())); }
 
 /** Valores que la IA anota y no son un dato que dijo la persona: no se guardan (también los usa el examen).
  *  "Ya informada en la charla", un motivo de relleno ("no indicado", "pidió derivación al..."), o un afiliado o DNI sin números que solo dice que lo confirmó ("confirmado por el paciente": pisaba el número bueno). */
@@ -2241,6 +2249,10 @@ function contexto_(c, cat) {
   const dias = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
   const out = ['CONTEXTO ACTUAL',
     '- Ahora: ' + dias[Number(Utilities.formatDate(ahora, TZ, 'u'))] + ' ' + Utilities.formatDate(ahora, TZ, 'dd/MM/yyyy HH:mm') + '. Pablo ' + (pabloEnHorario_(ahora) ? 'está en su horario.' : 'está fuera de su horario.')];
+  try { // la pregunta de la dirección también pidió con quién vive y otro teléfono (preguntaBloque_)
+    const tD = c.tramite, dD = d[tD] || {};
+    if (d._dirQ && (tD === 'primera_vez' || tD === FICHA_T) && !String(dD.direccion || '').trim()) out.push('- La última pregunta pidió la dirección, con quién vive (o si está en una residencia) y otro teléfono de contacto. Con la respuesta anotá direccion; telefono solo si da otro número; y convivencia y tipo_domicilio, con las opciones exactas, si dice con quién o dónde vive. Lo que no dijo dejalo vacío y no lo preguntes ahora: se pregunta más adelante. No pidas un teléfono.');
+  } catch (e) {}
   const ins = instruccionActiva_(d);
   if (ins) out.push('- INSTRUCCIÓN DEL EQUIPO para esta charla (la dio el equipo desde el hub; el paciente no la ve): "' + ins.t + '". Seguila mientras tenga que ver con lo que se habla: tiene prioridad sobre el camino habitual, pero nunca sobre las reglas de seguridad, urgencias ni datos personales. No la cites ni digas que te la dieron.');
   if (!(Number(c.ia_turnos) > 0) && c.consentimiento) out.push('- El sistema ya mandó la bienvenida con la presentación y el paciente aceptó: no te presentes ni saludes de nuevo, seguí directo.');
@@ -3627,6 +3639,7 @@ function pideDatoCargado_(texto, d, cat, c) {
   if (String(id.nombre_apellido || '').trim() && /nombre\s+(completo|y apellido)|apellido y nombre/i.test(t) && !(id.ficha_preg && !id.ficha_chk)) return true;
   if (String(id.fecha_nacimiento || '').trim() && /fecha de nacimiento|cu[aá]ndo naci[oó]|qu[eé] d[ií]a naci/i.test(t)) return true;
   if (String(id.quien_escribe || '').trim() && /para usted[^?]*\b(otra persona|familiar|cuidador)/i.test(t)) return true; // ya se sabe quién escribe
+  if (d && d._dirQ && /tel[eé]fono/i.test(t) && /contacto|otro|distinto|alternativ/i.test(t)) return true; // ya se le ofreció con la dirección
   if (String(id.mail || '').trim() && /correo|mail|e-mail/i.test(t) && !/confirm/i.test(t)) return true;
   if (String(id.nro_afiliado || '').replace(/\D/g, '').length >= 12 && /n[uú]mero de afiliad|nro\.? de afiliad/i.test(t) && !(id.ficha_preg && !id.ficha_chk) && !/NOMBRE_DISTINTO|FUERA_PADRON/.test(String(id.verif_afiliado || ''))) return true;
   return false;
@@ -3727,6 +3740,16 @@ function preguntaBloque_(c, cat, respuesta) {
   const sx = String(dt.sexo || (d.primera_vez || {}).sexo || ''), pac = /^fem/i.test(sx) ? 'la paciente' : /^masc/i.test(sx) ? 'el paciente' : 'la o el paciente';
   const partes = String(respuesta).split(/\s*\|\|?\s*/), ult = partes.pop(), antes = ult.split(/(?<=[.!])\s+/).filter(function (o) { return !/\?/.test(o) && !/por ejemplo|puede cont|escribiendo o con un audio/i.test(o); }).join(' ').trim();
   const armar = function (q) { return partes.concat(antes ? [antes + ' ' + q] : [q]).filter(String).join(' || '); };
+  if (campo === 'direccion' && !d._dirQ && /direcci[oó]n|d[oó]nde vive|domicilio/i.test(ult)) {
+    d._dirQ = '1'; c.datos = JSON.stringify(d); delete c._datos;
+    const nomP = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim().split(/\s+/)[0] || '';
+    return armar(otro ? txt_('pregunta_direccion_familiar').replace('{persona}', nomP ? nomP.charAt(0).toUpperCase() + nomP.slice(1).toLowerCase() : pac) : txt_('pregunta_direccion'));
+  }
+  if (/^(convivencia|tipo_domicilio|actividades_sociales)$/.test(campo) && restoVive_(d, dt)) {
+    d._b11 = '1'; c.datos = JSON.stringify(d); delete c._datos;
+    const q = [lleno('tipo_domicilio') ? '' : 'en qué tipo de lugar vive', 'qué actividades hace con otras personas', 'si tiene internación domiciliaria', lleno('usa_panales') ? '' : 'si usa pañales'].filter(String);
+    return armar('Cuénteme' + (otro ? ', de ' + pac + ',' : '') + ' ' + q.slice(0, -1).join(', ') + ' y ' + q[q.length - 1] + '. Puede escribirme o mandarme un audio.');
+  }
   if (/^alim_/.test(campo)) {
     const alim = cat[t].campos.filter(function (f) { return /^alim_/.test(f.campo); }).map(function (f) { return f.campo; });
     if (alim.some(lleno) || !/verdura|fruta|carne|aliment|come|comida/i.test(ult)) return ''; // ya contestó algo: lo que falte lo pregunta la IA
@@ -3752,7 +3775,9 @@ const BLOQUE_ITEMS = {
   vac_antigripal: /antigripal|neumococo|covid|herpes(?: z[oó]ster)?|z[oó]ster|doble adulto/gi, // "herpes zóster" es una sola
   puede_dinero: /dinero|tel[eé]fono|compras|medicaci[oó]n|medicamentos|transporte|cocin/gi,
   caida_ultimo_anio: /ca[ií]das?|mareos?|vista|bast[oó]n|andador/gi,
-  convivencia: /vive|lugar|actividades|internaci[oó]n|pa[ñn]ales/gi
+  convivencia: /vive|lugar|actividades|internaci[oó]n|pa[ñn]ales/gi,
+  direccion: /direcci[oó]n|vive|residencia|tel[eé]fono/gi, // la pregunta armada por código: Sonnet reparte dirección, con quién vive y teléfono
+  actividades_sociales: /actividades|internaci[oó]n|pa[ñn]ales|lugar/gi
 };
 function bloqueAbierto_(campo, texto) {
   if (/^alim_/.test(String(campo || ''))) campo = 'alim_verdura'; // "¿Cómo es con la carne roja, el pescado y las legumbres?" pregunta por alim_carne_roja: es del bloque de alimentación (antes salían los botones de la carne)
