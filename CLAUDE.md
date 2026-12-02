@@ -1,52 +1,274 @@
-# Bot del consultorio Dra. Adriana Angel
+# CLAUDE.md: bot de WhatsApp del consultorio de la Dra. Adriana Angel
 
-Bot de WhatsApp para pacientes PAMI de la Dra. Adriana Angel (médica de cabecera, Belgrano, CABA) y hub web para el equipo.
-Todo corre en **Google Apps Script**; los datos viven en una planilla de Google ("Bot Consultorio Dra. Angel (datos de pacientes)").
+Leé esto entero antes de tocar código. Acá está lo que se aprendió a los golpes: por qué el código es como es, qué conviene hacer, y qué no hacer.
 
-## Archivos
+---
+
+## 1. Qué es y para quién
+
+- **Qué es:** un bot de WhatsApp para los pacientes PAMI del consultorio de la Dra. Adriana Angel (CABA, unos 1000 pacientes, la mayoría adultos mayores). Más un **Hub**: una web app donde el equipo ve los chats y contesta.
+- **Stack:** Meta WhatsApp Cloud API, Google Apps Script (V8) y Google Sheets como base de datos. IA: Claude (Haiku y Sonnet) para la charla; Gemini para leer fotos y transcribir audios. Mails por Brevo.
+- **Origen:** viene del bot de LubriMóvil (otro proyecto de Nico) y comparte la infraestructura: webhook, hub, topes de gasto, avisos por mail.
+
+**El equipo**
+- **Nico:** mantiene el código. Es el hijo de la Dra. y no es programador de formación. Interviene en los chats firmando como "Pablo (Nico)".
+- **Pablo:** turnos y derivaciones.
+- **Natalia:** recetas, órdenes, insumos y padrón de diabéticos.
+- **La Dra.:** traslados e internaciones, y revisa lo que se marca "Revisar Dra.".
+
+Los pacientes escriben como escriben: audios, fotos de cajas, "1/2 a la noche", "el de la presión", mensajes cortados en cinco partes. El bot tiene que tolerar todo eso.
+
+---
+
+## 2. Cómo trabajar con Nico
+
+- **Idioma:** respondé siempre en español rioplatense. Lenguaje neutro o masculino.
+- **Sin rayas largas:** nunca uses la raya larga (el carácter U+2014), ni en respuestas, ni en comentarios de código, ni en textos para pacientes. Usá comas, puntos o reescribí la frase.
+- **Formato:** en respuestas largas o de análisis, abrí con **TLDR** y cerrá con una línea **"Recomendación:"**. En las cortas, nada de eso.
+- **No expliques cómo publicar** (pegar archivos, nueva versión, disparadores): Nico lo aplica solo. Solo si lo pide.
+- **Hoja Reglas:** cuando cambie una regla, pasale **la regla completa**, no solo la parte modificada.
+- **Hoja Tramites:** si cambia más de una fila o se agregan filas, pasale **el archivo completo con los cambios marcados**, para reemplazar todo de una.
+- **Cuando analices una idea suya:** discutí en serio (supuestos, objeciones, alternativas) y decí cuán sólida está en % ("80% sólido, ya no hace falta seguir").
+- **Ante una duda de diseño de él, opiná primero:** no salgas a implementar o investigar si te preguntó qué pensás. Pasó: pidió opinión sobre una investigación y se arrancó la investigación.
+- **Los textos para pacientes:** claros, cortos, de usted, sin tecnicismos y sin sonar a robot.
+
+---
+
+## 3. Seguridad y privacidad (no negociable)
+
+- **Nunca al repo:** datos de pacientes (nombres, teléfonos, DNI, números de afiliado) ni filas de las hojas Chats, Mensajes, Pacientes, Fichas, Padron o las `S_*`. En ejemplos, tests y commits usá datos inventados.
+- **Secretos solo en Propiedades del script:** `WA_TOKEN`, `ANTHROPIC_KEY`, `GEMINI_KEY`, `BREVO_KEY`, `VERIFY_TOKEN`, `CLAVE_*`. **Nunca en la hoja Config:** esa la ve cualquiera que abra la planilla. `propiedadesOrdenar` respeta esto (ver la sección 6).
+- **Nunca escribas un token, una clave o un teléfono real** en código, tests o respuestas.
+
+---
+
+## 4. Archivos
+
+En el repo los archivos van en minúscula (`code.gs`, `hub.html`...) y en Apps Script con mayúscula (`Code.gs`, `Hub.html`...).
 
 | Archivo | Qué es |
 |---|---|
-| `code.gs` | Todo el bot: webhook de Meta (`doPost`), lógica de la charla, IA (Anthropic), Gemini (audios, fotos), mails, disparadores y las funciones `hub*` que llama el hub. `BOT_VERSION` arriba de todo. |
-| `hub.html` | El hub (en Apps Script se llama `Hub`, lo carga `doGet`). Chats, datos del paciente, solicitudes, mensajes programados, iniciar gestión. Llama al servidor con `google.script.run`. |
-| `metricas.gs` | Hojas `Metricas*` (`logMetrica_`), con `METRICAS=si`. |
-| `medicamentos.gs` | Catálogo de la hoja Medicamentos (`medResolver_`, `medCompletar_`, `medAnotarFoto_`, `medAnotarIA_`) para las recetas por chat. |
-| `examenModelos.gs` | Exámenes de modelos (cuál rol puede pasar a Haiku). No corre en el día a día. |
-| `fuente.gs` | `NUNITO_CSS`, la fuente del informe en PDF. |
-| `config/*.csv` | Copia de las hojas que manejan el comportamiento: `tramites`, `reglas`, `conocimiento`, `textos`, `respuestas`, `config` (mails y teléfonos tapados). **La fuente de verdad es la planilla**: si cambian ahí, esta copia queda vieja. |
+| `Code.gs` | Todo el bot: webhook, cola, charla con la IA, trámites, recetas, ficha, mails, hub (funciones `hub*`), métricas de costo. Unas 8100 líneas. |
+| `Hub.html` | El hub (HTML, CSS y JS en un solo archivo). Lo sirve `doGet`. |
+| `Medicamentos.gs` | Catálogo propio de remedios que aprende de las fotos, con búsqueda tolerante a errores de tipeo. |
+| `Metricas.gs` | Informes: autonomía del bot, gasto por rol de IA, mensajes de WhatsApp del día y proyección del mes. |
+| `Examen.gs` | Examen de la charla: Haiku contra Sonnet en unos 72 escenarios. |
+| `ExamenModelos.gs` | Exámenes de 10 vueltas para decidir qué partes pasan a Haiku (ver la sección 8). |
+| `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` | Charlas enteras de recetas con la IA real, sin WhatsApp. |
+| `Importar.gs` | Importa una sola vez las fichas del formulario viejo a la hoja Fichas. Se puede volver a correr y conserva lo que el bot ya completó. |
+| `Fuente.gs` | La fuente Nunito incrustada para el PDF de la ficha. No tocar. |
+| `config/*.csv` | Copias de las hojas Tramites, Reglas, Conocimiento, Textos, Respuestas y Config (sin datos de pacientes; en Config, mails, teléfonos, el id del número y la URL del hub van tapados). La fuente de verdad es la planilla: cuando se cambia una hoja, se actualiza la copia en el mismo commit. |
+| `tests/` | Pruebas en Node que corren fuera de Apps Script (ver la sección 12). |
 
-En el proyecto de Apps Script los nombres van con mayúscula (`Code.gs`, `Hub.html`, `Metricas.gs`...). `Importar.gs` existe allá pero ya no se usa y no está acá.
+**Todavía no están en el repo:** `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` y `tests/`. `examenModelos.gs` usa `exMsgs_` y `exEscenarios_`, que están en `Examen.gs`. `Importar.gs` ya cumplió su función y no hace falta subirlo.
 
-## Cómo se publica
-- Los cambios se copian al editor de Apps Script y se crea una **versión nueva en las dos implementaciones**: la del webhook (Meta) y la del hub. Si no, el hub corre código viejo (el propio hub muestra un cartel rojo).
-- Los disparadores (`colaWebhook` cada minuto, `pausaFicha` cada 10 min, `limpiezaDiaria`, `metricasInforme`) corren siempre el código guardado, no la implementación, y tienen que ser de la cuenta de `MAIL_CUENTA`.
-- Cada cambio sube `BOT_VERSION` (`1.9.x`). El título del hub (`hub 1.9.39`) está escrito a mano y no sigue a `BOT_VERSION`.
-- Trabajar en una rama y que Nico la una a `main`.
+**Versiones**
+- `BOT_VERSION` en `Code.gs` se sube **en cada cambio**: el tercer número (1.9.344 pasa a 1.9.345).
+- El hub tiene **su propio número**, escrito a mano en el título de `Hub.html` (`hub 1.9.40`). Se sube solo si cambia `Hub.html`.
 
-## Equipo
-- **Pablo**: atiende el WhatsApp desde el hub y gestiona los turnos (primera vez, control, otra obra social, cardiología particular).
-- **Natalia**: recetas, órdenes (derivaciones, estudios, otra orden), insumos (pañales, apósitos), padrón de diabéticos.
-- **Dra. Angel**: traslados e internaciones; supervisa.
-- **Nico** (dueño del proyecto): desarrolla el bot, recibe los avisos técnicos (`NOTIFY_EMAIL`) y la copia de todo (`MAIL_TODO`).
+---
 
-## Cómo funciona (lo esencial)
-- **Hojas que mandan**: `Tramites` (campos de cada trámite, guía para la IA, opciones = botones, obligatorio, activa), `Reglas` (el prompt), `Conocimiento` (datos del consultorio), `Textos` (mensajes fijos; pisan a `TXT` del código), `Config` (propiedades; las de Propiedades del script le ganan).
-- Columna `activa` de Tramites y Reglas: `si`, `no`, `test`/`publico` (modo test o `PUBLICAR_TEST`), `chat`/`formulario` (siguen a `RECETA_CHAT`).
-- **Flujo**: consentimiento → identificación (quién escribe, nombre, afiliado; el DNI sale del padrón) → trámite. Para órdenes y recetas hace falta la **ficha clínica** completa (`ficha_clinica` = campos de `primera_vez` sin el tramo del turno); vive en la hoja `Fichas`. La receta va siempre al final cuando pidió varias cosas.
-- **IA**: Haiku por defecto (`IA_MODELO`); Sonnet para respuestas a preguntas abiertas (`IA_ABIERTAS`, hoy `dificiles`), bloques de la ficha, arranque de un trámite pedido antes de identificarse, y la lectura de recetas. Hay muchos chequeos en código antes y después de la IA en `pasoIA_` (no le cree todo a la IA).
-- **Recetas por chat** (`RECETA_CHAT=si`, funciones `rc*`): junta fotos → arma la lista → un mensaje con lo que falta de todos → fotos/indicaciones → días que le quedan → resumen → mail a Natalia con adjuntos.
-- **Candados**: uno general (corto) y uno por paciente para el turno de IA; lo que no entra va a la hoja `Cola`.
-- **Mails**: salen desde `MAIL_CUENTA`; si corre otra cuenta (el hub), van a `ColaMails` y los manda `colaWebhook`. Respaldo Brevo si se acaba el cupo de Gmail.
-- **24 h de WhatsApp**: pasada la ventana, el hub manda una plantilla con botón y el mensaje del equipo queda en `datos._cola` hasta que el paciente responda.
+## 5. Arquitectura y por qué es así
 
-## Reglas para trabajar
-- **Nunca subir datos de pacientes** al repo: ni filas de Chats, Mensajes, Pacientes, Fichas, Padron, IA, Errores, R_datos, hojas `S_`, ni capturas sin tapar. Para un bug, los datos se pasan por el chat, tapados.
-- Comentarios y textos en español rioplatense, tratando de usted al paciente (ver regla TRATO).
-- Los textos para el paciente que ya aprobó la Dra. no se cambian sin preguntar.
-- No hay pruebas automáticas todavía; antes de subir, al menos `node --check` de `code.gs` y del `<script>` de `hub.html`.
+### Flujo de un mensaje
+1. **`doPost` recibe el webhook de Meta.**
+   - **Duplicados:** Meta reintenta el webhook, así que se filtra con la caché (`m<id>` = ya atendido, `q<id>` = en proceso).
+   - **Fotos, PDF y audios se leen con Gemini ANTES de tomar el candado:** tardan entre 15 y 60 s y no pueden frenar a los demás pacientes. El resultado queda en la caché.
+2. **El candado (`LockService`) se toma con un tiempo corto.** Si está ocupado, el mensaje va a una cola (`encolar_`). El disparador `colaWebhook` la procesa cada minuto. Nunca se pierde un mensaje: si no se pudo encolar, sale un mail de alerta.
+3. **La espera (`ESPERA_SEG`, `ESPERA_RECETA_SEG`, `ESPERA_LARGA_SEG`).** Los pacientes mandan varios mensajes seguidos, así que el bot espera unos segundos antes de contestar y procesa todo junto (`iaDiferida_`). En recetas espera más, porque mandan un remedio por mensaje.
+4. **`pasoIA_` es un turno de charla:** arma el contexto, llama a la IA con herramientas (tool use), guarda datos, cambia de trámite, cierra o deriva.
+5. **Al cerrar un trámite** se manda la solicitud por mail (Brevo) a quien corresponda, y queda en el hub.
 
-## Pendiente de confirmar con Nico
-- Si el repo pasa a ser la fuente de la verdad o a veces se edita directo en Apps Script.
-- Si se usa `clasp`.
-- Plantillas de Meta aprobadas y sus textos (`aviso_consultorio`, `aviso_continuar_pedido`, `aviso_mensaje_consultorio`, recordatorio).
-- Cómo se prueba (número de prueba, `CLAVE_TEST`, `CLAVE_REINICIAR`).
+### Estados de un chat
+- **`estado`:** `bot` = atiende el bot. `humano` = lo tiene el equipo y el bot no contesta; vuelve al bot solo a las 48 h sin actividad.
+- **Otros campos que mandan:** `tramite` (el trámite en curso) y `nota` (por ejemplo `cerrado:<tramite>`, `charla_nueva`, `consentimiento_pedido`).
+
+### Ventana de 24 h de WhatsApp
+- **Pasadas 24 h del último mensaje del paciente, solo se pueden mandar plantillas aprobadas.**
+- **Desde el hub hay dos caminos:**
+  - **Aviso con «Sí, continuar»** (`enviarConAvisoEquipo_`): el mensaje del equipo queda en cola (`datos._cola`) y sale cuando el paciente responde. Son dos mensajes cobrados.
+  - **"Ya está hecho"** (`hubSendListo`, plantilla `gestion_lista`): un solo mensaje que no espera respuesta. Se agregó en la 1.9.344, y la plantilla hay que crearla y aprobarla en Meta.
+
+### Hojas
+- **Configuración:** Config, Reglas y Conocimiento (el prompt del bot), Tramites (campos de cada trámite), Textos (textos que pisan los del código), Respuestas (respuestas rápidas del hub), Medicamentos.
+- **Datos:** Chats (una fila por chat), Mensajes (todo lo que entra y sale), Fichas, Pacientes, Padron, Programados.
+- **Registros:** IA (cada llamada con su costo), Errores, Metricas, Conformidad.
+- **Mensajes crece rápido:** unas 3000 filas en un día. Se lee solo el final (`MAX_FILAS_LECTURA` = 6000). Nico pensó en pasarla a SQL o partirla por mes; **por ahora dijo "todavía no"**.
+
+### El hub y el despliegue (importante)
+- **Dos versiones de código conviven:** la web app del hub corre **la versión de su implementación**, y los disparadores corren **el código guardado**. Si se cambia una función `hub*` y no se actualiza la implementación, el hub sigue con la vieja.
+- **Ya pasó:** el asunto de los mails seguía saliendo con "Consultorio:" aunque el código estaba arreglado.
+- **Cómo se detecta:** `marcarVersion_` (desde `colaWebhook`) anota `VERSION_GUARDADA`, y el hub muestra un cartel rojo si quedó atrás (`hubVersiones`).
+
+---
+
+## 6. Límites de Apps Script y cómo se esquivan
+
+La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
+- **Mails por Brevo:** la cuota de `MailApp` de una cuenta común es chica.
+- **90 minutos por día de disparadores:** los exámenes largos corren en lotes de unos 4 minutos y se relanzan solos con un disparador.
+- **6 minutos por ejecución, 30 ejecuciones simultáneas, 20.000 UrlFetch por día, 50.000 lecturas o escrituras de propiedades por día.**
+- **Máximo 50 propiedades del script.** Se llegó al tope. Ahora:
+  - **`prop_(k)` busca primero en Propiedades y, si no está, en la hoja Config.** La hoja se lee en caché por 120 s (`configHoja_`).
+  - **`propiedadesOrdenar`** pasa a Config las que no son secretas. Se quedan en Propiedades (`PROP_QUEDAN`): secretos, `SHEET_ID`, `HUB_USERS`, `CLAVE_*`, las que maneja el código y las `EX_*` de los exámenes.
+  - **`PROPS_MEMO`:** las propiedades se leen **una vez por ejecución** (`getProperties`), no una por `prop_`.
+  - **`PROP_FRESCA`:** claves que cambian durante la ejecución y se leen siempre en el momento, **nunca de Config** (`IA_GASTO_*`, `IA_ALERTA_*`, `COLA_VISTA_TS`, `PADRON_VER`, `VERSION_GUARDADA`, `WA_VENTANA_PRUEBA`, `FMT_TEXTO`, `EX_*`, `EX2_*`). Una `EX_*` vieja en Config rompía el examen.
+  - **Cada propiedad nueva** se agrega a `LISTA_PROPS_` y a la lista del encabezado de `Code.gs`, con su valor por defecto y qué hace.
+- **Las funciones que terminan en `_` son privadas** y no pueden ser manejadoras de disparadores ni aparecer en "Ejecutar". Por eso `exRecetasLote` no lleva guion bajo.
+- **Escrituras a la planilla:** pocas y por rango. Una escritura de fila entera pisó etiquetas que el equipo acababa de poner, así que `writeChat_` saltea la columna de etiquetas y `hubSetEtiqueta` escribe una sola celda.
+
+**Sobre migrar de Apps Script:** se habló y por ahora **no**. El miedo de Nico es que un cambio de lenguaje meta bugs justo cuando más se necesita. El camino acordado es ordenar de a poco ("funciones de entrada": que cada entrada abra la planilla y lea la configuración una sola vez), no reescribir.
+
+---
+
+## 7. La plata: WhatsApp cuesta más que la IA
+
+**El principio:** desde el 1 de octubre de 2026, **cada mensaje del bot cuesta más que una llamada a Sonnet.** Ahorrarse una pregunta vale más que pasar ese turno de Sonnet a Haiku.
+
+**Precios en Argentina**
+- **Mensajes de servicio, utilidad y autenticación:** US$ 0,026 cada uno, después de los primeros 1000 gratis por número y por mes. Sin descuento por volumen.
+- **Marketing:** US$ 0,0618.
+- **Lo que entra es gratis:** los mensajes del paciente no se cobran.
+- **Reacciones con emoji:** gratis según Kommo, falta confirmarlo en WhatsApp Manager.
+- **Las plantillas de utilidad se cobran aunque la ventana esté abierta.**
+
+**Comparación (de Metricas_rol):** una llamada promedio a Sonnet cuesta US$ 0,019 y una a Haiku US$ 0,001.
+
+**Volumen real (1 de diciembre, día de arranque):** 567 mensajes salientes (cerca de US$ 15). Una ficha completa lleva unos 40 mensajes del bot, alrededor de US$ 1 por paciente. Ya con las fichas hechas, una solicitud lleva unos 10 mensajes del bot.
+
+**Lo que ya está hecho para mandar menos**
+- **`juntarPartes_`:** las partes de una respuesta separadas con `||` van en un solo mensaje mientras no pasen `PARTIR_MAX` letras (400). Lo que va antes de una pregunta con botones se junta con ella si todo suma hasta `PARTIR_BOTONES` (1000).
+- **`cortesiaSinRespuesta_`:** al "gracias" u "ok" final no se contesta con texto, se reacciona con 👍 (`REACCION_CORTESIA`). Hay reglas finas:
+  - **Un "si" cuenta como cortesía solo si el último mensaje del bot no tenía "?"**, porque si no, "si" es una respuesta.
+  - **La encuesta sale igual,** sea quien sea el que mandó el último mensaje.
+- **En el hub:** se reacciona a un mensaje con ☺, y hay un aviso en gris que recuerda reaccionar cuando alcanza.
+- **La plantilla `gestion_lista`** para "ya está hecho" pasadas las 24 h.
+- **`metricasHoy`:** muestra los mensajes del día y del mes contra los 1000 gratis, y la proyección en dólares (`MSG_COSTO_USD`, `MSG_GRATIS`).
+
+**Lo que falta, de más a menos ahorro**
+1. **Ficha en menos mensajes:** agrupar preguntas y pasar de 40 a unos 25.
+2. **Todos los mensajes de un turno en uno solo:** avisos fijos más respuesta.
+3. **Revisar que las plantillas sean Utilidad y no Marketing.**
+
+**Al diseñar cualquier cosa nueva, contá cuántos mensajes salientes agrega.**
+
+---
+
+## 8. IA: modelos, prompts y exámenes
+
+### Modelos
+- **Los ids están en `IA_MODELOS`:** `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, con su precio por millón de tokens.
+- **Haiku es el de base.** Sonnet entra donde hace falta:
+  - **`IA_ABIERTAS`:** las respuestas a preguntas sin botones. Valores: `siempre`, `dificiles` u `off`. Se recomendó `dificiles`.
+  - **`IA_CAMBIO`, `IA_BLOQUES`, `IA_CAMINO`:** cambio de tema, bloques de la ficha, pedidos antes de los datos.
+  - **Las presentaciones de los remedios.**
+- **El modelo de cada rol se cambia desde la hoja Config, sin tocar código:** `modeloPara_(rol, mod)` lee `MODELO_<ROL>`. El rol es el que figura en la hoja Metricas_rol, en mayúsculas y con `_` (`receta_corta` pasa a `MODELO_RECETA_CORTA`). Cada llamada pasa por `iaLlamar_`, que deja anotado el modelo usado en `IA_ULT_MODELO`.
+- **Topes:** `IA_TOPE_USD` (por mes), `LIMITE_IA_DIA` y `LIMITE_USD_CLIENTE_DIA` por número, e `IA_MAX_TURNOS` por sesión. Un paciente con una ficha larga se quedó sin bot por un tope de US$ 0,60 por día; se recomendó subirlo a 1,5. Los números del equipo van en `SIN_LIMITE`.
+- **El rol "abierta" es el 61% del gasto de IA.**
+
+### Lecciones sobre Haiku (comprobadas)
+- **Todo lo que el código necesita, como `required` en el esquema de la herramienta.** Haiku omite campos opcionales. En `rcPresentaciones_` no devolvía `n` (el número de orden de cada remedio) y el código tiraba toda la respuesta: parecía que Haiku "no sabía", y era un bug nuestro. Ahora `n` es obligatorio y, si falta pero vinieron todos los remedios, se aplica en el mismo orden.
+- **Con Haiku, `tool_choice` forzado.**
+- **"Vacío mejor que equivocado":** para drogas y concentraciones, preferí que deje el campo vacío a que adivine. Pero ojo, eso puede hacer que deje vacío lo que sí sabía; probalo.
+- **No le creas a Haiku la `concentracion_unica`:** para eso está la hoja Medicamentos.
+- **`HAIKU_GUIA` = si** suma una guía corta al final del prompt (`guiaHaiku_`) con sus fallas típicas: anotar todo lo que dice una respuesta libre, no repreguntar lo que ya contestó. Está apagada hasta que el examen diga si sirve.
+
+### Los prompts
+- **La mayor parte del comportamiento está en las hojas Reglas y Conocimiento,** no en el código. Antes de cambiar código para que el bot "diga" algo distinto, fijate si es una regla.
+- **Los ejemplos funcionan mejor que las instrucciones:** `RC_SIS_CORTO` tiene 5 ejemplos de respuestas reales.
+- **Decí explícitamente lo que no tiene que hacer** cuando ya pasó. Por ejemplo, "cada remedio es independiente, no le pongas a uno la droga de otro de la lista".
+
+### Regla para pasar algo a Haiku: 10 de 10
+- **Una parte pasa a Haiku solo si aprueba cada escenario 10 veces de 10.** Una sola falla y se queda en Sonnet. Sonnet corre 3 vueltas solo donde Haiku falló, para saber si el problema es el modelo o el escenario.
+- **Cómo se corre:** `examenRecetasIA` (recetas) y `examenHaiku10` (charla). Resultado en la hoja `Examen_10de10`, con la línea "QUÉ CAMBIAR EN LA HOJA CONFIG".
+- **El corrector también se equivoca.** `exN_` normaliza el texto, y `norm_` convierte "1/2" en "1 2": un "1/2 comprimido" correcto contaba como falla. Antes de culpar al modelo, mirá la salida.
+- **Resultados al 2 de diciembre de 2026:**
+  - **`receta_corta`:** aprobó 12 de 12 una vez corregido el corrector. Se pasa a Haiku con `MODELO_RECETA_CORTA` = haiku.
+  - **`receta_presentacion`:** hay que volver a correrlo después del arreglo de `n`.
+  - **`examenHaiku10` (la charla):** todavía no se corrió.
+
+---
+
+## 9. Recetas (lo más complejo)
+
+- **Las recetas se piden solo por el chat** (desde la 1.9.346). El formulario de Google ya no existe: no hay `RECETA_CHAT`, ni link, ni `via_receta`. Si la IA igual escribe un link de formulario, el código lo saca. En las hojas, una fila con `activa` = `formulario` no vale nunca y una con `chat` vale siempre.
+- **Fracciones antes de normalizar:** `norm_` borra la barra, así que "1/2" se lee antes (`rcPorDiaNum_`: fracciones, decimales, "día por medio", "cada N días", "al mes", "por semana"). Un caso real: "1/2" se leyó como "1 2" y el bot ofreció 3 cajas.
+- **"100.000 UI" es cien mil, no 100,0:** el separador de miles se respeta en `rcLimpio_` y `medConcNorm_`.
+- **Si el paciente ya dijo las cajas, no se pregunta cuántos toma por día ni cuántos trae la caja** (`rcCajasDichas_`).
+- **La receta va siempre última** cuando pide varios trámites juntos (`recetaAlFinal_`, `otroAntesDeReceta_`): lo demás se le manda a Natalia primero y, si la receta falla, falla al final.
+- **La droga genérica de confianza sale de la foto de la caja o de lo que escribió el paciente, no de la IA** (`rcDrogaDeFoto_`, `rcConGenerico_`, `rcYaNoToma_`). Un caso real: con la foto de una caja de Coroval, el bot puso bisoprolol, porque en el texto decía "Antes tomaba bisoprolol". **"Antes tomaba", "ya no tomo" o "me lo sacaron" no son el remedio actual.**
+- **Hoja Medicamentos:**
+  - **El SKU tiene una regla replicable:** `MARCA-DROGA-CONC-FORMA-UNIDADES`, con `X` donde falta un dato (`medSku_`). Se genera una vez y no se recalcula.
+  - **Aprende de las fotos, pero nunca pisa lo que editó el equipo.** La búsqueda por marca ignora la droga: antes, una edición del equipo creaba filas duplicadas.
+  - **Columna `unica`:** `Sí` (confirmado), `PAMI: sí` (única en el listado de PAMI, con aviso a Natalia), `IA: sí` (lo propuso la IA, con aviso), `No` o vacío.
+  - **La base inicial son unas 8590 presentaciones** del listado público de PAMI (datos.gob.ar).
+  - **Búsqueda tolerante a errores:** plegado fonético (`medFon_`) y Levenshtein (`medDist_`), con tolerancia de 1, 2 o 3 errores según el largo. Si hay dudas, Haiku elige entre 6 candidatos (rol `receta_catalogo`).
+
+---
+
+## 10. Hub
+
+- **Etiquetas:** se escribe una sola celda, sin candado global. El hub guarda lo que se tocó (`S.etPend`) para que una lista vieja que llega del servidor no lo deshaga. Antes "rebotaban" y había que ponerlas dos veces.
+- **Modales:** un clic afuera cierra solo si el clic **empezó** afuera (`cierreAfuera`). Antes, seleccionar texto y soltar afuera cerraba "Generar solicitud" y se perdía todo. "Generar solicitud" e "Instrucción" no se cierran nunca con un clic afuera, y el borrador se guarda por 1 hora.
+- **Firmas ("Enviar como"):** "Pablo (Nico)" sale firmado como Pablo y queda `quien:Nico` en el registro (columna `origen` de Mensajes). Cada función de envío lleva el parámetro `quien` hasta `out_`. En la 1.9.343 faltó en `enviarConAvisoEquipo_` y el envío con aviso de 24 h se rompió: probá siempre ese camino.
+- **Reacciones:** se guardan en la columna `estado` de la fila del mensaje del paciente (`reac:👍`), que en los mensajes entrantes no se usa. **No suman filas a Mensajes**, para no ensuciar las métricas ni la lógica de "quién habló último".
+- **Celular:** el hub se usa también desde el celular. Probá que no aparezcan cosas flotando, como pasó con la fecha.
+
+---
+
+## 11. Encuesta y métricas
+
+- **Encuesta de esfuerzo:** "¿Qué tan fácil le resultó hacer su solicitud por este chat?" (Muy fácil, Fácil, Difícil, Muy difícil). Si la respuesta es negativa, sigue "¿Qué le costó?". Sale como máximo una vez cada `ENCUESTA_DIAS` (30). Resultados en la hoja Conformidad.
+- **Autonomía (`metAutonomia_`):** cada solicitud se clasifica como Bot solo, Con ayuda, Derivada o La cargó el equipo. Es la métrica de si el bot escala.
+  - **Primer día:** 60% bot solo (75% sin contar recetas).
+  - **Recetas:** el punto flojo, solo 3 de 10 sin ayuda.
+- **Fechas en las hojas:** Sheets devuelve `Date`, no texto, así que hay que usar `metDia_`. Un filtro por fecha falló por eso.
+
+---
+
+## 12. Pruebas
+
+**Cómo se corren:**
+```bash
+cd tests && npm install        # solo la primera vez (jsdom, para las pruebas del hub)
+bash correr.sh /tmp/antes.txt  # antes del cambio
+# ... cambio ...
+bash correr.sh /tmp/despues.txt
+diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
+```
+
+- **Cómo funcionan:** cada prueba carga los `.gs` en un `vm` de Node con mocks de los servicios de Google (`PropertiesService`, `CacheService`, hojas en memoria, `UrlFetchApp`) y compara resultados.
+- **Fallas que ya estaban (no las arreglaste ni las rompiste vos):** `botonviejo.js` (1), `cambio.js` (1), `escala.js` (3), `ordinal.js` (1), `queue.js` (1). Lo que importa es que el `diff` no muestre nada nuevo.
+- **Cada arreglo lleva su prueba,** con el caso real que falló, anonimizado. Y probá también el camino feliz que podría romperse.
+- **Si agregás un servicio de Google nuevo, envolvelo en `try`** o mockealo: un `CacheService` faltante en un mock rompió `configHoja_`.
+- **Lo que no se prueba en Node** (la IA real, WhatsApp, la planilla real) se prueba con los exámenes, que corren dentro de Apps Script, y con un número de prueba (`CLAVE_TEST`, `CLAVE_REINICIAR`, `MODO_PRUEBA`).
+- **Durante los exámenes no se escribe nada real:** `EX_SIN_ESCRIBIR` frena `logError_`, `medAnotarIA_` y las reacciones. Toda función nueva que escriba en hojas o mande algo tiene que respetarlo.
+
+---
+
+## 13. Convenciones de código
+
+- **Comentarios en español que explican el porqué,** muchas veces con lo que pasaba antes ("antes se perdía todo", "un paciente escribió X y pasó Y"). Mantené ese estilo: es lo que permite entender por qué hay una regla rara.
+- **El estilo es denso,** con funciones largas y bastante en una línea. No reformatees archivos enteros: el diff tiene que mostrar solo el cambio.
+- **Nombres:** las funciones privadas terminan en `_`; las del hub empiezan con `hub` y siempre llaman a `assertOwner_()`.
+- **Textos al paciente:** van en la hoja Textos o en constantes, vía `txt_(clave)`, para que se puedan cambiar sin tocar código.
+- **Valores por defecto:** toda propiedad tiene uno razonable en el código. La hoja Config solo cambia comportamiento.
+- **Antes de dar algo por hecho, buscá en el código:** `Code.gs` es grande y muchas cosas ya existen, como `norm_`, `short_`, `chatRow_`, `readChat_`, `saveChat_`, `out_`, `logMsg_`, `logError_`, `alerta_` y `bump_`.
+
+---
+
+## 14. Pendiente o a confirmar con Nico
+
+**Pendiente**
+- Correr `examenRecetasIA` (después del arreglo de `n`) y `examenHaiku10`, y aplicar en Config lo que apruebe.
+- Crear y aprobar en Meta la plantilla `gestion_lista` (Utilidad, sin botones). El cuerpo está en `AVISO_LISTO_TXT`.
+- Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `LIMITE_USD_CLIENTE_DIA` = 1.5, `LIMITE_IA_DIA` = 150, `MODELO_RECETA_CORTA` = haiku.
+- Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
+- Subir al repo `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` y `tests/`.
+- Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
+
+**A confirmar con Nico**
+- Si publica copiando y pegando o con `clasp`, y si el repo es la fuente de la verdad o a veces cambia algo directo en el editor.
+- Ramas o `main` directo.
+- Qué plantillas de Meta están aprobadas y con qué texto.
+- Reglas de la Dra. que estén solo en su cabeza.
