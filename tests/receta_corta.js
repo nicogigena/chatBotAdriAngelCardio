@@ -1,7 +1,7 @@
 // Recetas por chat, versión corta (RECETA_CORTA por defecto): lo que falta de todos los remedios en un mensaje, fotos por tanda, repetir sin resumen
 const fs=require('fs'),vm=require('vm');
 let ok=0,fail=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)){ok++;} else {fail++;console.log('FALLA',m,'\n  got:',JSON.stringify(a),'\n  exp:',JSON.stringify(b));} };
-const props={GEMINI_KEY:'x'};
+const props={GEMINI_KEY:'x',RECETA_DIAS:'si'}; // la pregunta de los días está apagada por defecto (1.9.360): acá se prueba prendida; apagada, en receta_sin_dias.js
 const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null})},
  CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},

@@ -46,6 +46,7 @@
  *   PLANTILLA_PROGRAMADO    plantilla de Meta para los mensajes programados con la ventana de 24 h cerrada ({{1}} = sobre qué es; botón con payload aviso_continuar). Sin ella, usa PLANTILLA_PEDIDO
  *   PLANTILLA_PROGRAMADO_TXT el texto aprobado de esa plantilla, con {{1}} (solo para que se vea igual en el hub)
  *   PUBLICAR_TEST           "si": lo que está en "test" en las hojas (y las recetas por chat) vale para todos los pacientes. "no" o vacío: vuelve atrás
+ *   RECETA_DIAS             "si": se vuelve a preguntar para cuántos días le quedan remedios. Por defecto no: las recetas salen en 24 h y la pregunta solo sumaba un mensaje
  *   RECETA_CORTA            "no" para volver a la lista de a un remedio y de a un dato (por defecto, lo que falta de todos va en un solo mensaje y la lista se confirma una vez, al final)
  *   RECETA_FOTO_REPITE      "no": cuando repite un remedio igual que la vez anterior, no se pide la foto de la caja (por defecto se pide siempre)
  *   RECETA_MAIL_DRA         "si": el mail de una receta con remedios nuevos o cambios le llega también a la Dra. (por defecto solo a Natalia, que revisa en el sistema y le consulta lo que no se pueda)
@@ -62,7 +63,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.359';
+const BOT_VERSION = '1.9.360';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -389,7 +390,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO RECETA_CORTA RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -4399,6 +4400,8 @@ function rcDias_(t) {
 
 /* ---------- Versión corta de la lista de recetas (RECETA_CORTA, por defecto): lo que falta de todos los remedios va en un solo mensaje
  *  y la lista se confirma una vez, en el resumen. Las fotos se contestan por tanda. Repetir la misma lista no pasa por el resumen. ---------- */
+// Para cuántos días le quedan remedios: ya no se pregunta (Nico, 2 de diciembre: las recetas salen en 24 h y alcanza). Si lo dice solo, se anota igual.
+function rcPideDias_() { return /^s[ií]/i.test(prop_('RECETA_DIAS')); }
 function rcCorto_() { return !/^no/i.test(prop_('RECETA_CORTA')); }
 /** ¿Se pide la foto de la caja de lo que repite igual que la vez anterior? RECETA_FOTO_REPITE=no: no (es la pregunta 4 a la Dra.). */
 function rcFotoRepite_() { return !/^no/i.test(prop_('RECETA_FOTO_REPITE')); }
@@ -4493,7 +4496,7 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep) {
     st.cortoN = rep === 'avance' ? (Number(st.cortoN) || 0) + 1 : rep ? Math.max(1, Number(st.cortoN) || 0) : (Number(st.cortoN) || 0) + 1; // avance: contestó algo, se sigue preguntando lo que falta ("Me falta un poco más")
     st.paso = 'corto'; st.preguntaSig = rcPreguntaSig_(st);
     rcGuardar_(c, st);
-    botText_(ctx, pre + rcPreguntaCorta_(st, faltas, st.modo === 'junto' && (st.dias === '' || st.dias == null)));
+    botText_(ctx, pre + rcPreguntaCorta_(st, faltas, rcPideDias_() && st.modo === 'junto' && (st.dias === '' || st.dias == null)));
     return;
   }
   st.cola.forEach(function (it, i) { faltas[i].forEach(function (k) { it[k] = 'no sabe'; }); }); // dos vueltas y sigue faltando: queda "no sabe" y lo revisa Natalia (no se traba)
@@ -4794,7 +4797,7 @@ function rcPedirAnalisis_(ctx, st, pre) {
   botButtons_(ctx, (pre || '') + 'Para los remedios de la diabetes, PAMI pide tener el padrón de diabetes al día. Si tiene análisis de este año (glucemia y hemoglobina glicosilada), mándeme una foto o el PDF.', [{ id: 'rc_sinanal', title: 'No los tengo' }]);
 }
 function rcPedirDias_(ctx, st, pre) {
-  if (rcCorto_() && st.dias !== '' && st.dias != null) { rcFinal_(ctx, st, pre); return; } // ya lo dijo, en el mensaje con los datos de los remedios
+  if (!rcPideDias_() || (rcCorto_() && st.dias !== '' && st.dias != null)) { rcFinal_(ctx, st, pre); return; } // ya lo dijo, en el mensaje con los datos de los remedios
   st.paso = 'dias'; rcGuardar_(ctx.c, st);
   botText_(ctx, (pre || '') + '¿Para cuántos días le quedan pastillas? Fíjese en el remedio que se le termina primero.');
 }
@@ -5106,7 +5109,8 @@ function rcEnviar_(ctx, st, pre) {
   const prioridad = n === null ? '' : n === 0 ? 'sin medicación' : n <= 7 ? 'alta' : 'normal';
   d.receta = d.receta || {};
   d.receta.medicamentos = st.lista.map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it) + (it.origen === 'foto' ? ' [foto]' : ''); }).join('\n');
-  d.receta.dias_restantes = (st.dias === 'no sabe' ? 'no sabe' : n === 0 ? 'no le queda' : n === 1 ? '1 día' : n + ' días') + ' (dijo: "' + st.diasTxt + '")';
+  if (st.dias === '' || st.dias == null) delete d.receta.dias_restantes; // no se preguntó y no lo dijo: en el mail no va "null días"
+  else d.receta.dias_restantes = (st.dias === 'no sabe' ? 'no sabe' : n === 0 ? 'no le queda' : n === 1 ? '1 día' : n + ' días') + ' (dijo: "' + st.diasTxt + '")';
   d.receta.prioridad = prioridad;
   // Cambios (remedio nuevo, otra dosis, uno que dejó) o primera vez por el bot: la Dra. lo aprueba antes de que Natalia haga la receta
   const nuevos = st.lista.filter(function (it) { return it.nuevo === true; }), quitados = (st.quitados || []).concat(st.suspendidos || []);

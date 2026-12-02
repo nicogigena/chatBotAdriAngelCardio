@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm');
 let ok=0,fail=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)){ok++;} else {fail++;console.log('FALLA',m,'\n  got:',JSON.stringify(a),'\n  exp:',JSON.stringify(b));} };
 const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
- PropertiesService:{getScriptProperties:()=>({getProperty:k=>({GEMINI_KEY:'x',RECETA_CORTA:'no'})[k]||null})},
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>({GEMINI_KEY:'x',RECETA_CORTA:'no',RECETA_DIAS:'si'})[k]||null})},
  CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},
  Utilities:{formatDate:(d,tz,f)=>f==='u'?'5':'2026-11-27 10:00', base64Encode:()=>''}};
 vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
