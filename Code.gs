@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.356';
+const BOT_VERSION = '1.9.357';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1378,10 +1378,8 @@ function onInbound_(ctx, m, p) {
       guardarAdjunto_(c, p);
       const etiqueta = FOTO_ETIQ[tipoFoto] || (p.tipo === 'image' ? 'una foto' : 'un archivo');
       actualizarTextoMsg_(m.id, '[envió ' + etiqueta + ']' + (p.texto ? ' ' + p.texto : ''));
-      try { // un mail por tanda, no uno por foto (con 7 fotos salían 7 mails y cada uno demoraba con el candado tomado)
-        const kA = 'mailadj_' + c.wa_id, cA = CacheService.getScriptCache();
-        if (!cA.get(kA)) { cA.put(kA, '1', 600); notify_(ctx, 'Archivo recibido', destinoActual_(c), 'El paciente mandó ' + etiqueta + ' (si manda más en los próximos 10 minutos no se avisa de nuevo). Quedan en la carpeta de adjuntos.'); }
-      } catch (e) { console.error('mail adjunto: ' + e); }
+      // Ya no sale el mail "Archivo recibido": acá el chat lo atiende el bot (si lo tiene el equipo, se cortó antes), así que avisaba algo que el bot
+      // ya está manejando y a Natalia no le servía. La foto queda en el chat (y en Drive) y el mail de la solicitud trae el link al chat con las fotos.
       // la IA ve "[envió una foto de un remedio o receta]" (o el tipo que sea) y sigue según las reglas
       if (iaActiva_()) {
         // Varias fotos seguidas (un álbum): se contesta una sola vez, al final, como con los mensajes de texto
