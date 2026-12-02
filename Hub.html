@@ -304,7 +304,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.40</small></h1><small id="estadoConexion">Conectando…</small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.41</small></h1><small id="estadoConexion">Conectando…</small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -363,6 +363,8 @@
       <select id="aviso24ped"></select>
       <div id="aviso24otrobox" hidden><label for="aviso24otro">Completá: «Para avanzar con …»</label><input id="aviso24otro" type="text" maxlength="60" placeholder="su solicitud de receta"><div style="font-size:.74rem;color:var(--suave);margin-top:.2rem">Si lo dejás vacío, el aviso sale genérico.</div></div></div>
       <label class="chk" id="aviso24listochk"><input type="checkbox" id="aviso24listo"> Ya está hecho: avisarle en un solo mensaje, sin esperar que responda (más barato)</label>
+      <div id="aviso24tipobox" hidden><label for="aviso24tipo">Qué está listo</label>
+      <select id="aviso24tipo"><option value="receta">Recetas emitidas</option><option value="orden">Orden emitida</option><option value="">Otra cosa</option></select></div>
       <label class="chk" id="aviso24chk"><input type="checkbox" id="aviso24msg" checked> Dejar un mensaje que salga cuando el paciente responda</label>
       <div id="aviso24warn" hidden>⚠ Sin mensaje, el paciente toca «Sí, continuar» y se queda esperando una respuesta. Conviene dejar el mensaje listo; si no, tenés que escribirle vos en cuanto responda.</div>
       <div id="aviso24msgbox">
@@ -460,12 +462,13 @@
     <div class="cab"><b style="flex:1">⏰ Programar mensaje</b><button class="btn" id="progCerrar" aria-label="Cerrar">✕</button></div>
     <div class="cuerpo">
       <div class="grid">
+        <div><label for="progTipo">Qué mandás</label><select id="progTipo"><option value="">Un mensaje escrito por mí</option><option value="receta">Recetas emitidas (plantilla)</option><option value="orden">Orden emitida (plantilla)</option></select></div>
         <div><label for="progCuando">Cuándo sale</label><input type="datetime-local" id="progCuando"></div>
         <div><label for="progFirma">A nombre de</label><select id="progFirma"></select></div>
-        <div><label for="progSobre">Sobre qué es</label><select id="progSobre"></select></div>
+        <div id="progSobreBox"><label for="progSobre">Sobre qué es</label><select id="progSobre"></select></div>
         <div id="progOtroBox" hidden><label for="progSobreOtro">Escribilo</label><input id="progSobreOtro" placeholder="su turno del martes" maxlength="60"></div>
       </div>
-      <div class="hint">El tema va en el aviso, si a esa hora pasaron más de 24 h desde que el paciente escribió.</div>
+      <div class="hint" id="progHint">El tema va en el aviso, si a esa hora pasaron más de 24 h desde que el paciente escribió.</div>
       <div><label for="progTxt" id="progLbl">Mensaje</label><textarea id="progTxt" placeholder="Escribí el mensaje"></textarea></div>
       <div><label>Así lo va a ver el paciente</label><div class="prev" id="progPrev"></div></div>
       <div class="lista" id="progLista"></div>
@@ -941,6 +944,16 @@ $('msgs').addEventListener('click', function (e) {
 function mostrarError(t) { $('err').textContent = t || ''; $('err').hidden = !t; }
 var AVISO_PEDIDOS = [['derivacion_especialista', 'su derivación a especialista'], ['insumos', 'su solicitud de pañales'], ['estudios', 'su solicitud de estudios'], ['primera_vez', 'su turno de primera vez']];
 var AVISO_OTROS = { receta: 'su solicitud de receta', otra_orden: 'su solicitud de orden', traslado: 'su solicitud de traslado', control: 'su turno de control', ficha_clinica: 'su ficha médica', padron_diabeticos: 'su inscripción de diabetes', otra_consulta: 'su consulta' };
+/* Plantillas fijas de recetas y órdenes emitidas ({{1}} = quién firma, {{2}} = de qué son). El texto real lo manda el servidor (hubAvisoTxt, hubProgramados). */
+var LISTO_LBL = { receta: 'De qué son las recetas: completa «Ya se emitieron sus recetas de …»', orden: 'De qué es la orden: completa «Ya se emitió su orden de …»' };
+var LISTO_PH = { receta: 'los próximos 3 meses / Levotiroxina por 3 meses', orden: 'oftalmología / cardiología y espirometría' };
+/** Cómo le llega la plantilla al paciente, igual que lo arma el servidor (firmaListo_ y listoParam_). */
+function vistaListo(tipo, t, firma, txts) {
+  var base = String((txts || {})[tipo] || ''); if (!base) return '<i style="color:var(--suave)">Cargando…</i>';
+  var f = firmaVisible(firma || '').replace(/[*:]/g, '').trim(); if (!f || f === 'Sin firma') f = 'el equipo';
+  var d = String(t || '').replace(/\s*[\r\n\t]+\s*/g, ' ').replace(/\*/g, '').replace(/ {2,}/g, ' ').trim().slice(0, 200);
+  return esc(base).replace('{{1}}', esc(f)).replace('{{2}}', d ? '<b>' + esc(d) + '</b>' : '<i style="color:var(--suave)">(completá de qué son)</i>');
+}
 function pedidoAviso24() { var v = $('aviso24ped').value; return v === '__otro' ? $('aviso24otro').value.replace(/\s+/g, ' ').trim() : v; }
 function pintarAviso24(c) { // subventana dentro del chat: no tapa la lista de la izquierda; reemplaza a la caja de abajo
   var box = $('aviso24'), cerrada = !!c && !(c.ventana_ms > 0);
@@ -970,10 +983,12 @@ function pintarAviso24(c) { // subventana dentro del chat: no tapa la lista de l
   var listo = $('aviso24listo').checked;
   $('aviso24listochk').hidden = cola;
   $('aviso24chk').hidden = cola || listo;
+  var tipoL = listo ? $('aviso24tipo').value : null;
+  $('aviso24tipobox').hidden = !listo; $('aviso24sel').hidden = cola || (listo && !!tipoL); // con recetas u orden el texto es fijo: no hace falta el pedido
   var conMsg = $('aviso24msg').checked || listo;
   $('aviso24msgbox').hidden = !conMsg; $('aviso24warn').hidden = conMsg; $('split').hidden = !conMsg; $('aviso24solo').hidden = conMsg;
-  $('aviso24sel').hidden = cola;
-  $('aviso24lbl').textContent = cola ? 'El aviso ya se mandó. Esto se suma a la cola y sale cuando el paciente responda.' : listo ? 'Qué está listo (sale ahora, adentro de la plantilla, en un solo mensaje)' : 'Tu mensaje (sale cuando el paciente responda)';
+  $('aviso24lbl').textContent = cola ? 'El aviso ya se mandó. Esto se suma a la cola y sale cuando el paciente responda.' : listo ? LISTO_LBL[tipoL] || 'Qué está listo (sale ahora, adentro de la plantilla, en un solo mensaje)' : 'Tu mensaje (sale cuando el paciente responda)';
+  $('aviso24txt').placeholder = listo && LISTO_PH[tipoL] ? LISTO_PH[tipoL] : 'Escribí acá el mensaje';
   actualizarAviso24();
 }
 function actualizarAviso24() { $('btnEnviar').disabled = ($('aviso24msg').checked || $('aviso24listo').checked) && !$('aviso24txt').value.trim(); vista24(); }
@@ -984,6 +999,10 @@ function vista24() {
   var conMsg = $('aviso24msg').checked, t = $('aviso24txt').value.trim();
   var msg = t ? conFirma_(prefijoFirma() + t) : '<i style="color:var(--suave)">(tu mensaje)</i>';
   if (c.cola) { box.innerHTML = '<div class="titulo">El aviso ya le llegó: esto sale cuando responda</div><div class="burb">' + msg + '</div>'; return; }
+  if ($('aviso24listo').checked && $('aviso24tipo').value) {
+    box.innerHTML = '<div class="burb">' + vistaListo($('aviso24tipo').value, t, firmaActual, S.avisoTxt.listos) + '</div><div class="nota">Un solo mensaje y listo: no espera que toque ningún botón.</div>';
+    return;
+  }
   if ($('aviso24listo').checked) {
     var plano = t ? esc(t.replace(/\s*[\r\n\t]+\s*/g, ' ').replace(/\*/g, '').replace(/ {2,}/g, ' ')) : '<i style="color:var(--suave)">(tu mensaje)</i>';
     var base = String(S.avisoTxt.listo || 'Hola, le escribimos del consultorio de la Dra. Angel por {{1}}. {{2}}\n\nSi tiene alguna duda, puede responder este mensaje.');
@@ -998,6 +1017,7 @@ function vista24() {
 }
 $('aviso24msg').addEventListener('change', function () { pintarAviso24(chatSel()); });
 $('aviso24listo').addEventListener('change', function () { pintarAviso24(chatSel()); actualizarAviso24(); });
+$('aviso24tipo').addEventListener('change', function () { pintarAviso24(chatSel()); actualizarAviso24(); });
 $('aviso24solo').addEventListener('click', enviar);
 $('aviso24txt').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } });
 $('aviso24txt').addEventListener('input', function () { S.av24sucio = true; actualizarAviso24(); });
@@ -1009,7 +1029,7 @@ $('aviso').addEventListener('click', function () { if ($('aviso').classList.cont
 function enviar() {
   var cs = chatSel();
   if (cs && !(cs.ventana_ms > 0)) { // pasaron 24 h: único camino, la subventana
-    if ($('aviso24listo').checked && !cs.cola) { var tl = $('aviso24txt').value.trim(); if (!tl || !S.sel) return; enviarListo(tl, pedidoAviso24()); return; }
+    if ($('aviso24listo').checked && !cs.cola) { var tl = $('aviso24txt').value.trim(); if (!tl || !S.sel) return; enviarListo(tl, pedidoAviso24(), $('aviso24tipo').value); return; }
     var ta = $('aviso24msg').checked ? $('aviso24txt').value.trim() : ''; if ((!ta && $('aviso24msg').checked) || !S.sel) return;
     $('aviso24').hidden = true; enviarConAviso(ta, pedidoAviso24()); return;
   }
@@ -1027,10 +1047,11 @@ function enviarConAviso(t, pedido) {
     }, function () { b.disabled = false; mostrarError('No se pudo enviar.'); });
   }
 }
-/** Pasadas las 24 h y ya está hecho: un solo mensaje con la plantilla gestion_lista (sin «Sí, continuar» ni mensaje en cola). */
-function enviarListo(t, pedido) {
+/** Pasadas las 24 h y ya está hecho: un solo mensaje con plantilla (sin «Sí, continuar» ni mensaje en cola).
+ *  tipo receta u orden: receta_emitida u orden_emitida (texto fijo, t = de qué son); vacío: gestion_lista (t = el mensaje). */
+function enviarListo(t, pedido, tipo) {
   var b = $('btnEnviar'); b.disabled = true; mostrarError('');
-  run('hubSendListo', [S.sel, t, pedido || '', quienFirma()], function (r) {
+  run('hubSendListo', [S.sel, t, pedido || '', quienFirma(), tipo || '', firmaVisible(firmaActual)], function (r) {
     b.disabled = false;
     if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo enviar.'); return; }
     $('aviso24').hidden = true; $('aviso24txt').value = ''; $('aviso24listo').checked = false; S.av24sucio = false; S.ultimoMsgsKey = ''; cargarMsgs(false); cargarChats();
@@ -1091,14 +1112,27 @@ function abrirProg() {
   $('progSobreOtro').value = !m && AVISO_OTROS[c.tramite] ? AVISO_OTROS[c.tramite] : ''; $('progOtroBox').hidden = $('progSobre').value !== '__otro';
   $('progTxt').value = $('texto').value.trim();
   $('progFirma').innerHTML = FIRMAS.map(function (f) { return '<option' + (f === firmaActual ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('');
-  $('progLbl').textContent = 'Mensaje';
+  $('progTipo').value = '';
+  progTipoPintar();
   $('progBox').hidden = false; progError(''); cargarProg(); progVista();
 }
+/** Recetas u orden emitidas: texto fijo de la plantilla, sale igual con o sin ventana; solo se completa de qué son. */
+function progTipoPintar() {
+  var tipo = $('progTipo').value;
+  $('progSobreBox').hidden = !!tipo; $('progOtroBox').hidden = !!tipo || $('progSobre').value !== '__otro';
+  $('progHint').textContent = tipo ? 'Sale con la plantilla, haya o no pasado 24 h: el paciente recibe siempre este mismo mensaje, sin tocar ningún botón.' : 'El tema va en el aviso, si a esa hora pasaron más de 24 h desde que el paciente escribió.';
+  $('progLbl').textContent = tipo ? LISTO_LBL[tipo] : 'Mensaje';
+  $('progTxt').placeholder = tipo ? LISTO_PH[tipo] : 'Escribí el mensaje';
+  $('progTxt').style.minHeight = tipo ? '2.6em' : '';
+}
+$('progTipo').addEventListener('change', function () { progTipoPintar(); progVista(); });
 function progSobreTxt() { return $('progSobre').value === '__otro' ? $('progSobreOtro').value.replace(/\s+/g, ' ').trim() : $('progSobre').value; }
 function progTextoFinal() { var t = $('progTxt').value.trim(), f = $('progFirma').value; return prefijoFirma(f) + t; }
 function progVista() { // cómo le llega, según cómo esté la ventana de 24 h a esa hora (si el paciente escribe antes, sale normal)
   var c = chatSel(); if (!c) return;
   var cuando = new Date($('progCuando').value).getTime() || 0, finVentana = Date.now() + (Number(c.ventana_ms) || 0);
+  var tipo = $('progTipo').value;
+  if (tipo) { $('progPrev').innerHTML = '<div class="titulo">Sale así, haya o no pasado 24 h: un solo mensaje, no espera respuesta</div><div class="burb">' + vistaListo(tipo, $('progTxt').value, $('progFirma').value, S.progListos) + '</div>'; return; }
   var msg = $('progTxt').value.trim() ? conFirma_(progTextoFinal()) : '<i style="color:var(--suave)">(tu mensaje)</i>';
   if (cuando && cuando < finVentana - 5 * 60000) { $('progPrev').innerHTML = '<div class="titulo">Sale como mensaje normal: a esa hora todavía no pasaron 24 h desde que escribió</div><div class="burb">' + msg + '</div>'; return; }
   var sobre = progSobreTxt(), aviso = sobre ? (S.progAviso || '').replace('{{1}}', sobre) : (S.progAvisoGen || '');
@@ -1114,11 +1148,11 @@ function cargarProg() {
   var wa = S.sel; $('progLista').innerHTML = '';
   run('hubProgramados', [wa], function (r) {
     if (wa !== S.sel) return;
-    if (r && r.aviso) { S.progAviso = r.aviso; S.progAvisoGen = r.avisoGen; progVista(); }
+    if (r && r.aviso) { S.progAviso = r.aviso; S.progAvisoGen = r.avisoGen; S.progListos = r.listos; progVista(); }
     var it = (r && r.items) || [];
     $('progLista').innerHTML = it.length ? '<label>Programados de este chat</label>' + it.map(function (x) {
       return '<div class="pi"><div class="pc"><span>' + esc(x.cuando) + (x.sobre ? ' · ' + esc(x.sobre) : '') + ' · <b>' + esc(x.estado) + '</b>' + (x.detalle ? ' (' + esc(x.detalle) + ')' : '') + '</span>' +
-        (x.estado === 'pendiente' ? '<button class="btn" data-cancel="' + esc(x.id) + '">Cancelar</button>' : '') + '</div>' + conFirma_(x.texto) + '</div>';
+        (x.estado === 'pendiente' ? '<button class="btn" data-cancel="' + esc(x.id) + '">Cancelar</button>' : '') + '</div>' + (x.tipo ? esc(x.texto) : conFirma_(x.texto)) + '</div>';
     }).join('') : '';
   });
 }
@@ -1148,12 +1182,13 @@ $('progGuardar').addEventListener('click', function () {
   var t = $('progTxt').value.trim(), cuando = new Date($('progCuando').value).getTime();
   if (!$('progCuando').value) { progError('Elegí el día y la hora.', 'progCuando'); return; }
   if (!(cuando > Date.now() + 60000)) { progError('Esa hora ya pasó: elegí un día y hora en el futuro.', 'progCuando'); return; }
-  if (!t) { progError('Escribí el mensaje.', 'progTxt'); return; }
-  if ($('progSobre').value === '__otro' && !$('progSobreOtro').value.trim()) { progError('Escribí sobre qué es.', 'progSobreOtro'); return; }
-  var sobre = progSobreTxt();
-  var tx = progTextoFinal();
+  var tipo = $('progTipo').value;
+  if (!t) { progError(tipo ? 'Completá de qué son.' : 'Escribí el mensaje.', 'progTxt'); return; }
+  if (!tipo && $('progSobre').value === '__otro' && !$('progSobreOtro').value.trim()) { progError('Escribí sobre qué es.', 'progSobreOtro'); return; }
+  var sobre = tipo ? firmaVisible($('progFirma').value) : progSobreTxt(); // con plantilla, sobre guarda quién firma ({{1}})
+  var tx = tipo ? t : progTextoFinal();
   var b = $('progGuardar'); b.disabled = true; progError('');
-  run('hubProgramar', [S.sel, tx, sobre, cuando], function (r) {
+  run('hubProgramar', [S.sel, tx, sobre, cuando, tipo], function (r) {
     b.disabled = false;
     if (!r || !r.ok) { progError((r && r.error) || 'No se pudo programar.'); return; }
     $('progTxt').value = ''; if ($('texto').value.trim() === t) { $('texto').value = ''; ajustar(); }

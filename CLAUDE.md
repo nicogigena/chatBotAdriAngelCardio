@@ -88,6 +88,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 - **Desde el hub hay dos caminos:**
   - **Aviso con «Sí, continuar»** (`enviarConAvisoEquipo_`): el mensaje del equipo queda en cola (`datos._cola`) y sale cuando el paciente responde. Son dos mensajes cobrados.
   - **"Ya está hecho"** (`hubSendListo`, plantilla `gestion_lista`): un solo mensaje que no espera respuesta. Se agregó en la 1.9.344, y la plantilla hay que crearla y aprobarla en Meta.
+- **Recetas y órdenes emitidas** (desde la 1.9.347): plantillas fijas `receta_emitida` y `orden_emitida` ({{1}} = quién firma, {{2}} = de qué son). Salen **igual con la ventana abierta o cerrada**, en un solo mensaje, desde "Ya está hecho" o desde un mensaje programado con tipo receta u orden (columna `tipo` de Programados). Natalia ve en la vista previa exactamente lo que le llega al paciente. Si se cambia el texto aprobado en Meta, poner el nuevo en `PLANTILLA_RECETA_TXT` o `PLANTILLA_ORDEN_TXT`.
 
 ### Hojas
 - **Configuración:** Config, Reglas y Conocimiento (el prompt del bot), Tramites (campos de cada trámite), Textos (textos que pisan los del código), Respuestas (respuestas rápidas del hub), Medicamentos.
@@ -262,7 +263,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 
 **Pendiente**
 - Correr `examenRecetasIA` (después del arreglo de `n`) y `examenHaiku10`, y aplicar en Config lo que apruebe.
-- Crear y aprobar en Meta la plantilla `gestion_lista` (Utilidad, sin botones). El cuerpo está en `AVISO_LISTO_TXT`.
+- Que Meta apruebe `gestion_lista`, `receta_emitida` y `orden_emitida` (Utilidad, Spanish (ARG), sin botones). Los cuerpos están en `AVISO_LISTO_TXT`, `AVISO_RECETA_TXT` y `AVISO_ORDEN_TXT`.
 - Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `LIMITE_USD_CLIENTE_DIA` = 1.5, `LIMITE_IA_DIA` = 150, `MODELO_RECETA_CORTA` = haiku.
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
 - Subir al repo `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs` (los usan algunas pruebas).

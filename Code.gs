@@ -25,6 +25,10 @@
  *   PARTIR_MAX      largo máximo (letras) para juntar en un solo mensaje las partes de una respuesta separadas con || (por defecto 400)
  *   REACCION_CORTESIA  emoji con el que el bot reacciona al "gracias" u "ok" final que no contesta (por defecto 👍; no = no reacciona)
  *   PLANTILLA_LISTO plantilla de "ya está hecho" pasadas las 24 h: un solo mensaje, sin esperar respuesta (por defecto gestion_lista)
+ *   PLANTILLA_RECETA  plantilla de "recetas emitidas": sale igual con la ventana abierta o cerrada (por defecto receta_emitida). {{1}} = quién firma, {{2}} = qué recetas
+ *   PLANTILLA_RECETA_TXT  el texto aprobado de esa plantilla, con {{1}} y {{2}} (solo para la vista previa y el registro; por defecto AVISO_RECETA_TXT)
+ *   PLANTILLA_ORDEN   lo mismo para "orden emitida" (por defecto orden_emitida). {{1}} = quién firma, {{2}} = de qué es la orden
+ *   PLANTILLA_ORDEN_TXT   el texto aprobado de esa plantilla (por defecto AVISO_ORDEN_TXT)
  *   PARTIR_BOTONES  hasta cuántas letras lo de antes de una pregunta con botones va en el mismo mensaje (por defecto 1000)
  *   HAIKU_GUIA      si: suma la guía corta para Haiku al final del prompt del turno
  *   MODELO_<ROL>    haiku | sonnet | opus: cambia el modelo de un rol (ver modeloPara_)
@@ -58,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.346';
+const BOT_VERSION = '1.9.347';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -375,7 +379,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO RECETA_CORTA RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO RECETA_CORTA RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -7000,11 +7004,37 @@ function enviarConAvisoEquipo_(wa, texto, pedido, plantillaPed, quien) { // quie
  *  No espera respuesta: si el paciente después pregunta algo, lo atiende quien tenga el chat. */
 const AVISO_LISTO_TXT = 'Hola, le escribimos del consultorio de la Dra. Angel por {{1}}. {{2}}\n\nSi tiene alguna duda, puede responder este mensaje.';
 function listoParam_(t, max) { return String(t || '').replace(/\s*[\r\n\t]+\s*/g, ' ').replace(/\*/g, '').replace(/ {2,}/g, ' ').trim().slice(0, max); } // Meta no acepta saltos de línea ni más de 4 espacios seguidos en una variable
-function hubSendListo(wa, texto, pedido, quien) {
+/* Recetas y órdenes emitidas: plantillas fijas (receta_emitida, orden_emitida), un solo mensaje que no espera respuesta.
+ * Salen IGUAL con la ventana de 24 h abierta o cerrada: así el paciente siempre recibe el mismo aviso y Natalia ve antes exactamente lo que
+ * le va a llegar. Antes, un programado con la ventana cerrada salía como aviso "Tenemos un mensaje para usted, toque el botón" y el mensaje
+ * de verdad recién llegaba si lo tocaba: dos mensajes cobrados, y si no tocaba nada se quedaba sin saber que la receta estaba.
+ * Con texto fijo Meta las aprueba como Utilidad (con todo el texto en una variable puede pasarlas a Marketing, que sale más del doble). */
+const AVISO_RECETA_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitieron sus recetas de {{2}}. Las puede retirar en cualquier farmacia de la red PAMI. Si tiene alguna duda, puede responder este mensaje.';
+const AVISO_ORDEN_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitió su orden de {{2}}. Para usarla, pida un turno con el prestador que elija de su cartilla de PAMI. Si tiene alguna duda, puede responder este mensaje.';
+/** tipo: receta | orden | (otro = gestion_lista). Devuelve el nombre de la plantilla y su texto con {{1}} y {{2}}. */
+function plantillaListo_(tipo) {
+  if (tipo === 'receta') return { nombre: prop_('PLANTILLA_RECETA') || 'receta_emitida', txt: prop_('PLANTILLA_RECETA_TXT') || AVISO_RECETA_TXT };
+  if (tipo === 'orden') return { nombre: prop_('PLANTILLA_ORDEN') || 'orden_emitida', txt: prop_('PLANTILLA_ORDEN_TXT') || AVISO_ORDEN_TXT };
+  return { nombre: prop_('PLANTILLA_LISTO') || 'gestion_lista', txt: AVISO_LISTO_TXT };
+}
+/** Quién firma, para el {{1}} de receta_emitida y orden_emitida: "*Natalia:*\n\n" o "Pablo (Nico)" quedan "Natalia" o "Pablo". Sin firma: "el equipo". */
+function firmaListo_(f) { const n = listoParam_(String(f || '').replace(/\s*\([^)]*\)\s*$/, '').replace(/[*:]/g, ''), 30); return n && !/^sin firma$/i.test(n) ? n : 'el equipo'; }
+/** Los dos parámetros de la plantilla. receta/orden: [firma, detalle]; la otra (gestion_lista): [pedido, texto]. */
+function paramsListo_(tipo, texto, pedido, firma) {
+  if (tipo === 'receta' || tipo === 'orden') return [firmaListo_(firma), listoParam_(texto, 200) || 'su solicitud'];
+  return [listoParam_(pedido, 60) || 'su solicitud', listoParam_(texto, 800)];
+}
+/** El texto tal como le llega al paciente (para la vista previa del hub y el registro de Mensajes). */
+function textoListo_(tipo, texto, pedido, firma) { const p = paramsListo_(tipo, texto, pedido, firma); return plantillaListo_(tipo).txt.replace('{{1}}', p[0]).replace('{{2}}', p[1]); }
+function hubSendListo(wa, texto, pedido, quien, tipo, firma) {
   assertOwner_();
-  texto = listoParam_(texto, 800);
-  if (!texto) return { ok: false, error: 'Escribí qué está listo.' };
-  const ped = listoParam_(pedido, 60) || 'su solicitud', nombre = prop_('PLANTILLA_LISTO') || 'gestion_lista';
+  return enviarListo_(wa, tipo, texto, pedido, firma, quien);
+}
+/** Manda la plantilla de "ya está hecho" (la usan el hub y los programados). Con o sin ventana abierta: es una plantilla. */
+function enviarListo_(wa, tipo, texto, pedido, firma, quien) {
+  tipo = tipo === 'receta' || tipo === 'orden' ? tipo : '';
+  if (!listoParam_(texto, 800)) return { ok: false, error: tipo ? 'Completá de qué son.' : 'Escribí qué está listo.' };
+  const pl = plantillaListo_(tipo), p = paramsListo_(tipo, texto, pedido, firma);
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -7012,12 +7042,12 @@ function hubSendListo(wa, texto, pedido, quien) {
     if (!f) return { ok: false, error: 'No encontré ese chat.' };
     const c = readChat_(f.sh, f.row);
     const ctx = { c: c, row: f.row, sh: f.sh, _quien: String(quien || '').replace(/[^\wÁÉÍÓÚáéíóúñÑ .-]/g, '').slice(0, 20) };
-    const r = api_({ messaging_product: 'whatsapp', to: c.wa_id, type: 'template', template: { name: nombre, language: { code: prop_('PLANTILLA_IDIOMA') || 'es_AR' },
-      components: [{ type: 'body', parameters: [{ type: 'text', text: ped }, { type: 'text', text: texto }] }] } });
-    out_(ctx, 'template', AVISO_LISTO_TXT.replace('{{1}}', ped).replace('{{2}}', texto), r, 'equipo');
+    const r = api_({ messaging_product: 'whatsapp', to: c.wa_id, type: 'template', template: { name: pl.nombre, language: { code: prop_('PLANTILLA_IDIOMA') || 'es_AR' },
+      components: [{ type: 'body', parameters: [{ type: 'text', text: p[0] }, { type: 'text', text: p[1] }] }] } });
+    out_(ctx, 'template', pl.txt.replace('{{1}}', p[0]).replace('{{2}}', p[1]), r, 'equipo');
     saveChat_(ctx);
     bump_();
-    return { ok: r.ok, error: r.ok ? '' : 'WhatsApp rechazó la plantilla ' + nombre + ' (¿ya está aprobada en Meta?): ' + r.error };
+    return { ok: r.ok, error: r.ok ? '' : 'WhatsApp rechazó la plantilla ' + pl.nombre + ' (¿ya está aprobada en Meta, en Spanish (ARG)?): ' + r.error };
   } finally { lock.releaseLock(); }
 }
 /* ---------- Mensajes programados ----------
@@ -7026,11 +7056,17 @@ function hubSendListo(wa, texto, pedido, quien) {
  *  - si no, sale el aviso con plantilla (PLANTILLA_PROGRAMADO si está aprobada, si no la de siempre) con "sobre qué es" en {{1}},
  *    y el mensaje queda en cola: le llega apenas el paciente toca el botón o responde.
  * Los manda el disparador colaWebhook (cada minuto). Hoja: Programados. */
-const H_PROG = ['id', 'wa_id', 'cuando_ts', 'cuando', 'texto', 'sobre', 'creado_por', 'creado_ts', 'estado', 'detalle'];
-function progHoja_() { const ss = ss_(); return ss.getSheetByName('Programados') || hoja_(ss, 'Programados', H_PROG, ['A:B', 'E:E']); }
-function hubProgramar(wa, texto, sobre, cuandoTs) {
+const H_PROG = ['id', 'wa_id', 'cuando_ts', 'cuando', 'texto', 'sobre', 'creado_por', 'creado_ts', 'estado', 'detalle', 'tipo']; // tipo: vacío = mensaje; receta u orden = plantilla de "ya está hecho" (texto = de qué son, sobre = quién firma)
+function progHoja_() {
+  const ss = ss_(), sh = ss.getSheetByName('Programados');
+  if (!sh) return hoja_(ss, 'Programados', H_PROG, ['A:B', 'E:E']);
+  try { if (sh.getLastColumn() < H_PROG.length) sh.getRange(1, H_PROG.length).setValue(H_PROG[H_PROG.length - 1]).setFontWeight('bold'); } catch (e) {} // la hoja vieja no tenía la columna tipo
+  return sh;
+}
+function hubProgramar(wa, texto, sobre, cuandoTs, tipo) { // tipo receta u orden: texto = de qué son, sobre = quién firma
   assertOwner_();
-  texto = String(texto || '').trim().slice(0, 3500); sobre = String(sobre || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  tipo = tipo === 'receta' || tipo === 'orden' ? tipo : '';
+  texto = String(texto || '').trim().slice(0, tipo ? 200 : 3500); sobre = String(sobre || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const ts = Number(cuandoTs) || 0;
   if (!texto) return { ok: false, error: 'El mensaje está vacío.' };
   if (ts < Date.now() + 60000) return { ok: false, error: 'Elegí un día y hora a partir de dentro de un minuto.' };
@@ -7038,21 +7074,22 @@ function hubProgramar(wa, texto, sobre, cuandoTs) {
   if (!chatRow_(wa)) return { ok: false, error: 'No encontré ese chat.' };
   let quien = ''; try { quien = Session.getActiveUser().getEmail(); } catch (e) {}
   const id = 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-  progHoja_().appendRow([id, String(wa), ts, "'" + Utilities.formatDate(new Date(ts), TZ, 'dd/MM/yyyy HH:mm'), texto, sobre, quien, Date.now(), 'pendiente', '']);
+  progHoja_().appendRow([id, String(wa), ts, "'" + Utilities.formatDate(new Date(ts), TZ, 'dd/MM/yyyy HH:mm'), texto, sobre, quien, Date.now(), 'pendiente', '', tipo]);
   try { const ca = CacheService.getScriptCache(), prox = Number(ca.get('prog_prox')) || 0; if (!prox || ts < prox) ca.put('prog_prox', String(ts), 21600); } catch (e) {}
   return { ok: true, id: id };
 }
 function hubProgramados(wa) {
   assertOwner_();
   const aviso = prop_('PLANTILLA_PROGRAMADO') && prop_('PLANTILLA_PROGRAMADO_TXT') ? prop_('PLANTILLA_PROGRAMADO_TXT') : AVISO_PEDIDO_TXT; // para la vista previa
-  const sh = progHoja_(); if (sh.getLastRow() < 2) return { ok: true, items: [], aviso: aviso, avisoGen: AVISO_CONTINUAR_TXT };
+  const sh = progHoja_(); if (sh.getLastRow() < 2) return { ok: true, items: [], aviso: aviso, avisoGen: AVISO_CONTINUAR_TXT, listos: hubListosTxt_() };
   const v = sh.getRange(2, 1, sh.getLastRow() - 1, H_PROG.length).getValues();
-  return { ok: true, aviso: aviso, avisoGen: AVISO_CONTINUAR_TXT, items: v.filter(function (r) { return String(r[1]) === String(wa) && (r[8] === 'pendiente' || (r[8] !== 'cancelado' && Date.now() - Number(r[2]) < 7 * 86400000)); })
-    .map(function (r) { return { id: String(r[0]), ts: Number(r[2]), cuando: Utilities.formatDate(new Date(Number(r[2])), TZ, 'dd/MM/yyyy HH:mm'), texto: String(r[4]), sobre: String(r[5]), estado: String(r[8]), detalle: String(r[9]) }; })
+  return { ok: true, aviso: aviso, avisoGen: AVISO_CONTINUAR_TXT, listos: hubListosTxt_(), items: v.filter(function (r) { return String(r[1]) === String(wa) && (r[8] === 'pendiente' || (r[8] !== 'cancelado' && Date.now() - Number(r[2]) < 7 * 86400000)); })
+    .map(function (r) { const tipo = String(r[10] || ''); return { id: String(r[0]), ts: Number(r[2]), cuando: Utilities.formatDate(new Date(Number(r[2])), TZ, 'dd/MM/yyyy HH:mm'), texto: tipo ? textoListo_(tipo, r[4], '', r[5]) : String(r[4]), sobre: tipo ? (tipo === 'receta' ? 'recetas emitidas' : 'orden emitida') : String(r[5]), tipo: tipo, estado: String(r[8]), detalle: String(r[9]) }; })
     .sort(function (a, b) { return a.ts - b.ts; }) };
 }
 /** Textos de los avisos de 24 h, para la vista previa del hub. */
-function hubAvisoTxt() { assertOwner_(); return { pedido: AVISO_PEDIDO_TXT, gen: AVISO_CONTINUAR_TXT, listo: AVISO_LISTO_TXT }; }
+function hubAvisoTxt() { assertOwner_(); return { pedido: AVISO_PEDIDO_TXT, gen: AVISO_CONTINUAR_TXT, listo: AVISO_LISTO_TXT, listos: hubListosTxt_() }; }
+function hubListosTxt_() { return { receta: plantillaListo_('receta').txt, orden: plantillaListo_('orden').txt }; }
 function hubCancelarProgramado(id) {
   assertOwner_();
   const sh = progHoja_(); if (sh.getLastRow() < 2) return { ok: false, error: 'No lo encontré.' };
@@ -7083,10 +7120,13 @@ function enviarProgramados_() {
       const f = chatRow_(String(r[1]));
       if (!f) res = { ok: false, error: 'no encontré el chat' };
       else {
-        const c = readChat_(f.sh, f.row);
+        const c = readChat_(f.sh, f.row), tipo = String(r[10] || '');
         const abierta = Date.now() - (Number(c.ultimo_in_ts) || 0) < VENTANA_MS - 5 * 60000; // con margen: si está por cerrarse, va con aviso
-        res = abierta ? enviarTextoEquipo_(r[1], r[4]) : enviarConAvisoEquipo_(r[1], r[4], String(r[5] || '') || null, prop_('PLANTILLA_PROGRAMADO'));
-        if (res.ok) res.detalle = abierta ? 'texto' : 'con aviso: sale cuando responda';
+        if (tipo) { res = enviarListo_(String(r[1]), tipo, r[4], '', r[5], ''); if (res.ok) res.detalle = 'plantilla ' + plantillaListo_(tipo).nombre; } // recetas u orden emitidas: la plantilla, haya o no ventana
+        else {
+          res = abierta ? enviarTextoEquipo_(r[1], r[4]) : enviarConAvisoEquipo_(r[1], r[4], String(r[5] || '') || null, prop_('PLANTILLA_PROGRAMADO'));
+          if (res.ok) res.detalle = abierta ? 'texto' : 'con aviso: sale cuando responda';
+        }
       }
     } catch (e) { res = { ok: false, error: String(e) }; }
     sh.getRange(i + 2, 9, 1, 2).setValues([[res.ok ? 'enviado' : 'error', res.ok ? res.detalle : String(res.error || '').slice(0, 200)]]);
