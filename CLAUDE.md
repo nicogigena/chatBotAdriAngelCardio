@@ -287,7 +287,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 **Pendiente**
 - Correr `examenRecetasIA` (después del arreglo de `n`) y `examenHaiku10`, y aplicar en Config lo que apruebe.
 - Que Meta apruebe `gestion_lista`, `receta_emitida` y `orden_emitida` (Utilidad, Spanish (ARG), sin botones). Los cuerpos están en `AVISO_LISTO_TXT`, `AVISO_RECETA_TXT` y `AVISO_ORDEN_TXT`.
-- Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `LIMITE_USD_CLIENTE_DIA` = 1.5, `LIMITE_IA_DIA` = 150, `MODELO_RECETA_CORTA` = haiku.
+- Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `MODELO_RECETA_CORTA` = haiku. (`LIMITE_IA_DIA` = 150 y `LIMITE_USD_CLIENTE_DIA` = 1.5 ya son los valores de base desde la 1.9.362; al llegar al tope, el aviso va a Soporte.)
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
 - **Bajar el consumo de `colaWebhook`** (90 min diarios de disparadores): corre cada minuto y tarda 2 a 3 s aunque no tenga nada, unos 60 min por día. Propuesto y aceptado en principio, pero Nico lo dejó para después: vía rápida que mira solo marcas de la caché antes de abrir la planilla, y `MAIL_CUENTA` sin leer Config cada 2 minutos. Si no alcanza, pasarlo a cada 2 minutos.
 - **Separar la hoja Mensajes por mes.** Nico lo quiere hacer, pero dijo "no lo hagamos aún" (2 de diciembre). No arrancarlo sin que lo pida.

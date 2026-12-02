@@ -63,7 +63,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.361';
+const BOT_VERSION = '1.9.362';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -184,8 +184,9 @@ const IA_HISTORIAL = 14;             // últimos mensajes de la charla que ve la
 const IA_MAX_TURNOS = 60;            // por sesión (la primera vez lleva muchos intercambios)
 const LIMITE_MSG_HORA = 150; // mensajes del paciente por hora, solo contra el spam (las fotos y archivos no cuentan: con recetas mandan muchas)
 const LIMITE_BOT_HORA = 60; // respuestas del bot por hora a un mismo chat: lo que de verdad importa (un lazo o el bot contestando de más)
-const LIMITE_IA_DIA = 80;
-const LIMITE_USD_CLIENTE_DIA = 0.60;
+// Topes diarios de IA por número (se pisan en Config). Antes 80 y US$ 0,60: un paciente con la ficha y una receta el mismo día se quedaba sin bot.
+const LIMITE_IA_DIA = 150;
+const LIMITE_USD_CLIENTE_DIA = 1.5;
 
 function iaModelo_() { return IA_MODELOS[String(prop_('IA_MODELO') || IA_ELEGIDO).toLowerCase().trim()] || IA_MODELOS.haiku; }
 /** Modelos de respaldo, en orden, si el principal no responde. Propiedad IA_RESPALDO: "sonnet,opus" (por defecto), "opus" u "off". */
@@ -2899,7 +2900,8 @@ function pasoIA_(ctx) {
   if (!iaActiva_() || iaLimiteDia_(c.wa_id) || (turnos >= IA_MAX_TURNOS && !sinLimite_(c.wa_id)) || !reglas || !conoc || !cat[ID_TRAMITE]) {
     const motivo = !prop_('ANTHROPIC_KEY') ? 'falta ANTHROPIC_KEY' : !reglas || !conoc || !cat[ID_TRAMITE] ? 'faltan las hojas Reglas, Conocimiento o Tramites' : turnos >= IA_MAX_TURNOS ? 'máximo de turnos de IA' : !iaActiva_() ? 'IA apagada (límite de gasto general)' : 'límite diario de este número (LIMITE_IA_DIA / LIMITE_USD_CLIENTE_DIA; los del equipo van en SIN_LIMITE)';
     if (!reglas || !conoc || !cat[ID_TRAMITE]) alerta_('sin_config', 'La IA está apagada: falta configuración', motivo, 21600);
-    derivar_(ctx, motivo, txt_('ia_falla'));
+    // Es una falla técnica (topes, IA apagada, configuración), no algo del trámite: el aviso va a Soporte (MAIL_SOPORTE o NOTIFY_EMAIL), no a Natalia o Pablo
+    derivar_(ctx, motivo, txt_('ia_falla'), 'Soporte');
     return;
   }
   const msgs = iaHistorial_(c.wa_id, Number(c.sesion_ts) || 0);
