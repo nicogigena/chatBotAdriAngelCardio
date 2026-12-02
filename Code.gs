@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.354';
+const BOT_VERSION = '1.9.355';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3467,6 +3467,14 @@ function pasoIA_(ctx) {
         r.pregunta_campo = 'modalidad'; r.listo = false;
       }
     }
+    // Alimentación y antecedentes familiares: la pregunta la arma el código, no la IA. La guía de Tramites pide una sola pregunta con la lista
+    // (y el ejemplo de respuesta en alimentación) y, en antecedentes, una sola pregunta más por lo que falte. La IA a veces la partía en una por
+    // enfermedad ("¿familiar con cáncer?", después "¿demencia?") o sacaba el ejemplo ("cuénteme cómo come en una semana común"): más mensajes y
+    // respuestas que después no se podían repartir.
+    if (respuesta && !r.listo && !r.derivar && !pv && (c.tramite === 'primera_vez' || c.tramite === FICHA_T)) {
+      const pB = preguntaBloque_(c, cat, respuesta);
+      if (pB) { respuesta = pB; r.pregunta_campo = ''; }
+    }
   } catch (e) { console.error('modalidad: ' + e); }
   // Pedido "todo junto": si hay un texto junto_<trámite> (hoja Textos), una sola vez se le pide contar todo el pedido en un mensaje (escrito o audio) y el modelo mayor lo reparte; lo que falte se pregunta de a uno
   try {
@@ -3656,6 +3664,36 @@ function campoCat_(cat, c, campo) {
   return out;
 }
 
+/** La pregunta de alimentación o de antecedentes familiares, armada por el código (ver pasoIA_). '' si no toca o la IA está hablando de otra cosa.
+ *  Lo que la IA dijo antes de la pregunta (un "Gracias", el aviso de avance) queda; su pregunta se reemplaza. */
+const FAM_NOMBRE = { fam_cardiovascular: 'enfermedades del corazón', fam_diabetes: 'diabetes', fam_cancer: 'cáncer', fam_demencia: 'demencia (como Alzheimer)' };
+function preguntaBloque_(c, cat, respuesta) {
+  const t = c.tramite, d = datos_(c), dt = d[t] || {};
+  if (!cat[t]) return '';
+  const f1 = faltantes_(cat, d, t)[0]; if (!f1 || f1.tramite !== t) return '';
+  const campo = f1.f.campo, tiene = function (k) { return cat[t].campos.some(function (f) { return f.campo === k; }); };
+  const lleno = function (k) { return !!String(dt[k] || '').trim(); };
+  const qe = String((d[ID_TRAMITE] || {}).quien_escribe || ''), otro = !!qe && !/^paciente/i.test(qe);
+  const sx = String(dt.sexo || (d.primera_vez || {}).sexo || ''), pac = /^fem/i.test(sx) ? 'la paciente' : /^masc/i.test(sx) ? 'el paciente' : 'la o el paciente';
+  const partes = String(respuesta).split(/\s*\|\|?\s*/), ult = partes.pop(), antes = ult.split(/(?<=[.!])\s+/).filter(function (o) { return !/\?/.test(o) && !/por ejemplo|puede cont|escribiendo o con un audio/i.test(o); }).join(' ').trim();
+  const armar = function (q) { return partes.concat(antes ? [antes + ' ' + q] : [q]).filter(String).join(' || '); };
+  if (/^alim_/.test(campo)) {
+    const alim = cat[t].campos.filter(function (f) { return /^alim_/.test(f.campo); }).map(function (f) { return f.campo; });
+    if (alim.some(lleno) || !/verdura|fruta|carne|aliment|come|comida/i.test(ult)) return ''; // ya contestó algo: lo que falte lo pregunta la IA
+    return armar('¿Cada cuánto come' + (otro ? ' ' + pac : '') + ' estos alimentos? Verduras, frutas, carne roja, pescado, legumbres, semillas, aceites (de oliva, girasol) y sal en las comidas. Por ejemplo: verduras todos los días, pescado una vez por semana, legumbres nunca. Puede contármelo escribiendo o con un audio.');
+  }
+  if (/^fam_/.test(campo)) {
+    const fam = BLOQUES_FICHA.fam_cardiovascular.filter(tiene), falta = fam.filter(function (k) { return !lleno(k); });
+    if (falta.length < 2 || !/famil|coraz|diabet|c[aá]ncer|demencia|alzheimer/i.test(ult)) return ''; // uno solo: lo pregunta la IA, con botones
+    const ses = String(c.sesion_ts || '1'), fq = d._famQ && d._famQ.s === ses ? d._famQ : { s: ses, n: 0 };
+    if (fq.n >= 2) return ''; // la lista y una pregunta más, como dice la guía: no se repite sin fin
+    fq.n++; d._famQ = fq; c.datos = JSON.stringify(d); delete c._datos;
+    const de = otro ? ' de ' + pac : '', nom = falta.map(function (k) { return FAM_NOMBRE[k]; });
+    if (falta.length === fam.length) return armar('¿En la familia directa' + de + ' (padres, hermanos o hijos) hubo alguna de estas enfermedades? Enfermedades del corazón, diabetes, cáncer o demencia. Puede contestarme escribiendo o con un audio, y si no lo sabe, dígame que no recuerda.');
+    return armar('¿Y en la familia directa' + de + ' hubo ' + nom.slice(0, -1).join(', ') + ' o ' + nom[nom.length - 1] + '? Si no, dígame que no, y si no lo sabe, que no recuerda.');
+  }
+  return '';
+}
 /** Pregunta abierta de un bloque de la ficha (alimentación, antecedentes, vacunas, autonomía, caídas, cómo vive): nombra varias cosas a la vez y va sin botones.
  *  Antes salían los botones del primer campo ("Diario | 3 o más veces...") y el paciente contestaba "Diario" sin saber a qué. */
 const BLOQUE_ITEMS = {

@@ -49,6 +49,21 @@ eq(/ficha_intro/.test(txt),false,'el aviso va una sola vez por charla');
 R(`C.c.tramite='primera_vez'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',atendido_dra:'no'},primera_vez:{sexo:'Femenino'}}))}; delete C.c._datos;`);
 txt=turno({respuesta:'¿Hubo demencia en algún familiar directo?',listo:false,derivar:false,datos:{fam_cancer:'No'}},[{role:'user',content:'No'}]);
 eq(/ficha_intro/.test(txt),false,'ficha ya empezada: no sale el aviso en el medio');
+// Alimentación y antecedentes familiares: la pregunta la arma el código. Casos reales: "¿familiar con cáncer?" y después "¿demencia?" por separado,
+// y la de alimentación sin el ejemplo ("cuénteme cómo come en una semana común").
+const antesDe=(n)=>{ const o={}; __catP.primera_vez.campos.forEach(f=>{ if(parseInt(f.tramo,10)<n) o[f.campo]=f.opciones?f.opciones.split('|')[0]:'x'; }); return o; };
+const __catP=R('__cat');
+let pv0=antesDe(8); pv0.sexo='Femenino';
+R(`C.c.tramite='primera_vez'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000',atendido_dra:'no'},primera_vez:pv0,_ficha_intro:'1'}))}; delete C.c._datos;`);
+txt=turno({respuesta:'Gracias. ¿Cada cuánto come verduras, frutas, carne roja, pescado, legumbres, semillas, aceites saludables y sal? Puede contarme en general cómo come en una semana común.',listo:false,derivar:false,datos:{}},[{role:'user',content:'No'}]);
+eq([/^Gracias\. ¿Cada cuánto come estos alimentos\?/.test(txt),/Por ejemplo: verduras todos los días, pescado una vez por semana, legumbres nunca/.test(txt),/semana común/.test(txt)],[true,true,false],'alimentación: la pregunta fija, con el ejemplo');
+let pv1=antesDe(5); pv1.sexo='Femenino'; pv1.fam_cardiovascular='No'; pv1.fam_diabetes='Si';
+R(`C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'hija',nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000',atendido_dra:'no'},primera_vez:pv1,_ficha_intro:'1'}))}; delete C.c._datos;`);
+txt=turno({respuesta:'Anotado. ¿Tiene algún familiar directo (padres, hermanos o hijos) con cáncer? Puede contestarme escribiendo o con un audio.',listo:false,derivar:false,datos:{}},[{role:'user',content:'Toma clonazepam'}]);
+eq([/¿Y en la familia directa de la paciente hubo cáncer o demencia \(como Alzheimer\)\?/.test(txt),/^Anotado\./.test(txt)],[true,true],'antecedentes: lo que falta, en una sola pregunta y por la persona atendida');
+txt=turno({respuesta:'¿Hubo cáncer en la familia?',listo:false,derivar:false,datos:{}},[{role:'user',content:'mmm'}]);
+txt=turno({respuesta:'¿Hubo cáncer en la familia?',listo:false,derivar:false,datos:{}},[{role:'user',content:'mmm'}]);
+eq(txt,'¿Hubo cáncer en la familia?','después de dos veces no se repite la pregunta fija');
 // el mail para Pablo
 R(`var __mails=[]; MailApp={sendEmail:function(a,b,c){ if(typeof a==='object') __mails.push(a); else __mails.push({to:a,subject:b,body:c}); }};
 PropertiesService={getScriptProperties:function(){return {getProperty:function(k){return {HUB_URL:'https://script.google.com/macros/s/ABC/exec',MAIL_PABLO:'pablo@x.com',MAIL_NATALIA:'natalia@x.com'}[k]||null;},setProperty:function(){}};}};

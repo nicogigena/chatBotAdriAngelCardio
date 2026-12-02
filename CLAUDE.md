@@ -98,6 +98,9 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 - **Sin DNI (fuera de cápita):** el mail dice "111111 (Sin DNI - extra cápita)", que es lo que Pablo carga; no se le pide. **La fecha de nacimiento sí:** es obligatoria solo en `primera_vez` y `control` (fila en Tramites que marca el campo de identificación), así que el bot la pide al final únicamente si el padrón no la trajo.
 - **Nombre y apellido van juntos** en un solo campo: Pablo los separa a mano (partirlos automáticamente falla con nombres compuestos).
 
+### Preguntas de bloque de la ficha armadas por código (desde la 1.9.355)
+- **Alimentación y antecedentes familiares** (`preguntaBloque_`): la IA partía los antecedentes en una pregunta por enfermedad y sacaba el ejemplo de alimentación. Ahora el código arma la pregunta con la lista (y el ejemplo) y, en antecedentes, una sola pregunta más con lo que falte, como mucho dos veces por charla (`_famQ`). Si escribe un familiar, nombra a la persona atendida ("la paciente"). Si el patrón se repite en otros bloques (vacunas, autonomía, caídas), se suma acá.
+
 ### Hojas
 - **Configuración:** Config, Reglas y Conocimiento (el prompt del bot), Tramites (campos de cada trámite), Textos (textos que pisan los del código), Respuestas (respuestas rápidas del hub), Medicamentos.
 - **Datos:** Chats (una fila por chat), Mensajes (todo lo que entra y sale), Fichas, Pacientes, Padron, Programados.
