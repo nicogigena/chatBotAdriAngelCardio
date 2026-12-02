@@ -42,7 +42,6 @@
  *   PLANTILLA_PROGRAMADO    plantilla de Meta para los mensajes programados con la ventana de 24 h cerrada ({{1}} = sobre qué es; botón con payload aviso_continuar). Sin ella, usa PLANTILLA_PEDIDO
  *   PLANTILLA_PROGRAMADO_TXT el texto aprobado de esa plantilla, con {{1}} (solo para que se vea igual en el hub)
  *   PUBLICAR_TEST           "si": lo que está en "test" en las hojas (y las recetas por chat) vale para todos los pacientes. "no" o vacío: vuelve atrás
- *   RECETA_CHAT             recetas por chat: por defecto para todos; "no" vuelve al formulario. Una lista empezada se termina igual
  *   RECETA_CORTA            "no" para volver a la lista de a un remedio y de a un dato (por defecto, lo que falta de todos va en un solo mensaje y la lista se confirma una vez, al final)
  *   RECETA_FOTO_REPITE      "no": cuando repite un remedio igual que la vez anterior, no se pide la foto de la caja (por defecto se pide siempre)
  *   RECETA_MAIL_DRA         "si": el mail de una receta con remedios nuevos o cambios le llega también a la Dra. (por defecto solo a Natalia, que revisa en el sistema y le consulta lo que no se pueda)
@@ -59,7 +58,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.345';
+const BOT_VERSION = '1.9.346';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -81,7 +80,6 @@ const H_ERRORES = ['fecha', 'wa_id', 'origen', 'codigo', 'detalle'];
 const ID_TRAMITE = 'identificacion';
 // Ficha clínica: la Dra. la necesita para cualquier OME o receta. Son los campos de primera_vez sin el tramo del turno.
 const FICHA_T = 'ficha_clinica';
-const FORM_PASO_RE = /le (paso|dejo|mando|env[ií]o|comparto) el (formulario|link)|ac[aá] (le dejo|tiene|est[aá]) el (formulario|link)/i; // ofrece el formulario en palabras
 const CIERRE_DICHO_RE = /ya (tengo|tenemos) (todo|lo necesario)|ya (est[aá]|qued[oó]) (todo|completa)|ya complet(amos|[eé]) (su |la )?ficha|con esto (ya )?(terminamos|est[aá] todo)|\b(natalia|pablo|la dra\.?|la doctora) (se )?(la |lo |le |los |las )?(va a )?gestion|queda(n)? (anotad|registrad)[ao]s? (su|la|el) (solicitud|pedido)/i;
 const DESPEDIDA_RE = /cualquier cosa (me |nos )?(escrib|avis|consult)|\bde nada\b|que (tenga|le vaya) (bien|buen|lindo)|hasta (luego|pronto|la pr[oó]xima)|quedo a (su )?disposici|estamos en contacto/i; // la IA se despide
 const PAUSA_RE = /despu[eé]s (sigo|seguimos|contesto|le escribo|completo|termino)|m[aá]s tarde|ahora no (puedo|tengo)|otro d[ií]a|ma[ñn]ana (sigo|seguimos|le escribo|contesto|termino)|no tengo tiempo|estoy (ocupad|trabajando|manejando|en el trabajo)|luego (sigo|le escribo|contesto)/i; // el paciente pide seguir en otro momento
@@ -92,10 +90,8 @@ const COLS_FIJAS_SOLICITUD = ['fecha', 'id', 'estado', 'wa_id', 'quien_escribe',
 const TXT = {
   bienvenida: 'Hola 🙂 Le escribe el asistente virtual del equipo de la Dra. Adriana Angel, médica de cabecera de PAMI. Le ayudo con turnos, recetas, órdenes e insumos, y después Pablo, de la secretaría, sigue con su solicitud. Puede escribirme o mandarme audios.\n\nPara organizar su atención le voy a pedir algunos datos personales y de salud. Se usan solo para eso y los procesan servicios de mensajería e inteligencia artificial, como explica la política de privacidad: {POLITICA}\n\nEste chat no es para urgencias: ante una urgencia comuníquese con PAMI al 138 o vaya a la guardia.\n\n¿Acepta que el equipo use sus datos para organizar su atención?',
   btn_acepto: 'Sí, acepto',
-  btn_pablo: 'Hablar con Pablo',
   consentimiento_recordatorio: 'Hola, quedó pendiente su consulta. Para poder ayudarle necesito que acepte que el equipo use sus datos solo para organizar su atención. Toque «Sí, acepto» y seguimos.',
   consentimiento_pendiente: 'Antes de seguir necesito su permiso para usar sus datos personales y de salud, solo para organizar su atención (los detalles están en {POLITICA}). Si está de acuerdo, toque el botón o respóndame "sí".',
-  receta_natalia: 'Listo, ya le aviso a Natalia para que vea su solicitud. Puede demorar hasta 5 días hábiles. Mientras tanto, puede ir mandando por este chat, escrito o en fotos, qué medicamentos necesita y la dosis, o la foto de la receta o de la caja. Así Natalia lo encuentra completo cuando lo vea.',
   ficha_verif: 'Para buscar su ficha, ¿me confirma el nombre y apellido completos del paciente y el número de afiliado de PAMI, tal como figuran en la credencial?',
   ficha_soporte: 'Gracias. Tengo que revisar un dato de su ficha con el equipo; le escribimos por este chat a la brevedad.',
   ficha_previa: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa, es un requisito del consultorio y se hace por única vez. Primero tomo su solicitud y después le hago unas preguntas sobre su salud y cómo vive.',
@@ -109,7 +105,7 @@ const TXT = {
   frustracion_no: 'Bien, sigamos.',
   encuesta: '¿Cómo le resultó la gestión de su solicitud? Agradecemos su colaboración.',
   encuesta_gracias: '¡Muchas gracias por responder!',
-  encuesta_facil: '¿Qué tan fácil le resultó hacer su pedido por este chat? Nos ayuda a mejorar.',
+  encuesta_facil: '¿Qué tan fácil le resultó hacer su solicitud por este chat? Nos ayuda a mejorar.',
   encuesta_costo: 'Gracias por contarnos. ¿Qué fue lo que le costó? Puede escribirlo o mandar un audio, así lo mejoramos.',
   encuesta_costo_gracias: 'Muchas gracias, lo vamos a tener en cuenta.',
   seguir_ficha: 'Tenemos que seguir con la ficha, es un requisito de la Dra. que sus pacientes la tengan completa. ¿Seguimos?',
@@ -118,7 +114,7 @@ const TXT = {
   ficha_lista_turno: 'Muchas gracias, ya completamos su ficha. La doctora la va a tener para su consulta. Cualquier cosa que necesite, Pablo y Natalia, del equipo, están para ayudarlo por este chat.',
   recordatorio_receta: 'Le recuerdo que todavía no le mandé la solicitud de recetas a Natalia: me faltan los datos que le pregunté arriba. En cuanto me los pase, se la mando.',
   ficha_lista: 'Muchas gracias, ya completamos su ficha. Cualquier cosa que necesite, Pablo y Natalia, del equipo, están para ayudarlo por este chat.',
-  ficha_previa_receta: 'Antes de empezar: para pedir recetas necesitamos tener su ficha clínica completa, es un requisito del consultorio y se hace por única vez. Le hago unas preguntas sobre su salud y cómo vive, y al terminar le paso el formulario para pedir la receta.',
+  ficha_previa_receta: 'Antes de empezar: para pedir recetas necesitamos tener su ficha clínica completa, es un requisito del consultorio y se hace por única vez. Le hago unas preguntas sobre su salud y cómo vive, y al terminar armamos juntos la solicitud de las recetas.',
   ficha_encontrada: 'Encontré su ficha: coincide con su número de afiliado y su nombre. Me faltan algunos datos, se los voy a ir preguntando para completarla.',
   ficha_completa: 'Encontré su ficha: coincide con su número de afiliado y su nombre, y ya está completa. No necesito preguntarle nada más sobre su salud.',
   ficha_completar: 'Gracias, ya tengo su solicitud. Para que la doctora pueda hacerle {PEDIDO} me faltan algunos datos de su ficha clínica. Son varias preguntas, pero se las hago de a una y de a poco.',
@@ -131,7 +127,7 @@ const TXT = {
   pablo_toma: 'Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   urgencia: 'Por este chat no podemos atender urgencias ni dar turnos en el día. Si los síntomas son fuertes o empeoran, comuníquese ahora con PAMI al 138 o vaya a la guardia más cercana. Igual sigo con su consulta.',
   escuchando: 'Escuchando su audio... 🎧',
-  adjunto_ok: 'Gracias, lo recibí y queda guardado para que lo vea el equipo. Si es por una receta, recuerde que se pide con el formulario.',
+  adjunto_ok: 'Gracias, lo recibí y queda guardado para que lo vea el equipo.',
   afiliado_invalido: 'Ese número no parece el de afiliado. En la credencial es el número de abajo, donde dice N° AFILIADO: tiene 12 números y al final 2 más (00 o 01). El número grande de arriba no sirve. ¿Me lo puede escribir de nuevo o mandar una foto de la credencial?',
   afiliado_foto_ok: 'Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, seguimos. Si no, copie el número, corríjalo y mándemelo.',
   verif_nombre: 'El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.',
@@ -142,7 +138,6 @@ const TXT = {
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
   receta_plazo: 'No se preocupe: durante los primeros tres meses le hacemos las recetas aunque todavía no se haya atendido con la doctora. Pasado ese plazo hace falta el turno de primera vez, así que conviene sacarlo.',
-  receta_formulario: 'Para pedir su receta, complete este formulario: https://forms.gle/1w8sdKoFEGbyYg6M9\n\nEn cada pantalla toque CONTINUAR o SIGUIENTE hasta llegar a la última, y al final toque ENVIAR. Recién queda enviado cuando aparece el mensaje de confirmación. Si se traba, mándeme una captura y Pablo lo ayuda.',
   audio_no: 'No llegué a escuchar bien su audio. ¿Me lo puede mandar de nuevo, o escribirlo si le resulta más cómodo?',
   audio_largo: 'Su audio es muy largo y no lo llego a escuchar entero. ¿Me lo puede mandar en audios más cortos, de pocos minutos cada uno, o escribirlo si le resulta más cómodo?',
   ia_vacia: 'Disculpe, no llegué a entenderle bien. ¿Me lo puede repetir?',
@@ -380,7 +375,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO RECETA_CHAT RECETA_CORTA RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO RECETA_CORTA RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -898,7 +893,7 @@ function doPost(e) {
     if ((m.type === 'image' || m.type === 'document' || m.type === 'audio') && !consOk_(m.from)) return; // sin el permiso aceptado no se manda nada a Gemini (antes se leía la foto igual)
     try { if ((m.type === 'image' || m.type === 'document') && prop_('GEMINI_KEY')) analizarFoto_(m.from, (m.image || m.document || {}).id); } catch (x) { console.error('Foto: ' + x); }
     try { // en una receta por chat, la lectura de la receta o la caja (15 a 30 s) también antes del candado: después sale de la caché
-      if ((m.type === 'image' || m.type === 'document') && prop_('GEMINI_KEY') && rcChatOn_()) {
+      if ((m.type === 'image' || m.type === 'document') && prop_('GEMINI_KEY')) {
         const fR = chatRow_(m.from), cR = fR ? readChat_(fR.sh, fR.row) : null;
         if (cR && (cR.tramite === 'receta' || /"_receta"/.test(String(cR.datos || '')))) rcLeer_(m.from, (m.image || m.document || {}).id);
       }
@@ -1247,7 +1242,6 @@ function onInbound_(ctx, m, p) {
   try { if (frustracionRespuesta_(ctx, p)) return; } catch (e) { logError_(c.wa_id, 'frustracion', '', String(e)); }
   try { if (seguirPedidoRespuesta_(ctx, p)) return; } catch (e) { logError_(c.wa_id, 'seguir_pedido', '', String(e)); }
   try { if (masRespuesta_(ctx, p)) return; } catch (e) { logError_(c.wa_id, 'algo_mas', '', String(e)); }
-  if (p.btn === 'pablo') { derivar_(ctx, 'pidió hablar con Pablo', txt_('pablo_toma')); return; }
 
   // Consentimiento: nada se manda a la IA antes de que el paciente acepte
   if (!c.consentimiento) {
@@ -1299,7 +1293,7 @@ function onInbound_(ctx, m, p) {
       }
       else { botText_(ctx, txt_('afiliado_foto_no')); return; }
     } else {
-      // Recetas por chat (RECETA_CHAT): la foto la lee el código para la lista (sin mail de "archivo recibido")
+      // Recetas por chat: la foto la lee el código para la lista (sin mail de "archivo recibido")
       try {
         if (c.tramite === 'receta' && p.tipo !== 'video' && (rcEstado_(c) || recetaChatLista_(c, catalogo_()))) { // recetaChatLista_ mira el interruptor; una lista empezada se termina
           if (!rcEstado_(c)) { const antF = datos_(c)._receta_ant || {}; rcGuardar_(c, { lista: [], cola: [], actual: null, paso: 'juntar', modo: 'junto', adjs: [], dias: '', diasTxt: '', repDias: 0, fotos: [], ant: (antF.lista || []).length ? antF.lista : undefined, antTs: antF.ts || '' }); } // mandó la foto antes del primer mensaje: junta todo (con la lista anterior, para saber qué cambió)
@@ -1323,7 +1317,7 @@ function onInbound_(ctx, m, p) {
         else pasoIA_(ctx);
         return;
       }
-      botText_(ctx, rcChatOn_() ? txt_('adjunto_ok').replace(/\s*Si es por una receta, recuerde que se pide con el formulario\./, '') : txt_('adjunto_ok'));
+      botText_(ctx, txt_('adjunto_ok'));
       return;
     }
   }
@@ -1553,18 +1547,15 @@ function testActivo_(c) { const t = Number((datos_(c)._test) || 0); return t > D
  *  de las solicitudes siguen siendo solo del modo test (TEST_CHAT). */
 var PUBLICAR_TEST_ = null; // se lee una vez por ejecución (filaActiva_ corre por cada fila de las hojas)
 function nuevo_() { if (PUBLICAR_TEST_ === null) PUBLICAR_TEST_ = /^s[ií]/i.test(prop_('PUBLICAR_TEST')); return TEST_CHAT || PUBLICAR_TEST_; }
-/** Recetas por chat (RECETA_CHAT): "si" para todos, "no" nunca (va el formulario), "test" o vacío solo con lo nuevo (modo test o PUBLICAR_TEST), como hasta ahora.
- *  Es el interruptor para el piloto: se prende y se apaga sin tocar el resto de lo que está en prueba. */
-function rcChatOn_() { const v = String(prop_('RECETA_CHAT') || 'si').toLowerCase().trim(); return !/^no/.test(v); } // recetas por chat para todos; el formulario solo con RECETA_CHAT=no (antes, vacío o "test" dependía del modo test y el formulario volvía solo)
-/** Columna activa: "chat" y "formulario" siguen a RECETA_CHAT (las filas de recetas); "test" vale con lo nuevo (modo test o PUBLICAR_TEST) y
- *  "publico" solo sin lo nuevo, salvo en filas de recetas viejas que todavía digan test/publico (esas también siguen a RECETA_CHAT);
+/** Columna activa: "chat" vale siempre y "formulario" nunca (las recetas ya no se piden con el formulario); "test" vale con lo nuevo (modo test o PUBLICAR_TEST) y
+ *  "publico" solo sin lo nuevo, salvo en filas de recetas viejas que todavía digan test/publico (ahí vale la versión nueva);
  *  "no" nunca; cualquier otro valor (si, vacío) siempre. */
 function filaActiva_(v, deReceta) {
   v = String(v || '').trim().toLowerCase();
   if (v === 'no') return false;
-  if (v === 'chat') return rcChatOn_(); // recetas por chat: valen con RECETA_CHAT prendido (marca propia, no depende del texto de la regla)
-  if (v === 'formulario') return !rcChatOn_(); // recetas por formulario: valen con RECETA_CHAT apagado
-  const nv = deReceta ? rcChatOn_() : nuevo_(); // las filas de recetas (formulario o chat) siguen a RECETA_CHAT, no al modo test
+  if (v === 'chat') return true; // filas de las recetas por chat (quedan de cuando había formulario)
+  if (v === 'formulario') return false; // las recetas ya no se piden con el formulario
+  const nv = deReceta ? true : nuevo_(); // filas de recetas que digan test/publico: vale la versión nueva
   if (v === 'test') return nv;
   if (v === 'publico' || v === 'público') return !nv;
   return true;
@@ -2098,10 +2089,10 @@ function filasHoja_(nombre, cols, cacheKey, fmt) {
   if (t) { try { cache.put(cacheKey, t, 300); } catch (e) {} }
   return t;
 }
-const REGLA_RECETA_RE = /^\s*(RECETAS?\b|FORMULARIO YA ENVIADO|CAMINO A LA SOLUCI)/i; // reglas con versión de formulario (publico) y de chat (test): las elige RECETA_CHAT
+const REGLA_RECETA_RE = /^\s*(RECETAS?\b|FORMULARIO YA ENVIADO|CAMINO A LA SOLUCI)/i; // reglas que tenían versión de formulario y de chat: vale la de chat. Las elige RECETA_CHAT
 function reglas_() { return filasHoja_('Reglas', 2, claveHoja_('reglas'), function (r) { const t = String(r[1]).trim(); return t && filaActiva_(r[0], REGLA_RECETA_RE.test(t)) ? t : ''; }); }
 /** Clave de caché de una hoja según lo que esté prendido (modo test y recetas por chat). */
-function claveHoja_(base) { return base + (nuevo_() ? '_test' : '') + (rcChatOn_() ? '_rc' : ''); }
+function claveHoja_(base) { return base + (nuevo_() ? '_test' : ''); }
 function conocimiento_() { return filasHoja_('Conocimiento', 3, 'conocimiento', function (r) { return String(r[1]).trim() && String(r[2]).trim().toLowerCase() !== 'no' ? '- ' + String(r[0]).trim() + ': ' + String(r[1]).trim() : ''; }); }
 
 function catalogoTexto_(cat, lista) {
@@ -2206,7 +2197,7 @@ function contexto_(c, cat) {
   }
   if (id.ficha_preg && !id.ficha_chk) out.push('- Le pediste que confirme el nombre y apellido completos y el número de afiliado para buscar su ficha. Anotá en datos lo que conteste (nombre_apellido y nro_afiliado), aunque repita lo mismo. No le digas qué figura en la ficha ni a nombre de quién está.');
   if (t === FICHA_T) out.push('- Estás completando la ficha clínica porque la doctora la necesita para hacer ' + (d._espera === 'receta' ? 'la receta' : 'la orden de ' + etiquetaTramite_(d._espera)) + ' que ya pidió. Poné tramite=' + FICHA_T + '. No hables de turnos, de Pablo, de la consulta con la doctora ni del formulario de recetas: estos datos son para el pedido que ya hizo. Al terminar, listo=true y el sistema manda el pedido a Natalia.');
-  if (t === 'receta' && cat[FICHA_T]) { try { if (fichaPendiente_(c, cat)) out.push('- A esta persona todavía le falta la ficha clínica completa: NO mandes ni reenvíes el link del formulario ni digas que ya puede pedir la receta. En la receta lo único que se pregunta acá es si ya tuvo su primera consulta con la Dra. Angel: NO preguntes qué remedios o recetas necesita ni pidas fotos. Apenas lo contesta, marcá listo=true: el sistema sigue con la ficha y le manda el link cuando la completa. Si pregunta por el link, decile con amabilidad que primero hace falta su ficha, que son pocas preguntas.'); } catch (e) { console.error('ficha receta: ' + e); } }
+  if (t === 'receta' && cat[FICHA_T]) { try { if (fichaPendiente_(c, cat)) out.push('- A esta persona todavía le falta la ficha clínica completa: no digas que ya puede pedir la receta. En la receta lo único que se pregunta acá es si ya tuvo su primera consulta con la Dra. Angel: NO preguntes qué remedios o recetas necesita ni pidas fotos. Apenas lo contesta, marcá listo=true: el sistema sigue con la ficha y, cuando la completa, arma con él la solicitud de las recetas. Si pregunta cuándo pide las recetas, decile con amabilidad que primero hace falta su ficha y que después las armamos por este chat.'); } catch (e) { console.error('ficha receta: ' + e); } }
   if ((t === 'control' || t === 'primera_vez') && !String(((d[t] || {}).modalidad) || '').trim()) {
     const mp = modalidadPrimera_(String((d[ID_TRAMITE] || {}).nro_afiliado || ''));
     // (Se sacó el empujón a presencial después de una primera consulta virtual: eso lo habla la Dra. en la consulta, no el bot)
@@ -2258,8 +2249,8 @@ function toolFicha_(cat) {
         nuevo_paciente: { type: 'boolean', description: 'true si la consulta es para otra persona distinta del paciente ya identificado en este número' },
         aviso_urgencia: { type: 'boolean', description: 'true si menciona síntomas con preocupación o insistencia. El sistema agrega por su cuenta el aviso fijo con PAMI 138 y la guardia: en la respuesta NO mencionar guardia, PAMI 138 ni urgencias, solo una frase corta de empatía y seguir con lo que sigue' },
         listo: { type: 'boolean', description: 'true si ya están todos los datos obligatorios del trámite activo y tu respuesta cierra el trámite' },
-        derivar: { type: 'boolean', description: 'true SOLO si el paciente pide explícitamente hablar con una persona (Pablo, la doctora, la secretaría), está enojado, o no colabora después de dos intentos. NO derives por síntomas (para eso está aviso_urgencia), ni por recetas (mandá el formulario), ni porque falte un dato: seguí juntando datos' },
-        derivar_a: { type: 'string', enum: ['', 'Pablo', 'Natalia', 'Adriana'], description: 'a quién derivás: Pablo (turnos, otra obra social, cardiología particular, ayuda con el formulario, consultas generales), Natalia (recetas, órdenes, estudios, insumos, padrón de diabéticos) o Adriana (traslados e internaciones). Vacío: a quien recibe el trámite' },
+        derivar: { type: 'boolean', description: 'true SOLO si el paciente pide explícitamente hablar con una persona (Pablo, la doctora, la secretaría), está enojado, o no colabora después de dos intentos. NO derives por síntomas (para eso está aviso_urgencia), ni por recetas (las arma el sistema por este chat), ni porque falte un dato: seguí juntando datos' },
+        derivar_a: { type: 'string', enum: ['', 'Pablo', 'Natalia', 'Adriana'], description: 'a quién derivás: Pablo (turnos, otra obra social, cardiología particular, consultas generales), Natalia (recetas, órdenes, estudios, insumos, padrón de diabéticos) o Adriana (traslados e internaciones). Vacío: a quien recibe el trámite' },
         motivo: { type: 'string', description: 'solo para el equipo: por qué derivás, en pocas palabras' },
         pregunta_campo: { type: 'string', description: 'si en este mensaje preguntás un campo que tiene opciones, su nombre exacto (uno solo por mensaje). El sistema agrega las opciones como botones: no las escribas en el texto. Vacío si no' },
         respuesta: { type: 'string', description: 'mensaje para el paciente, de usted, corto, cálido y con empatía. Si tiene que ser más de un mensaje, separarlos con ||' }
@@ -2841,7 +2832,7 @@ function pasoIA_(ctx) {
   // Modo test, recetas por chat: con la lista empezada, cada mensaje lo maneja el código. Si no es para la lista (una pregunta, otra cosa), contesta la IA y después se repite la pregunta pendiente
   c._rcRepreguntar = false;
   try {
-    if (c.tramite === 'receta' && rcEstado_(c)) { // con la lista empezada sigue aunque se apague RECETA_CHAT
+    if (c.tramite === 'receta' && rcEstado_(c)) { // con la lista empezada, cada mensaje lo maneja el código
       const uR = msgs[msgs.length - 1];
       if (recetaChatPaso_(ctx, typeof uR.content === 'string' ? uR.content : '', '')) return;
       c._ctxExtra.push('- Se está armando la lista de recetas y eso lo maneja el sistema. Contestá en una o dos oraciones lo que dijo o preguntó, sin cerrar el pedido (listo=false), sin mandar el link del formulario y sin preguntar por los remedios: el sistema repite después la pregunta que quedó pendiente.');
@@ -3225,11 +3216,11 @@ function pasoIA_(ctx) {
   } catch (e) { console.error('virtual: ' + e); }
 
   try { // Modo test, recetas por chat
-    if (rcChatOn_() && /forms\.gle|docs\.google\.com\/forms/i.test(respuesta)) { // en test las recetas no van por el formulario: se saca el link y sus instrucciones (CAMINO A LA SOLUCIÓN lo trae)
+    if (/forms\.gle|docs\.google\.com\/forms/i.test(respuesta)) { // las recetas ya no van por el formulario: si la IA igual escribe el link (de una regla vieja), se saca con sus instrucciones
       respuesta = String(respuesta).split(/\s*\|\|?\s*/).filter(function (x) { return !/forms\.gle|docs\.google\.com\/forms|CONTINUAR|ENVIAR|Si necesita ayuda con eso/i.test(x); }).join(' || ');
       if (!/natalia/i.test(respuesta) && c.tramite === 'receta') respuesta = 'Bien, Natalia le va a preparar las recetas.' + (respuesta ? ' || ' + respuesta : '');
     }
-    if (!r.derivar && c.tramite === 'receta' && (rcChatOn_() || rcEstado_(c))) {
+    if (!r.derivar && c.tramite === 'receta') {
       if (c._rcRepreguntar && rcEstado_(c)) { // contestó la IA: vuelve la pregunta de la lista (en la versión corta, en el mismo mensaje que la respuesta)
         if (rcCorto_()) { rcSeguir_(ctx, rcEstado_(c), String(respuesta || '').replace(/\s*\|\|?\s*/g, '\n\n').trim(), true); return; }
         if (respuesta) botText_(ctx, respuesta); rcSeguir_(ctx, rcEstado_(c)); return;
@@ -3241,29 +3232,13 @@ function pasoIA_(ctx) {
     }
   } catch (e) { console.error('receta chat: ' + e); logError_(c.wa_id, 'receta_chat', '', String(e)); }
 
-  try { // Regla del consultorio: sin la ficha clínica completa no se pide la receta. El link del formulario sale recién al terminar la ficha (cerrarFicha_), en cualquier trámite
-    if (!rcChatOn_() && !r.derivar && cat[FICHA_T] && (/forms\.gle|docs\.google\.com\/forms/i.test(respuesta) || FORM_PASO_RE.test(respuesta)) && fichaPendiente_(c, cat)) { // CAMINO A LA SOLUCIÓN manda el link apenas piden recetas (también junto con un turno)
-      respuesta = String(respuesta).split(/\s*\|\|?\s*/).map(function (x) { return x.split(/(?<=[.?!])\s+/).filter(function (o) { return !/forms\.gle|docs\.google\.com\/forms|CONTINUAR|SIGUIENTE|ENVIAR|Si necesita ayuda con eso|mensaje de confirmaci/i.test(o) && !FORM_PASO_RE.test(o); }).join(' ').trim(); }).filter(String).join(' || ');
-      if (c.tramite !== 'receta') respuesta = 'El formulario para pedir las recetas se lo paso cuando terminemos su ficha.' + (respuesta ? ' || ' + respuesta : '');
-      logError_(c.wa_id, 'receta_link_sin_ficha', '', 'se sacó el link: la ficha está incompleta');
-    }
+  try { // Regla del consultorio: sin la ficha clínica completa no se pide la receta
     if (c.tramite === 'receta' && !r.derivar && cat[FICHA_T] && fichaPendiente_(c, cat) && !r.listo && !faltantes_(cat, datos_(c), 'receta').length) { r.listo = true; logError_(c.wa_id, 'receta_a_ficha', '', respuesta.slice(0, 200)); } // ya contestó lo de la primera consulta: sigue la ficha (antes la IA pedía los remedios)
   } catch (e) { console.error('receta sin ficha: ' + e); }
-  try { // receta y todavía no se atendió con la Dra.: lo de los tres meses se dice ahora (si la IA no lo dijo ya), no al terminar la ficha
-    const dP = datos_(c);
-    if (!rcChatOn_() && (c.tramite === 'receta' || dP._espera === 'receta') && respuesta) recetaPlazo_(ctx, dP, /tres meses|3 meses/i.test(String(respuesta)));
-  } catch (e) { console.error('plazo receta: ' + e); }
 
   if (r.derivar) {
-    // Receta que va a Natalia: el mensaje es siempre el mismo (los 5 días y que ya mande los datos), no depende de cómo lo redacte el modelo
-    const aNatalia = String(r.derivar_a) === 'Natalia' && c.tramite === 'receta' && String((datos_(c).receta || {}).via_receta || '') === 'natalia';
-    let sinFicha = false;
-    try { sinFicha = aNatalia && !!cat[FICHA_T] && !!fichaPendiente_(c, cat); } catch (e) {}
-    if (sinFicha) { r.derivar = false; r.listo = true; } // tampoco esta receta sale sin la ficha completa: primero la ficha, y al terminar se avisa a Natalia (cerrarFicha_)
-    else {
-      derivar_(ctx, r.motivo || 'la IA lo deriva', aNatalia ? txt_('receta_natalia') : (respuesta || txt_('pablo_toma')), r.derivar_a);
-      return;
-    }
+    derivar_(ctx, r.motivo || 'la IA lo deriva', respuesta || txt_('pablo_toma'), r.derivar_a);
+    return;
   }
 
   const t = c.tramite;
@@ -3311,24 +3286,15 @@ function pasoIA_(ctx) {
     } else {
       // Recetas por chat: la IA no cierra la receta (antes, si ya tenía los datos, la cerraba con el link del formulario y las fotos que mandó quedaban sueltas).
       // Arranca la lista con lo que ya mandó (fotos y nombres de esta charla).
-      if (t === 'receta' && rcRecienEnviada_(c) && !rcEstado_(c)) { // ya mandó su solicitud hoy ("Gracias"): ni formulario, ni lista nueva, ni otra solicitud
+      if (t === 'receta' && rcRecienEnviada_(c) && !rcEstado_(c)) { // ya mandó su solicitud hoy ("Gracias"): ni lista nueva ni otra solicitud
         c.tramite = ''; c.nota = 'cerrado:receta';
         botText_(ctx, respuesta || 'De nada. Natalia le escribe por este chat cuando estén las recetas.');
         return;
       }
-      if (t === 'receta' && rcChatOn_() && !rcEstado_(c)) {
+      if (t === 'receta' && !rcEstado_(c)) {
         const charlaL = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).slice(-4).map(function (x) { return x.content; }).join('\n');
         logError_(c.wa_id, 'receta_sin_form', '', short_(respuesta, 200));
         recetaChatInicio_(ctx, ['Bien, Natalia le va a preparar las recetas.', recetaPlazoTxt_(ctx, datos_(c))].filter(String).join('\n\n'), charlaL);
-        return;
-      }
-      // La receta no se cierra sin que el paciente haya recibido el formulario en esta charla (salvo que eligió esperar a Natalia)
-      const viaReceta = String((datos_(c).receta || {}).via_receta || '');
-      if (t === 'receta' && !rcChatOn_() && !rcRecienEnviada_(c) && viaReceta !== 'natalia' && !linkEnviado_(c.wa_id, Number(c.sesion_ts) || 0)) {
-        if (respuesta) botText_(ctx, respuesta);
-        recetaPlazo_(ctx, datos_(c));
-        botText_(ctx, txt_('receta_formulario'));
-        cerrarTramite_(ctx, t, '');
         return;
       }
       cerrarTramite_(ctx, t, respuesta);
@@ -3618,7 +3584,7 @@ function enviarConOpciones_(ctx, campo, texto) {
   if (ops.length < 2 || ops.length > 10) return false;
   const cap = function (o) { return o.charAt(0).toUpperCase() + o.slice(1).toLowerCase(); };
   const ETIQ_BOTON = { paciente: 'Para mí', familiar: 'Soy familiar', cuidador: 'Soy cuidador/a', Si: 'Sí',
-    formulario: 'Hago el formulario', natalia: 'Espero 5 días', ayuda: 'Me trabé con el form', presencial: 'En el consultorio', virtual: 'Virtual', domicilio: 'No puedo movilizarme' }; // domicilio es la excepción para quien no puede ir, no una opción más
+    presencial: 'En el consultorio', virtual: 'Virtual', domicilio: 'No puedo movilizarme' }; // domicilio es la excepción para quien no puede ir, no una opción más
   const qeB = String(((datos_(ctx.c)[ID_TRAMITE]) || {}).quien_escribe || '');
   const TERCERA = { 'domicilio': 'No puede movilizarse', 'Tomo': 'Toma', 'No tomo': 'No toma', 'Tomo y tengo recetas': 'Toma, tiene recetas', 'Necesito recetas': 'Necesita recetas' }; // escribe un familiar: el botón habla de la persona atendida
   const sinCaso = function (m, o) { if (m[o]) return m[o]; const k = Object.keys(m).filter(function (x) { return x.toLowerCase() === String(o).toLowerCase(); })[0]; return k ? m[k] : ''; }; // "Domicilio" o "domicilio" en la hoja: mismo botón
@@ -3660,7 +3626,7 @@ const RC_PASTILLA = /^(comprimidos?|c[aá]psulas?|grageas?|pastillas?|tabletas?|
 
 /** ¿Ya puede arrancar la lista? Modo test, trámite receta, primera consulta sabida y ficha completa. */
 function recetaChatLista_(c, cat) {
-  if (!rcChatOn_() || c.tramite !== 'receta') return false;
+  if (c.tramite !== 'receta') return false;
   const d = datos_(c), pc = String((d.receta || {}).primera_consulta || ''), at = String((d[ID_TRAMITE] || {}).atendido_dra || '');
   if (!pc && !at) return false;
   try { if (cat[FICHA_T] && fichaPendiente_(c, cat)) return false; } catch (e) {}
@@ -5049,7 +5015,7 @@ function pasarAControl_(c, cat) {
 }
 /** "la solicitud de recetas", "el turno de primera vez": para la pregunta de seguir con lo siguiente. */
 function etiquetaPedido_(t) {
-  const M = { receta: 'la solicitud de recetas', primera_vez: 'el turno de primera vez', control: 'el turno de control', estudios: 'la orden de estudios', derivacion_especialista: 'la derivación al especialista', otra_orden: 'la otra orden que pidió', insumos: 'el pedido de pañales o apósitos', traslado: 'el pedido de traslado' };
+  const M = { receta: 'la solicitud de recetas', primera_vez: 'el turno de primera vez', control: 'el turno de control', estudios: 'la orden de estudios', derivacion_especialista: 'la derivación al especialista', otra_orden: 'la otra orden que pidió', insumos: 'la solicitud de pañales o apósitos', traslado: 'la solicitud de traslado' };
   return M[t] || 'lo de ' + etiquetaTramite_(t).toLowerCase();
 }
 /** Arma la cola de solicitudes por gestionar con lo que la IA leyó en la charla: en el orden de prioridad que mostró el paciente,
@@ -6397,7 +6363,7 @@ function fichaAvisoPrevio_(c, cat, d, id) {
   if (!fp) return '';
   d._ficha_aviso = ses;
   const pedido = t === 'receta' ? 'su receta' : t === 'otra_orden' ? 'su solicitud' : 'su solicitud de ' + etiquetaTramite_(t);
-  if (t === 'receta' && !fp.planilla) return rcChatOn_() ? txt_('ficha_previa_receta').replace(/le paso el formulario para pedir la receta/, 'armamos juntos la solicitud de las recetas') : txt_('ficha_previa_receta'); // "primero tomo su pedido" hacía que la IA preguntara los remedios
+  if (t === 'receta' && !fp.planilla) return txt_('ficha_previa_receta'); // "primero tomo su pedido" hacía que la IA preguntara los remedios
   return txt_(fp.planilla ? 'ficha_previa_parcial' : 'ficha_previa').replace('{PEDIDO}', pedido);
 }
 /** Pasa a la ficha clínica lo que el paciente ya contestó en el pedido (o en la ficha de primera vez) con el mismo dato: peso, y "dónde vive" (vive_en = tipo_domicilio). */
@@ -6658,10 +6624,8 @@ function fichaVincular_(c, id) {
   id.ficha_conflicto = porAfil.length ? 'el número de afiliado tiene ficha a nombre de otra persona (' + porAfil.map(function (f) { return f[1]; }).join(' / ') + ')' : 'hay ficha con un nombre parecido y otro afiliado (' + porNombre.slice(0, 3).map(function (f) { return f[1] + ', afiliado ' + (f[0] || 'sin número'); }).join(' / ') + ')';
   return 'soporte';
 }
-/** Receta de alguien que todavía no se atendió con la Dra.: se lo tranquiliza (durante los primeros tres meses las recetas se hacen igual) antes del formulario. */
-function recetaPlazo_(ctx, d, yaLoDijo) { const t = recetaPlazoTxt_(ctx, d, yaLoDijo); if (t) botText_(ctx, t); }
-/** El aviso de los tres meses (sin consulta con la Dra.), si corresponde decirlo ahora: el texto, o '' si no. Queda marcado como dicho.
- *  Lo usa recetaPlazo_ y, en las recetas por chat, va en el mismo mensaje que el pedido de las fotos (un mensaje menos). */
+/** El aviso de los tres meses para quien todavía no se atendió con la Dra. (durante los primeros tres meses las recetas se hacen igual), si corresponde
+ *  decirlo ahora: el texto, o '' si no. Queda marcado como dicho. Va en el mismo mensaje que el pedido de las fotos al empezar la lista. */
 function recetaPlazoTxt_(ctx, d, yaLoDijo) {
   const pc = String(((d || {}).receta || {}).primera_consulta || '').trim(), at = String((((d || {})[ID_TRAMITE]) || {}).atendido_dra || '');
   if (/^s[ií]/i.test(pc) || /^si/.test(at)) return '';
@@ -6694,18 +6658,7 @@ function cerrarFicha_(ctx, respuesta) {
   const cat = catalogo_();
   if (!esp || !cat[esp]) { c.tramite = ''; botText_(ctx, txt_(d._turno_dado ? 'ficha_lista_turno' : 'ficha_lista')); return; } // ficha sola, sin pedido esperando: el cierre fijo (la IA decía "Natalia va a gestionar su pedido" sin que hubiera pedido)
   c.tramite = esp;
-  if (esp === 'receta' && rcChatOn_()) { recetaChatInicio_(ctx, ['Muchas gracias, ya completamos su ficha.', recetaPlazoTxt_(ctx, d)].filter(String).join('\n\n')); return; } // recetas por chat: el cierre de la ficha, el plazo y el pedido de las fotos en un solo mensaje (antes eran tres)
-  if (esp === 'receta' && String((d.receta || {}).via_receta || '') === 'natalia') { // eligió que Natalia vea su pedido: con la ficha completa, recién ahora se le avisa
-    derivar_(ctx, 'receta: prefiere que Natalia vea su pedido (ficha clínica completa)', 'Muchas gracias, ya completamos su ficha.\n\n' + txt_('receta_natalia'), 'Natalia');
-    return;
-  }
-  if (esp === 'receta' && !rcChatOn_() && !rcRecienEnviada_(c) && String((d.receta || {}).via_receta || '') !== 'natalia' && !linkEnviado_(c.wa_id, Number(c.sesion_ts) || 0)) {
-    botText_(ctx, 'Muchas gracias, ya completamos su ficha.');
-    recetaPlazo_(ctx, d);
-    botText_(ctx, txt_('receta_formulario'));
-    cerrarTramite_(ctx, esp, '');
-    return;
-  }
+  if (esp === 'receta') { recetaChatInicio_(ctx, ['Muchas gracias, ya completamos su ficha.', recetaPlazoTxt_(ctx, d)].filter(String).join('\n\n')); return; } // recetas por chat: el cierre de la ficha, el plazo y el pedido de las fotos en un solo mensaje (antes eran tres)
   cerrarTramite_(ctx, esp, esp === 'derivacion_especialista' ? '' : txt_('cierre_natalia'));
 }
 
@@ -7798,18 +7751,8 @@ function extraerDatos_(wa, tramite, texto, esChat) {
   return { ok: true, datos: datos, dudas: r.dudas || '' };
 }
 
-/** ¿Ya mandó su solicitud de recetas por chat en las últimas 24 h? Entonces nunca se le manda el formulario (caso Adolfo: después de "Gracias" llegó el link). */
+/** ¿Ya mandó su solicitud de recetas por chat en las últimas 24 h? Entonces un "Gracias" no arranca otra lista. */
 function rcRecienEnviada_(c) { const a = datos_(c)._receta_ant; return !!a && Date.now() - (Number(a.ts) || 0) < 24 * 3600 * 1000; }
-/** ¿El bot ya mandó el link de un formulario de Google en esta charla? */
-function linkEnviado_(wa, desde) {
-  const sh = sheet_('Mensajes');
-  const last = sh.getLastRow();
-  if (last < 2) return false;
-  const from = Math.max(2, last - 400 + 1);
-  return sh.getRange(from, 1, last - from + 1, 6).getValues().some(function (r) {
-    return String(r[1]) === String(wa) && r[2] === 'out' && Number(r[0]) >= (desde || 0) && /forms\.gle|docs\.google\.com\/forms/.test(String(r[5]));
-  });
-}
 
 /** Últimos mensajes de un chat con quién los escribió (paciente, bot o equipo). */
 function ultimosMsgs_(wa, n) {

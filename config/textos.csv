@@ -1,7 +1,7 @@
 clave,texto
 bienvenida,"Estimado Paciente: 
 Le escribe el asistente virtual del equipo de la Dra. Adriana Angel. 
-Le ayudo con turnos, recetas, órdenes e insumos, y después Pablo, de la secretaría, sigue con su pedido. Puede escribirme o mandarme audios.
+Le ayudo con turnos, recetas, órdenes e insumos, y después Pablo, de la secretaría, sigue con su solicitud. Puede escribirme o mandarme audios.
 
 Para organizar su atención le voy a pedir algunos datos personales y de salud. Estos son procesados por servicios de mensajería e inteligencia artificial, como explica la política de privacidad: https://adriangelcardio.com.ar/privacidad
 
@@ -9,18 +9,17 @@ Este chat no es para urgencias: ante una urgencia comuníquese con PAMI al 138 o
 
 ¿Acepta que el equipo use sus datos para organizar su atención?"
 btn_acepto,"Si, acepto"
-btn_pablo,Hablar con Pablo
-consentimiento_pendiente,"Antes de seguir necesito su permiso para usar sus datos personales y de salud, solo para organizar su atención (los detalles están en {POLITICA}). ¿Acepta? Si prefiere, puede hablar directamente con Pablo."
+consentimiento_pendiente,"Antes de seguir necesito su permiso para usar sus datos personales y de salud, solo para organizar su atención (los detalles están en {POLITICA}). Si está de acuerdo, toque el botón o respóndame ""sí""."
 pablo_toma,"Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18."
 urgencia,"Por este chat no podemos atender urgencias ni dar turnos en el día. Si los síntomas son fuertes o empeoran, comuníquese ahora con PAMI al 138 o vaya a la guardia más cercana. Igual sigo con su consulta."
 escuchando,Escuchando su audio... 🎧
-adjunto_ok,"Gracias, lo recibí y queda guardado para que lo vea el equipo. Si es por una receta, recuerde que se pide con el formulario."
+adjunto_ok,"Gracias, lo recibí y queda guardado para que lo vea el equipo."
 afiliado_invalido,"Ese número no parece el de afiliado. En la credencial es el número de abajo, donde dice N° AFILIADO: tiene 12 números y al final 2 más (00 o 01). El número grande de arriba no sirve. ¿Me lo puede escribir de nuevo o mandar una foto de la credencial?"
 afiliado_foto_no,"Gracias por la foto. No llego a leer bien el número. ¿Me lo puede escribir, o mandar otra foto más de cerca y con buena luz? Es el de abajo, donde dice N° AFILIADO (no el grande de arriba)."
 ia_falla,Gracias por escribir. Pablo le responde de lunes a viernes de 9 a 13 y de 16 a 18.
 baja_ok,"Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera."
-borrar_ok,Recibimos su pedido para borrar sus datos. Pablo lo gestiona y le confirma por este medio.
-recordatorio,Hola 🙂 Le quedaron algunos datos pendientes para completar su pedido. ¿Seguimos cuando pueda?
+borrar_ok,Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.
+recordatorio,Hola 🙂 Le quedaron algunos datos pendientes para completar su solicitud. ¿Seguimos cuando pueda?
 afiliado_foto_ok,"Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, seguimos. Si no, copie el número, corríjalo y mándemelo."
 verif_fuera,"Ese número de afiliado no figura en nuestro padrón. ¿Es correcto? Si está bien así, escríbame ""está bien"" y seguimos. Si no, mándemelo de nuevo."
 verif_nombre,"El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame ""está bien"" y seguimos."
