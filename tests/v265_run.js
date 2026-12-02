@@ -33,7 +33,8 @@ eq(CS({ nota: '', tramite: '' }, [{ role: 'assistant', content: 'Todavía no hac
 eq(CS({ nota: '', tramite: '' }, [{ role: 'assistant', content: '¿Necesita algo más?' }, { role: 'user', content: 'Ok gracias' }]), false, 'el bot preguntó: contesta');
 eq(CS({ nota: '', tramite: 'receta' }, [{ role: 'assistant', content: 'Anotado.' }, { role: 'user', content: 'Ok' }]), false, 'trámite a medias: contesta');
 eq(CS({ nota: 'charla_nueva', tramite: '' }, [{ role: 'assistant', content: 'Hola, soy el asistente.' }, { role: 'user', content: 'Ok' }]), false, 'charla nueva: contesta');
-eq(CS({ nota: '', tramite: '', pendientes: '["receta"]' }, [{ role: 'assistant', content: 'Listo.' }, { role: 'user', content: 'Ok' }]), false, 'con un trámite pendiente: contesta');
+eq(CS({ nota: '', tramite: '', pendientes: '["receta"]' }, [{ role: 'assistant', content: 'Listo.' }, { role: 'user', content: 'Ok' }]), true, 'con un trámite pendiente y sin pregunta: se reacciona (1.9.358)');
+eq(CS({ nota: '', tramite: '', pendientes: '["receta"]' }, [{ role: 'assistant', content: '¿Seguimos con la receta?' }, { role: 'user', content: 'Ok' }]), false, 'con un trámite pendiente y el bot preguntando: contesta');
 ctx.__props.CORTESIA_SIN_RESPUESTA = 'no';
 eq(CS({ nota: 'cerrado:receta', tramite: '' }, [{ role: 'user', content: 'gracias' }]), false, 'CORTESIA_SIN_RESPUESTA=no: contesta');
 delete ctx.__props.CORTESIA_SIN_RESPUESTA;

@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.357';
+const BOT_VERSION = '1.9.358';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2838,11 +2838,14 @@ const CORTESIA_EMOJI = /^[\s.,!¡👍🙏😊🙂😀😃😁☺❤♥💕💖�
 function cortesiaSinRespuesta_(c, msgs) {
   const u = (msgs || [])[(msgs || []).length - 1];
   if (!u || u.role !== 'user' || typeof u.content !== 'string' || /^no$/i.test(prop_('CORTESIA_SIN_RESPUESTA'))) return false;
-  if (c.tramite || pendientesList_(c).length) return false;
+  if (c.tramite) return false;
+  // Con solicitudes pendientes también se reacciona, pero solo si el bot no preguntaba nada: el "De acuerdo" de un familiar después de
+  // "Pablo le asigna el turno" se contestaba con texto (cobrado) porque quedaba una receta en la cola. Si el bot ofreció seguir, "ok" es un sí.
+  const pend = pendientesList_(c).length > 0;
   const aB = (msgs || []).filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).pop();
   const sinPregunta = !!aB && String(aB.content).indexOf('?') < 0 && !RE_CON_BOTONES.test(String(aB.content));
   if (!soloCortesia_(u.content, sinPregunta)) return false;
-  if (/^cerrado:/.test(String(c.nota || ''))) return true;
+  if (!pend && /^cerrado:/.test(String(c.nota || ''))) return true;
   return sinPregunta && !/^(charla_nueva|consentimiento_pedido)$/.test(String(c.nota || ''));
 }
 /** El "gracias" u "ok" final no se contesta con texto, pero se reacciona con un emoji (REACCION_CORTESIA, 👍 por defecto; no = nada):
@@ -5151,7 +5154,9 @@ function cerrarTramite_(ctx, t, respuesta) {
   if (d._junto) delete d._junto[t];
   c.datos = JSON.stringify(d); delete c._datos;
   // Solicitudes por gestionar: si pidió varias cosas, al cerrar una se le ofrece seguir con la siguiente (por la prioridad que mostró)
-  const cola = pendientesList_(c).map(function (x) { return turnoCorrecto_(c, x); }).filter(function (x, i, v) { return x !== t && cat[x] && x !== FICHA_T && v.indexOf(x) === i; });
+  // Un turno ya pedido no deja otro turno en la cola: primera vez y control son el mismo turno visto de dos lados (un familiar aclaró
+  // "es el mismo turno presencial" y el bot igual le ofreció "el turno de control").
+  const cola = pendientesList_(c).map(function (x) { return turnoCorrecto_(c, x); }).filter(function (x, i, v) { return x !== t && cat[x] && x !== FICHA_T && v.indexOf(x) === i && !(esTurno_(t) && esTurno_(x)); });
   c.tramite = ''; c.pendientes = cola.length ? JSON.stringify(cola) : '';
   c.ia_turnos = 0;
   c.nota = 'cerrado:' + t; // para que la IA no lo vuelva a empezar si después dice "gracias"
@@ -5163,6 +5168,7 @@ function cerrarTramite_(ctx, t, respuesta) {
 }
 /** Si ya se sabe que se atendió con la Dra., un "turno de primera vez" es de control (caso Mirian: pidió turno al principio, después dijo que sí se atendió,
  *  y al retomar la cola el bot siguió con la primera vez). */
+function esTurno_(t) { return t === 'primera_vez' || t === 'control'; }
 function turnoCorrecto_(c, t) {
   if (t !== 'primera_vez') return t;
   const at = String(((datos_(c)[ID_TRAMITE]) || {}).atendido_dra || '');
@@ -5200,7 +5206,8 @@ function colaPedidos_(c, d, cat, r) {
   if (ped.length < 2 && !pendientesList_(c).length) return;
   const hoy = Date.now() - 12 * 3600000, hechos = (Array.isArray(d._pedidos) ? d._pedidos : []).filter(function (x) { return Number(x.ts) > hoy; }).map(function (x) { return x.t; });
   const actual = String(r.tramite || c.tramite || ''), espera = String(d._espera || '');
-  const fuera = function (x) { return x === actual || x === espera || x === c.tramite || hechos.indexOf(x) >= 0; };
+  const conTurno = [actual, espera, String(c.tramite || '')].concat(hechos).some(esTurno_); // ya hay un turno en curso o pedido hoy: no se encola el otro tipo
+  const fuera = function (x) { return x === actual || x === espera || x === c.tramite || hechos.indexOf(x) >= 0 || (conTurno && esTurno_(x)); };
   const cola = ped.filter(function (x) { return !fuera(x); });
   pendientesList_(c).forEach(function (x) { if (cola.indexOf(x) < 0 && !fuera(x) && cat[x]) cola.push(x); });
   const colaF = recetaAlFinal_(cola);
