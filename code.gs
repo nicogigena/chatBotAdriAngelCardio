@@ -59,7 +59,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.344';
+const BOT_VERSION = '1.9.345';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -6845,7 +6845,11 @@ function hubFichasIdx_() {
 /** Estado de la ficha de esta persona según la hoja Fichas, y si este teléfono maneja más de una. */
 function hubFichaTxt_(fx, wa, id) {
   const afil = String(id.nro_afiliado || '').replace(/\D/g, '').slice(0, 12);
-  const mia = afil.length === 12 ? fx.filter(function (f) { return f.afil === afil && nombreFicha_(id.nombre_apellido, f.nombre); })[0] : null;
+  const mia = afil.length === 12 ? fx.filter(function (f) { // nombreFicha_ devuelve { n, total }: hay que comparar, si no titular y pareja (mismo afiliado) se confundían
+    if (f.afil !== afil) return false;
+    const m = nombreFicha_(id.nombre_apellido, f.nombre);
+    return m.n > 0 && m.n >= Math.min(2, m.total);
+  })[0] : null;
   const del = fx.filter(function (f) { return f.tels.indexOf(wa) >= 0; });
   const partes = [];
   if (mia) partes.push(mia.faltan ? 'ficha incompleta (faltan ' + mia.faltan.split(',').length + ')' : 'ficha completa');
