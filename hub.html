@@ -1,0 +1,1937 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>adriangelcardio bot</title>
+<style>
+  :root { --verde:#0f5c5c; --verde2:#0a4444; --fondo:#eef3f2; --linea:#d9e2e0; --texto:#1b2626; --suave:#5b6b6b; --in:#ffffff; --out:#d9f2ec; --bot:#eef1f5; --rojo:#c0392b; --ambar:#e0a020; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  .resumen { position:relative; background:#fff8db; border-bottom:1px solid #e9cf86; padding:.6rem 2.2rem .6rem .9rem; font-size:.88rem; white-space:pre-wrap; }
+  .resumen .hora { font-size:.76rem; color:var(--suave); margin-bottom:.25rem; }
+  .resumen .hora.viejo { color:#a15c00; font-weight:600; }
+  .resumen .cerrar { position:absolute; top:.35rem; right:.5rem; border:0; background:none; font-size:1rem; color:var(--suave); }
+  .afil { display:flex; gap:.4rem; } .afil #f_nro_afiliado { flex:1; } .afil #f_par { width:3.6em; flex:none; text-align:center; }
+  html, body { margin:0; height:100%; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--texto); background:var(--fondo); font-size:15px; }
+  button { font:inherit; cursor:pointer; }
+  .app { display:flex; height:100vh; }
+  /* Lista */
+  .lista { width:340px; min-width:280px; background:#fff; border-right:1px solid var(--linea); display:flex; flex-direction:column; }
+  .top { background:var(--verde); color:#fff; padding:.8rem 1rem; display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+  .top h1 { font-size:1.05rem; margin:0; font-weight:700; letter-spacing:.2px; }
+  .top small { opacity:.8; font-size:.75rem; }
+  .refrescar { background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:.5rem; font-size:1.15rem; line-height:1; padding:.35rem .6rem; }
+  .refrescar:hover { background:rgba(255,255,255,.28); }
+  .refrescar.girando { animation:gira .8s linear infinite; }
+  @keyframes gira { to { transform:rotate(360deg); } }
+  .filtros { padding:.6rem; border-bottom:1px solid var(--linea); display:flex; flex-direction:column; gap:.45rem; }
+  .filtros input { width:100%; padding:.5rem .7rem; border:1px solid var(--linea); border-radius:.5rem; font:inherit; }
+  .tabs { display:flex; gap:.3rem; flex-wrap:wrap; }
+  .tabs button { border:1px solid var(--linea); background:#fff; border-radius:1rem; padding:.2rem .7rem; font-size:.8rem; }
+  .tabs button.on { background:var(--verde); color:#fff; border-color:var(--verde); }
+  .chats { flex:1; overflow-y:auto; }
+  .chat { padding:.65rem .8rem; border-bottom:1px solid #f0f3f2; cursor:pointer; display:flex; gap:.6rem; }
+  .chat:hover { background:#f6f9f8; }
+  .chat.sel { background:#e3efec; }
+  /* Etiquetas: color por etiqueta (las que se agreguen con la propiedad ETIQUETAS salen grises) */
+  .chat.et { border-left:5px solid #8a9696; } .tag.et { background:#8a9696; color:#fff; }
+  .chat.et-revisar-dra { border-left-color:var(--rojo); } .tag.et-revisar-dra { background:var(--rojo); }
+  .chat.et-pendiente-natalia { border-left-color:var(--ambar); } .tag.et-pendiente-natalia { background:var(--ambar); color:#1b2626; }
+  .chat.et-pendiente-pablo { border-left-color:#2f6fd1; } .tag.et-pendiente-pablo { background:#2f6fd1; }
+  .chat.et-listo { border-left-color:#2e8b57; } .tag.et-listo { background:#2e8b57; }
+  .btn.et { color:#fff; font-weight:600; background:#8a9696; border-color:#8a9696; }
+  .btn.et.et-revisar-dra { background:var(--rojo); border-color:var(--rojo); }
+  .btn.et.et-pendiente-natalia { background:var(--ambar); border-color:var(--ambar); color:#1b2626; }
+  .btn.et.et-pendiente-pablo { background:#2f6fd1; border-color:#2f6fd1; }
+  .btn.et.et-listo { background:#2e8b57; border-color:#2e8b57; }
+  .tabs select { border:1px solid var(--linea); background:#fff; border-radius:1rem; padding:.2rem .5rem; font-size:.8rem; color:inherit; }
+  .tabs select.on { background:var(--verde); color:#fff; border-color:var(--verde); }
+  .dropmenu button.marcada { font-weight:700; } .dropmenu button.marcada::after { content:' ✓'; }
+  .av { width:38px; height:38px; border-radius:50%; background:#cfe3de; color:var(--verde2); display:flex; align-items:center; justify-content:center; font-weight:700; flex:none; }
+  .ci { flex:1; min-width:0; }
+  .fila { display:flex; justify-content:space-between; gap:.4rem; align-items:baseline; }
+  .nom { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hora { font-size:.72rem; color:var(--suave); flex:none; }
+  .ult { font-size:.83rem; color:var(--suave); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tags { display:flex; gap:.25rem; margin-top:.2rem; flex-wrap:wrap; }
+  .tag { font-size:.68rem; padding:.05rem .4rem; border-radius:.3rem; background:#eef1f5; color:#46566b; }
+  .tag.humano { background:#fdebd0; color:#8a5a00; }
+  .tag.bot { background:#dff3ee; color:var(--verde2); }
+  .tag.tramite { background:#e8e4f6; color:#4b3c8a; }
+  .badge { background:#1aa260; color:#fff; border-radius:1rem; font-size:.7rem; padding:.05rem .45rem; font-weight:700; }
+  /* Conversación */
+  .conv { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .conv-top { background:#fff; border-bottom:1px solid var(--linea); padding:.6rem .9rem; display:flex; align-items:center; gap:.6rem; }
+  .conv-top .ci .nom { font-size:1rem; }
+  .conv-top .det { font-size:.78rem; color:var(--suave); }
+  .conv-top .det .tel { color:var(--verde); text-decoration:underline; }
+  .volver { display:none; border:none; background:none; font-size:1.3rem; padding:0 .3rem; }
+  .acciones { display:flex; gap:.4rem; flex:none; }
+  .btn { border:1px solid var(--linea); background:#fff; border-radius:.5rem; padding:.35rem .7rem; font-size:.85rem; color:inherit; text-decoration:none; }
+  .btn.prim { background:var(--verde); color:#fff; border-color:var(--verde); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .msgs { flex:1; overflow-y:auto; padding:1rem; display:flex; flex-direction:column; gap:.35rem; }
+  .antes { align-self:center; border:1px solid var(--linea); background:#fff; border-radius:1rem; padding:.3rem .9rem; font-size:.8rem; color:var(--suave); cursor:pointer; margin-bottom:.4rem; }
+  .antes:disabled { opacity:.6; cursor:default; }
+  .vacio { margin:auto; color:var(--suave); text-align:center; }
+  .m { max-width:72%; padding:.45rem .65rem; border-radius:.6rem; box-shadow:0 1px 1px rgba(0,0,0,.06); white-space:pre-wrap; word-wrap:break-word; font-size:.92rem; }
+  .m.in { align-self:flex-start; background:var(--in); }
+  .m.out { align-self:flex-end; background:var(--out); }
+  .m.out.bot { background:var(--bot); }
+  .m .meta { font-size:.68rem; color:var(--suave); text-align:right; margin-top:.2rem; }
+  .m .quien { font-size:.68rem; font-weight:700; color:var(--verde2); margin-bottom:.1rem; }
+  .m.fail { border:1px solid var(--rojo); }
+  .m img, .m video { max-width:100%; border-radius:.4rem; display:block; margin-top:.3rem; }
+  .m img.mini { width:auto; max-width:120px; max-height:120px; border:1px solid var(--linea); cursor:zoom-in; }
+  .m .mini-ph { width:120px; height:80px; margin-top:.3rem; border-radius:.4rem; background:#eef1f0; color:var(--suave); font-size:.75rem; display:flex; align-items:center; justify-content:center; }
+  .m .mini-err { margin-top:.3rem; }
+  .visor { position:fixed; inset:0; background:rgba(0,0,0,.72); z-index:60; display:flex; align-items:center; justify-content:center; padding:1rem; }
+  .visor .caja { position:relative; background:#fff; border-radius:.6rem; padding:.5rem; max-width:94vw; max-height:94vh; min-width:9rem; min-height:4rem; display:flex; align-items:center; justify-content:center; color:var(--suave); }
+  .visor .caja img { max-width:90vw; max-height:86vh; display:block; margin:0; border-radius:.4rem; }
+  .visor .x { position:absolute; top:-.9rem; right:-.9rem; width:2.2rem; height:2.2rem; border-radius:50%; border:none; background:#fff; color:#222; font-size:1.2rem; line-height:1; cursor:pointer; box-shadow:0 1px 6px rgba(0,0,0,.4); }
+  .m audio { margin-top:.3rem; width:240px; }
+  .diaflot { position:fixed; left:50%; transform:translateX(-50%); z-index:4; font-size:.75rem; background:#dde6e4; color:var(--suave); padding:.2rem .7rem; border-radius:.5rem; box-shadow:0 1px 3px rgba(0,0,0,.18); pointer-events:none; opacity:0; transition:opacity .25s; }
+  .diaflot.ver { opacity:1; }
+  .dia { align-self:center; font-size:.72rem; background:#dde6e4; color:var(--suave); padding:.15rem .6rem; border-radius:.4rem; margin:.4rem 0; }
+  .aviso { background:#fff4d6; border-top:1px solid #e9cf86; padding:.5rem .9rem; font-size:.82rem; }
+  .m .reacbtn { border:0; background:none; cursor:pointer; font-size:.8rem; opacity:.35; padding:0 .25rem; margin-right:.2rem; }
+  .m:hover .reacbtn, .m .reacbtn:focus { opacity:.9; }
+  .m .reacbar { display:flex; gap:.15rem; margin-top:.25rem; }
+  .m .reacbar button { border:1px solid var(--linea); background:#fff; border-radius:1rem; padding:.1rem .45rem; font-size:1rem; cursor:pointer; }
+  .m .reacbar button.quitar { font-size:.72rem; color:var(--suave); }
+  .m .reacv { display:inline-block; margin-top:.2rem; background:#fff; border:1px solid var(--linea); border-radius:1rem; padding:0 .4rem; font-size:.85rem; }
+  .hintreac { padding:.3rem .9rem 0; font-size:.76rem; color:var(--suave); background:#fff; }
+  .hintreac[hidden] { display:none; }
+  .rapidas { display:flex; gap:.5rem; padding:.7rem .8rem .5rem; flex-wrap:wrap; background:#fff; }
+  .rapidas button { border:1px solid var(--linea); background:#f6f9f8; border-radius:1rem; padding:.3rem .85rem; font-size:.82rem; cursor:pointer; }
+  .enviar { display:flex; gap:.5rem; padding:.6rem .7rem; background:#fff; border-top:1px solid var(--linea); }
+  .split { position:relative; display:flex; flex:none; }
+  .split .env { border-radius:.5rem 0 0 .5rem; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; line-height:1.15; padding:.3rem .9rem; }
+  .split .env small { font-size:.62rem; opacity:.85; font-weight:400; }
+  .split .env b { font-size:.92rem; }
+  .split .flecha { border-radius:0 .5rem .5rem 0; border-left:1px solid rgba(255,255,255,.45); min-width:2.8rem; font-size:1.2rem; padding:0 .6rem; }
+  .drop { position:relative; flex:none; }
+  .dropmenu { position:fixed; background:#fff; border:1px solid var(--linea); border-radius:.6rem; box-shadow:0 4px 14px rgba(0,0,0,.18); min-width:13rem; padding:.3rem; z-index:40; }
+  .dropmenu button { display:block; width:100%; text-align:left; border:0; background:none; font:inherit; font-size:.9rem; padding:.6rem .8rem; border-radius:.4rem; cursor:pointer; color:inherit; white-space:nowrap; }
+  .btn.aviso::after { content:''; display:inline-block; width:.45rem; height:.45rem; border-radius:50%; background:var(--verde); margin-left:.35rem; vertical-align:middle; }
+  .dropmenu button:hover { background:#eef3f2; } .dropmenu button[hidden] { display:none; } .dropmenu button:disabled { opacity:.5; cursor:default; }
+  .menufirma { position:absolute; bottom:calc(100% + .35rem); right:0; background:#fff; border:1px solid var(--linea); border-radius:.6rem; box-shadow:0 4px 14px rgba(0,0,0,.18); min-width:12rem; padding:.3rem; z-index:30; }
+  .menufirma button { display:block; width:100%; text-align:left; border:0; background:none; font:inherit; padding:.65rem .8rem; border-radius:.4rem; cursor:pointer; color:inherit; }
+  .menufirma button:hover { background:#eef3f2; }
+  .menufirma button.on { font-weight:700; color:var(--verde); }
+  .enviar textarea { flex:1; resize:none; border:1px solid var(--linea); border-radius:.6rem; padding:.55rem .7rem; font:inherit; min-height:2.6rem; max-height:9rem; }
+  .m.pend { opacity:.85; }
+  .tick.sending { opacity:.6; }
+  .reintentar { background:none; border:0; color:var(--rojo); font-weight:700; text-decoration:underline; cursor:pointer; padding:0; font:inherit; font-size:.68rem; }
+  .conv { position:relative; }
+  .panel { position:absolute; top:0; right:0; bottom:0; width:min(460px,100%); background:#fff; border-left:1px solid var(--linea); box-shadow:-6px 0 18px rgba(0,0,0,.08); display:flex; flex-direction:column; z-index:5; }
+  .panel-top { display:flex; align-items:center; justify-content:space-between; padding:.7rem .9rem; border-bottom:1px solid var(--linea); }
+  .panel-top h2 { font-size:1rem; margin:0; }
+  .panel-body { flex:1; overflow-y:auto; padding:.8rem .9rem 1rem; }
+  .panel label { display:block; font-size:.78rem; color:var(--suave); margin:.55rem 0 .15rem; }
+  .panel label .obl { color:var(--rojo); }
+  .panel input, .panel select, .panel textarea { width:100%; font:inherit; font-size:.9rem; padding:.4rem .55rem; border:1px solid var(--linea); border-radius:.45rem; background:#fff; }
+  .panel textarea { resize:vertical; min-height:2.4rem; }
+  .panel .ia { background:#fff8db; border-color:#e9cf86; }
+  .multipac { background:#fff8db; border:2px solid #e0a800; border-radius:12px; padding:.7rem .8rem; margin:0 0 .9rem; }
+  .multipac .mp-tit { font-weight:800; color:#7a5b00; }
+  .multipac .mp-txt { font-size:.85rem; color:#7a5b00; margin:.2rem 0 .5rem; }
+  .multipac select { width:100%; }
+  .multipac .mp-nota { font-size:.8rem; color:#7a5b00; margin-top:.5rem; }
+  .multipac.ojo { animation: mpSacude .6s ease-in-out 2, mpLatido 1.6s ease-in-out .6s infinite; }
+  @keyframes mpSacude { 0%,100% { transform:translateX(0); } 20% { transform:translateX(-6px); } 40% { transform:translateX(6px); } 60% { transform:translateX(-4px); } 80% { transform:translateX(4px); } }
+  @keyframes mpLatido { 0%,100% { box-shadow:0 0 0 0 rgba(224,168,0,.55); } 50% { box-shadow:0 0 0 8px rgba(224,168,0,0); } }
+  .panel h3 { font-size:.82rem; text-transform:uppercase; letter-spacing:.04em; color:var(--verde2); margin:1.1rem 0 .1rem; border-bottom:1px solid var(--linea); padding-bottom:.2rem; }
+  .prompt { background:#f6f9f8; border:1px solid var(--linea); border-radius:.6rem; padding:.6rem; margin-top:.6rem; }
+  .prompt small { color:var(--suave); font-size:.74rem; display:block; margin-top:.3rem; }
+  .panel-pie { border-top:1px solid var(--linea); padding:.6rem .9rem; display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+  .panel-pie .estado { font-size:.8rem; color:var(--suave); flex-basis:100%; }
+  .panel-pie .estado.mal { color:var(--rojo); }
+  .btn.mic.grabando { background:var(--rojo); color:#fff; border-color:var(--rojo); animation:late 1s ease-in-out infinite; }
+  @keyframes late { 50% { opacity:.6; } }
+  .sugerido { display:flex; align-items:center; gap:.5rem; padding:.35rem .9rem; background:#fff8db; border-top:1px solid #e9cf86; font-size:.8rem; }
+  .sugerido button { background:none; border:0; color:var(--verde2); text-decoration:underline; padding:0; font:inherit; cursor:pointer; }
+  .err { color:var(--rojo); font-size:.8rem; padding:0 .9rem .4rem; background:#fff; }
+  @media (max-width: 760px) {
+    .lista { width:100%; }
+    .conv { display:none; }
+    .app.abierto .lista { display:none; }
+    .app.abierto .conv { display:flex; }
+    .volver { display:block; }
+    .m { max-width:88%; }
+    /* Celular: nada más ancho que la pantalla (antes la fila de botones empujaba todo y la página se corría de costado) */
+    html, body { overflow-x:hidden; }
+    .app { height:100vh; height:100dvh; width:100%; overflow:hidden; }
+    .conv { width:100%; min-width:0; overflow:hidden; }
+    .msgs, .enviar, .rapidas, .conv-top, .aviso, .sugerido, .resumen { min-width:0; max-width:100%; }
+    /* iPhone hace zoom al tocar un campo con letra menor a 16 px y deja la pantalla corrida: los campos van en 16 px */
+    input, select, textarea, .enviar textarea, .panel input, .panel select, .panel textarea, #aviso24 select, #aviso24 textarea, #aviso24 input[type=text] { font-size:16px; }
+    /* Cabecera del chat: nombre y número arriba, los botones abajo en una sola fila que se desliza */
+    .conv-top { flex-wrap:wrap; padding:.5rem .6rem; row-gap:.45rem; }
+    .conv-top .ci { flex:1 1 0; min-width:0; }
+    .conv-top .ci .nom, .conv-top .det { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .acciones { order:3; flex:1 1 100%; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding-bottom:.1rem; }
+    .acciones::-webkit-scrollbar { display:none; }
+    .acciones .btn { flex:none; white-space:nowrap; font-size:.82rem; padding:.35rem .6rem; }
+    /* Respuestas rápidas: una sola fila que se desliza, para dejarle lugar a los mensajes */
+    .rapidas { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:.5rem .6rem .35rem; }
+    .rapidas::-webkit-scrollbar { display:none; }
+    .rapidas button { flex:none; white-space:nowrap; }
+    /* Caja de escribir: el texto ocupa todo el ancho y los botones van abajo */
+    .enviar { flex-wrap:wrap; padding:.5rem .6rem; gap:.4rem; }
+    .enviar textarea { flex:1 1 100%; min-height:2.8rem; }
+    .enviar .mic { flex:none; }
+    .enviar #btnPulir { flex:none; }
+    .enviar .split { margin-left:auto; }
+    .menufirma { right:0; max-width:calc(100vw - 1.2rem); }
+  }
+  #aviso24 { position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); margin:0 auto; width:calc(100% - 1.6rem); max-width:28rem; z-index:20; background:#fff; border:1px solid var(--linea); border-radius:.8rem; padding:.9rem 1.1rem; box-shadow:0 8px 28px rgba(0,0,0,.22); }
+  #aviso24[hidden] { display:none; }
+  #aviso24 h3 { margin:0 2rem .5rem 0; font-size:.98rem; color:var(--verde2); display:flex; align-items:center; gap:.45rem; }
+  #aviso24 .x { position:absolute; top:.45rem; right:.55rem; border:0; background:none; font-size:1.05rem; cursor:pointer; color:var(--suave); }
+  #aviso24 .info { position:relative; display:inline-flex; align-items:center; justify-content:center; width:1.15rem; height:1.15rem; border-radius:50%; background:var(--verde); color:#fff; font-size:.72rem; font-weight:700; cursor:help; flex:none; }
+  #aviso24 .info .tip { display:none; position:absolute; left:-.6rem; top:1.6rem; width:19rem; max-width:80vw; background:#1b2626; color:#fff; font-weight:400; font-size:.8rem; line-height:1.45; padding:.6rem .75rem; border-radius:.6rem; z-index:30; text-align:left; }
+  #aviso24 .info:hover .tip, #aviso24 .info.abierto .tip { display:block; }
+  #aviso24 label.chk { display:flex; align-items:center; gap:.4rem; color:var(--texto); font-size:.84rem; margin-top:.7rem; cursor:pointer; }
+  #aviso24warn { background:#fff4dc; border:1px solid #f0c36a; color:#6b4a00; border-radius:.5rem; padding:.45rem .6rem; font-size:.8rem; line-height:1.35; margin-top:.4rem; }
+  #aviso24warn[hidden] { display:none; }
+  #aviso24 label { display:block; font-size:.78rem; color:var(--suave); margin-top:.55rem; }
+  #aviso24 select, #aviso24 textarea, #aviso24 input[type=text] { width:100%; box-sizing:border-box; padding:.45rem; border:1px solid var(--linea); border-radius:.5rem; font:inherit; font-size:.9rem; background:#fff; }
+  #aviso24 textarea { min-height:5.5rem; resize:vertical; }
+  #aviso24 .acc { display:flex; justify-content:flex-end; margin-top:.7rem; }
+  #aviso24 { max-height:calc(100% - 1rem); overflow-y:auto; }
+  #aviso24 .prev { background:#efeae2; border-radius:.6rem; padding:.7rem; font-size:.9rem; display:flex; flex-direction:column; gap:.4rem; }
+  #aviso24 .prev .titulo { font-size:.8rem; color:#54656f; background:rgba(255,255,255,.75); border-radius:.4rem; padding:.3rem .5rem; align-self:center; text-align:center; }
+  #aviso24 .prev .burb { background:#fff; border-radius:.55rem; padding:.45rem .65rem; max-width:82%; white-space:pre-wrap; box-shadow:0 1px .5px rgba(0,0,0,.13); align-self:flex-start; line-height:1.35; }
+  #aviso24 .prev .burb.pac { align-self:flex-end; background:#d9fdd3; }
+  #aviso24 .prev .boton { margin:.4rem -.65rem -.45rem; border-top:1px solid #e9edef; padding:.45rem; text-align:center; color:#027eb5; font-weight:500; }
+  #aviso24 .prev .nota { color:#54656f; font-size:.76rem; text-align:center; }
+  #aviso24 .prev { margin-top:.3rem; padding:.55rem; font-size:.85rem; }
+  #aviso.reabrir { cursor:pointer; font-weight:600; }
+  /* Buscador de fichas */
+  .btnbusca { background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:.5rem; font-size:.85rem; padding:.35rem .6rem; white-space:nowrap; }
+  .btnbusca:hover { background:rgba(255,255,255,.28); }
+  .busca { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:50; display:flex; align-items:flex-start; justify-content:center; padding:4vh .6rem; }
+  .busca .caja { background:#fff; border-radius:.8rem; width:min(560px,100%); max-height:88vh; display:flex; flex-direction:column; box-shadow:0 8px 30px rgba(0,0,0,.25); overflow:hidden; }
+  .busca .cab { display:flex; gap:.5rem; align-items:center; padding:.8rem .9rem; border-bottom:1px solid var(--linea); }
+  .busca .cab input { flex:1; min-width:0; font:inherit; font-size:16px; padding:.55rem .7rem; border:1px solid var(--linea); border-radius:.5rem; }
+  .busca .ayuda { font-size:.78rem; color:var(--suave); padding:.5rem .9rem 0; }
+  .prog .caja { width:min(620px,100%); }
+  .prog .cuerpo { padding:.8rem .9rem; display:flex; flex-direction:column; gap:.7rem; overflow-y:auto; }
+  .prog label { display:block; font-size:.78rem; font-weight:600; color:var(--suave); margin-bottom:.25rem; }
+  .prog input, .prog select, .prog textarea { font:inherit; font-size:16px; padding:.5rem .6rem; border:1px solid var(--linea); border-radius:.5rem; width:100%; box-sizing:border-box; background:#fff; min-width:0; }
+  .prog textarea { min-height:5.5rem; resize:vertical; }
+  .prog .grid { display:grid; grid-template-columns:1fr 1fr; gap:.6rem .7rem; }
+  .prog .hint { font-size:.76rem; color:var(--suave); margin-top:-.35rem; }
+  .prog .pie { display:flex; justify-content:flex-end; gap:.5rem; padding:.65rem .9rem; border-top:1px solid var(--linea); background:#fff; }
+  .prog .prev { background:#efeae2; border-radius:.6rem; padding:.7rem; font-size:.9rem; display:flex; flex-direction:column; gap:.4rem; }
+  .prog .prev .titulo { font-size:.8rem; color:#54656f; background:rgba(255,255,255,.75); border-radius:.4rem; padding:.3rem .5rem; align-self:center; text-align:center; }
+  .prog .prev .burb { background:#fff; border-radius:.55rem; padding:.45rem .65rem; max-width:82%; white-space:pre-wrap; box-shadow:0 1px .5px rgba(0,0,0,.13); align-self:flex-start; line-height:1.35; }
+  .prog .prev .burb.pac { align-self:flex-end; background:#d9fdd3; }
+  .prog .prev .boton { margin:.4rem -.65rem -.45rem; border-top:1px solid #e9edef; padding:.45rem; text-align:center; color:#027eb5; font-weight:500; }
+  .prog .prev .nota { color:#54656f; font-size:.76rem; text-align:center; }
+  .prog .lista { width:100%; }
+  .prog .lista .pi { border:1px solid var(--linea); border-radius:.5rem; padding:.5rem .6rem; margin-top:.4rem; font-size:.88rem; white-space:pre-wrap; }
+  .prog .lista .pi .pc { display:flex; justify-content:space-between; gap:.5rem; align-items:center; color:var(--suave); font-size:.78rem; margin-bottom:.2rem; }
+  @media (max-width:560px) { .prog .grid { grid-template-columns:1fr; } }
+  .prog .malcampo { border-color:#d92d20 !important; background:#fef3f2 !important; box-shadow:0 0 0 3px rgba(217,45,32,.15); }
+  .prog .btn.malbtn { background:#d92d20 !important; border-color:#d92d20 !important; color:#fff !important; animation:sacudir .35s; }
+  .prog .perr { flex:1; align-self:center; color:#b42318; font-size:.82rem; font-weight:600; }
+  @keyframes sacudir { 25% { transform:translateX(-4px); } 75% { transform:translateX(4px); } }
+  .sol .it2 { border:1px solid var(--linea); border-radius:.55rem; padding:.55rem .65rem; margin-bottom:.5rem; font-size:.88rem; }
+  .sol .it2 .cab2 { display:flex; justify-content:space-between; gap:.5rem; align-items:baseline; }
+  .sol .it2 .res { color:var(--suave); font-size:.8rem; margin:.2rem 0 .35rem; }
+  .sol .it2 .est { font-size:.76rem; color:var(--suave); }
+  .sol .it2 .est.cola { color:#b45309; font-weight:600; }
+  .sol .form2 { display:grid; grid-template-columns:auto 1fr auto auto; gap:.45rem; align-items:center; margin-top:.4rem; }
+  .sol .del2 { color:#b42318; }
+  .sol .form2 select, .sol .form2 input { font:inherit; font-size:15px; padding:.4rem .5rem; border:1px solid var(--linea); border-radius:.45rem; min-width:0; }
+  .sol .ok2 { color:#15803d; font-size:.8rem; margin-top:.3rem; } .sol .mal2 { color:#b42318; font-size:.8rem; margin-top:.3rem; }
+  @media (max-width:560px) { .sol .form2 { grid-template-columns:1fr; } }
+  /* Popup "Generar solicitud": lo importante a mano (tipo, texto, fecha) y los datos en pestañas cerradas; en el celular entra sin desplazar */
+  .gsol .caja { width:min(620px,100%); }
+  .gsol .grid { grid-template-columns:1.6fr 1fr !important; }
+  .gsol .gs-lab { display:flex; justify-content:space-between; align-items:flex-end; gap:.5rem; margin-bottom:.25rem; }
+  .gsol .gs-lab label { margin:0; }
+  .gsol .btn.chico { font-size:.78rem; padding:.25rem .55rem; }
+  .gsol textarea { min-height:7.5rem; }
+  .gsol .cargando { color:var(--suave); font-size:.85rem; }
+  .acor { border:1px solid var(--linea); border-radius:.6rem; background:#fff; }
+  .acor + .acor { margin-top:-.2rem; }
+  .acor-cab { display:flex; width:100%; justify-content:space-between; align-items:center; gap:.5rem; background:none; border:0; padding:.7rem .9rem; font:inherit; font-size:.78rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#1f2a37; cursor:pointer; text-align:left; }
+  .acor-cab .info { font-weight:500; letter-spacing:0; text-transform:none; color:var(--suave); font-size:.78rem; margin-left:.4rem; }
+  .acor-cab .flecha { color:#6b7280; font-size:.75rem; transition:transform .15s; }
+  .acor.abierta .acor-cab .flecha { transform:rotate(180deg); }
+  .acor-cuerpo { padding:0 .9rem .8rem; border-top:1px solid var(--linea); }
+  .acor-cuerpo .kv { display:grid; grid-template-columns:auto 1fr; gap:.3rem .8rem; font-size:.86rem; padding-top:.6rem; }
+  .acor-cuerpo .kv span:nth-child(odd) { color:var(--suave); }
+  .acor-cuerpo form { display:grid; grid-template-columns:1fr 1fr; gap:.5rem .7rem; padding-top:.6rem; }
+  .acor-cuerpo form > div.largo { grid-column:1 / -1; }
+  .acor-cuerpo .obl { color:#b42318; }
+  .gsol .ia { background:#fff8db; border-color:#e9cf86; }
+  .gsol .pie { align-items:center; flex-wrap:wrap; }
+  .gsol .gs-para { display:flex; align-items:center; gap:.35rem; font-size:.85rem; color:var(--suave); margin:0; }
+  .gsol .gs-para select { width:auto; padding:.4rem .5rem; }
+  .gsol .perr.ok { color:#0f5c4d; }
+  @media (max-width:560px) {
+    .gsol { padding:0; align-items:flex-end; }
+    .gsol .caja { max-height:100dvh; border-radius:.9rem .9rem 0 0; }
+    .gsol textarea { min-height:6.5rem; }
+    .acor-cuerpo form { grid-template-columns:1fr; }
+    .gsol .perr { flex-basis:100%; order:-1; }
+  }
+  .ins .activa { background:#eef7f4; border:1px solid #cfe7df; border-radius:.6rem; padding:.55rem .7rem; font-size:.85rem; display:flex; gap:.6rem; align-items:flex-start; }
+  .ins .activa div { flex:1; white-space:pre-wrap; }
+  .ins .aviso24 { background:#fff7e0; border:1px solid #f1dc9c; color:#7a5b00; border-radius:.6rem; padding:.5rem .7rem; font-size:.83rem; }
+  .ins .fila { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
+  .ins .fila select { flex:1; min-width:10rem; }
+  .ins #insMsg { background:#f6fbf9; }
+  .busca .res { overflow-y:auto; padding:.3rem 0 .5rem; }
+  .busca .it { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid #f0f3f2; background:#fff; padding:.6rem .9rem; font:inherit; color:inherit; cursor:pointer; }
+  .busca .it:hover { background:#f6f9f8; }
+  .busca .it b { font-weight:600; }
+  .busca .it small { display:block; color:var(--suave); font-size:.78rem; margin-top:.15rem; }
+  .busca .it .tag { margin-left:.35rem; vertical-align:middle; }
+  .busca .nada { color:var(--suave); font-size:.85rem; padding:.8rem .9rem; }
+  .panel.solo .prompt, .panel.solo #btnGuardar, .panel.solo .mandar, .panel.solo .vincular { display:none; }
+  .mandar { display:inline-flex; gap:.3rem; align-items:center; } .mandar select { padding:.35rem; border-radius:8px; }
+  .vincular { display:flex; align-items:center; gap:.5rem; margin:0 0 .7rem; } .vincular small { opacity:.7; line-height:1.25; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="lista">
+    <div class="top">
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.40</small></h1><small id="estadoConexion">Conectando…</small></div>
+      <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
+      <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
+    </div>
+    <div class="filtros">
+      <input id="buscar" type="search" placeholder="Buscar por nombre, número o trámite">
+      <div class="tabs" id="tabs">
+        <button data-f="todos" class="on">Todos</button>
+        <button data-f="humano">Con el equipo</button>
+        <button data-f="bot">Con el bot</button>
+        <button data-f="noleidos">No leídos</button>
+        <select id="filtroEt" title="Ver solo los chats con esta etiqueta"><option value="">🏷 Etiqueta</option></select>
+      </div>
+    </div>
+    <div class="chats" id="chats"></div>
+  </aside>
+
+  <main class="conv">
+    <div class="conv-top" id="convTop" hidden>
+      <button class="volver" id="volver" aria-label="Volver">‹</button>
+      <div class="av" id="convAv"></div>
+      <div class="ci">
+        <div class="nom" id="convNom"></div>
+        <div class="det" id="convDet"></div>
+      </div>
+      <div class="acciones">
+        <div class="drop"><button class="btn" data-drop="dropSol" aria-haspopup="true">📨 Solicitudes ▾</button>
+          <div class="dropmenu" id="dropSol" hidden>
+            <button id="btnSolic" title="Solicitudes de este paciente: ver si salió el mail y reenviarlo">📨 Ver solicitudes</button>
+            <button id="btnGenSol" title="Armar una solicitud con lo que surgió del chat y mandársela a Natalia, la Dra. o Pablo">📝 Generar solicitud</button>
+          </div></div>
+        <button class="btn" id="btnResumir" title="Resumen del chat para el equipo (no se guarda)">✨ Resumir chat</button>
+        <button class="btn" id="btnDatos" title="Ver y agregar datos del paciente">Datos del pte.</button>
+        <div class="drop"><button class="btn" id="btnEt" data-drop="dropEt" aria-haspopup="true" title="Etiqueta del chat (Pendiente Pablo, Pendiente Natalia, Listo, Revisar Dra.)">🏷 Etiqueta ▾</button>
+          <div class="dropmenu" id="dropEt" hidden></div></div>
+        <div class="drop"><button class="btn" id="btnDropBot" data-drop="dropBot" aria-haspopup="true" title="Seguir ficha, que responda el bot, tomar o devolver el chat">🤖 Bot ▾</button>
+          <div class="dropmenu" id="dropBot" hidden>
+            <button id="btnPriv" hidden title="No aceptó el aviso de privacidad y el bot no puede atenderlo: se lo manda con el botón para aceptar. Cuando acepta, el bot sigue con lo que ya escribió">🔐 Enviar aviso de privacidad</button>
+            <button id="btnSeguirFicha" hidden title="El bot le recuerda que la ficha es un requisito de la Dra. y retoma donde quedó">📋 Seguir ficha</button>
+            <button id="btnResponder" hidden title="Devuelve el chat al bot y el bot le contesta ya lo último que escribió el paciente">🤖 Que responda el bot</button>
+            <button id="btnInstr" title="El bot inicia una gestión (por ejemplo, la solicitud de recetas) o responde algo puntual: arma el mensaje con lo que le digas y el chat, lo revisás y lo manda">🚀 Iniciar gestión</button>
+            <button id="btnEstado"></button>
+          </div></div>
+      </div>
+    </div>
+    <div class="resumen" id="resumen" hidden><button class="cerrar" id="cerrarResumen" aria-label="Cerrar">✕</button><div class="hora" id="resumenHora"></div><div id="resumenTxt"></div></div>
+    <div class="msgs" id="msgs"><div class="vacio">Elegí un chat de la izquierda.</div></div>
+    <div class="diaflot" id="diaFlot" aria-hidden="true"></div>
+    <div class="aviso" id="aviso" hidden></div>
+    <div class="hintreac" id="hintReac" hidden>Intentá reaccionar a los mensajes cuando eso sea suficiente respuesta (☺ al lado de la hora del mensaje: no se cobra).</div>
+    <div class="rapidas" id="rapidas" hidden></div>
+    <div class="err" id="err" hidden></div>
+    <div id="aviso24" hidden>
+      <button class="x" id="aviso24x" type="button" aria-label="Cerrar">✕</button>
+      <h3>Pasaron más de 24 h del último mensaje <span class="info" id="aviso24i" tabindex="0">i<span class="tip"><b>Cómo funciona</b><br>1. Al paciente le llega un aviso corto con el botón «Sí, continuar» (Meta lo cobra).<br>2. Tu mensaje queda guardado y NO sale todavía.<br>3. Cuando toque el botón o escriba algo, recién ahí le llega tu mensaje.<br>4. Si no responde, el mensaje no sale: podés cambiar de chat y listo.</span></span></h3>
+      <div id="aviso24sel"><label for="aviso24ped">Pedido del que habla el aviso</label>
+      <select id="aviso24ped"></select>
+      <div id="aviso24otrobox" hidden><label for="aviso24otro">Completá: «Para avanzar con …»</label><input id="aviso24otro" type="text" maxlength="60" placeholder="su solicitud de receta"><div style="font-size:.74rem;color:var(--suave);margin-top:.2rem">Si lo dejás vacío, el aviso sale genérico.</div></div></div>
+      <label class="chk" id="aviso24listochk"><input type="checkbox" id="aviso24listo"> Ya está hecho: avisarle en un solo mensaje, sin esperar que responda (más barato)</label>
+      <label class="chk" id="aviso24chk"><input type="checkbox" id="aviso24msg" checked> Dejar un mensaje que salga cuando el paciente responda</label>
+      <div id="aviso24warn" hidden>⚠ Sin mensaje, el paciente toca «Sí, continuar» y se queda esperando una respuesta. Conviene dejar el mensaje listo; si no, tenés que escribirle vos en cuanto responda.</div>
+      <div id="aviso24msgbox">
+      <label for="aviso24txt" id="aviso24lbl">Tu mensaje (sale cuando el paciente responda)</label>
+      <textarea id="aviso24txt" placeholder="Escribí acá el mensaje"></textarea></div>
+      <label>Así lo va a ver el paciente</label><div class="prev" id="aviso24prev"></div>
+      <div class="acc" id="aviso24acc"><button class="btn prim" id="aviso24solo" type="button" hidden>Enviar</button></div>
+    </div>
+    <div class="sugerido" id="sugerido" hidden>✨ Texto sugerido. Revisalo antes de enviar. <button id="btnDeshacer">Volver a mi borrador</button></div>
+    <div class="enviar" id="enviar" hidden>
+      <textarea id="texto" rows="1" placeholder="Escribí o dictá (Enter envía, Shift+Enter baja de línea)"></textarea>
+      <button class="btn mic" id="micMsg" title="Dictar el mensaje">🎤</button>
+      <button class="btn" id="btnPulir" title="Proponer un texto más prolijo para el paciente">✨ Pulir</button>
+      <button class="btn" id="btnProg" title="Programar un mensaje para que salga en un día y hora">⏰</button>
+      <div class="split" id="split">
+        <button class="btn prim env" id="btnEnviar"><small>Enviar como:</small><b id="firmaNom">Pablo</b></button>
+        <button class="btn prim flecha" id="btnFirma" type="button" aria-label="Elegir quién firma el mensaje" aria-haspopup="true">▾</button>
+        <div class="menufirma" id="menuFirma" hidden></div>
+      </div>
+    </div>
+    <input type="file" id="archivoAudio" accept="audio/*" capture hidden>
+    <section class="panel" id="panel" hidden>
+      <div class="panel-top"><h2 id="panelTit">Datos del paciente</h2><button class="btn" id="cerrarPanel" aria-label="Cerrar">✕</button></div>
+      <div class="panel-body">
+        <div class="multipac" id="multiPac" hidden>
+          <div class="mp-tit">⚠️ Ojo: este teléfono tiene más de un paciente</div>
+          <div class="mp-txt">Elegí de cuál mostramos los datos (sobre todo para el informe).</div>
+          <select id="selPaciente"></select>
+          <div class="mp-nota" id="mpNota" hidden></div>
+        </div>
+        <div class="vincular"><button class="btn" id="btnVincular" type="button">🔗 Vincular con una ficha</button><small>Si el bot no reconoció al paciente: elegís su ficha y queda vinculado, con su teléfono y lo que ya contestó.</small></div>
+        <label for="selTramite">Trámite</label>
+        <select id="selTramite"></select>
+        <div class="prompt">
+          <textarea id="promptDatos" rows="3" placeholder="Pegá o escribí los datos como te los pasaron. Ej.: DNI 12345678, pesa 70 kg, toma losartán 50 mg a la mañana, es alérgica a la penicilina."></textarea>
+          <button class="btn mic" id="micDatos" style="margin-top:.4rem" title="Dictar los datos">🎤 Dictar</button>
+          <button class="btn" id="btnIA" style="margin-top:.4rem">Completar con IA</button>
+          <button class="btn" id="btnRevisarChat" style="margin-top:.4rem" title="Leer la conversación y proponer los datos que surgieron">✨ Revisar chat</button>
+          <small>La IA solo rellena el formulario (en amarillo) con lo nuevo o distinto. No se guarda nada hasta que tocás Guardar.</small>
+        </div>
+        <form id="formDatos" autocomplete="off"></form>
+      </div>
+      <div class="panel-pie">
+        <button class="btn prim" id="btnGuardar">Guardar</button>
+        <span class="mandar"><button class="btn" id="btnCerrarSol" title="Guarda la solicitud y manda el mail, como cuando la cierra el bot">Cerrar y mandar a</button><select id="selDestSol" aria-label="A quién se manda"><option value="Natalia">Natalia</option><option value="Adriana">la Dra.</option><option value="Pablo">Pablo</option></select></span>
+        <button class="btn" id="btnInforme" title="Armar un PDF con la ficha para descargar y mandar a la doctora">📄 Generar informe</button>
+        <div class="estado" id="estadoPanel"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="busca prog gsol" id="gsBox" hidden role="dialog" aria-modal="true" aria-labelledby="gsTit">
+  <div class="caja">
+    <div class="cab"><b style="flex:1" id="gsTit">📝 Generar solicitud</b><button class="btn" id="gsCerrar" aria-label="Cerrar">✕</button></div>
+    <div class="cuerpo">
+      <div class="grid">
+        <div><label for="gsTipo">Tipo de solicitud</label><select id="gsTipo"></select></div>
+        <div><label for="gsLimite">Fecha límite</label><input type="date" id="gsLimite"></div>
+      </div>
+      <div>
+        <div class="gs-lab"><label for="gsTexto">Texto de la solicitud</label><button class="btn chico" id="gsRehacer" type="button" title="La IA vuelve a leer el chat y arma el texto para el tipo elegido">✨ Rehacer con el chat</button></div>
+        <textarea id="gsTexto" rows="5" placeholder="Lo que se le pide al equipo."></textarea>
+      </div>
+      <div class="acor" id="gsAcorPac"><button type="button" class="acor-cab" aria-expanded="false"><span>Paciente<span class="info" id="gsPacInfo"></span></span><span class="flecha">▼</span></button><div class="acor-cuerpo" hidden><div class="kv" id="gsPac"></div></div></div>
+      <div class="acor" id="gsAcorDat"><button type="button" class="acor-cab" aria-expanded="false"><span>Datos del pedido<span class="info" id="gsDatInfo"></span></span><span class="flecha">▼</span></button><div class="acor-cuerpo" hidden><form id="gsForm" autocomplete="off"></form></div></div>
+    </div>
+    <div class="pie"><span class="perr" id="gsEstado"></span><label class="gs-para" for="gsPara">Mandar a <select id="gsPara"><option value="Natalia">Natalia</option><option value="Adriana">la Dra.</option><option value="Pablo">Pablo</option></select></label><button class="btn prim" id="gsEnviar">Enviar</button></div>
+  </div>
+</div>
+
+<div class="busca prog gsol ins" id="insBox" hidden role="dialog" aria-modal="true" aria-labelledby="insTit">
+  <div class="caja">
+    <div class="cab"><b style="flex:1" id="insTit">🚀 Iniciar gestión</b><button class="btn" id="insCerrar" aria-label="Cerrar">✕</button></div>
+    <div class="cuerpo">
+      <div class="activa" id="insActiva" hidden><div id="insActTxt"></div><button class="btn chico" id="insQuitar" type="button" title="El bot deja de tenerla en cuenta">Quitar</button></div>
+      <div class="aviso24" id="insAviso" hidden></div>
+      <div><label for="insTram">Qué tiene que hacer el bot</label><select id="insTram"></select></div>
+      <div>
+        <div class="gs-lab"><label for="insTxt">Contexto o lo que tiene que tener en cuenta</label><button class="btn chico mic" id="micInstr" type="button" title="Dictarlo">🎤 Dictar</button></div>
+        <textarea id="insTxt" rows="4" placeholder="Opcional. Ej.: no tuvo su primera consulta con la Dra., pero necesita las recetas de los 3 meses: explicale cómo sería eso."></textarea>
+        <div class="hint" style="margin-top:.25rem">El bot también lee el chat para entender en qué quedó.</div>
+      </div>
+      <div id="insMsgBox" hidden>
+        <div class="gs-lab"><label for="insMsg">Mensaje que va a mandar el bot</label><button class="btn chico" id="insRehacer" type="button">✨ Rehacer</button></div>
+        <textarea id="insMsg" rows="5"></textarea>
+      </div>
+    </div>
+    <div class="pie"><span class="perr" id="insEstado"></span><button class="btn" id="insArmar" type="button">✨ Armar mensaje</button><button class="btn prim" id="insEnviar" disabled>Enviar como bot</button></div>
+  </div>
+</div>
+
+<div class="busca prog" id="progBox" hidden>
+  <div class="caja">
+    <div class="cab"><b style="flex:1">⏰ Programar mensaje</b><button class="btn" id="progCerrar" aria-label="Cerrar">✕</button></div>
+    <div class="cuerpo">
+      <div class="grid">
+        <div><label for="progCuando">Cuándo sale</label><input type="datetime-local" id="progCuando"></div>
+        <div><label for="progFirma">A nombre de</label><select id="progFirma"></select></div>
+        <div><label for="progSobre">Sobre qué es</label><select id="progSobre"></select></div>
+        <div id="progOtroBox" hidden><label for="progSobreOtro">Escribilo</label><input id="progSobreOtro" placeholder="su turno del martes" maxlength="60"></div>
+      </div>
+      <div class="hint">El tema va en el aviso, si a esa hora pasaron más de 24 h desde que el paciente escribió.</div>
+      <div><label for="progTxt" id="progLbl">Mensaje</label><textarea id="progTxt" placeholder="Escribí el mensaje"></textarea></div>
+      <div><label>Así lo va a ver el paciente</label><div class="prev" id="progPrev"></div></div>
+      <div class="lista" id="progLista"></div>
+    </div>
+    <div class="pie"><div class="perr" id="progErr"></div><button class="btn" id="progCancelar" type="button">Cerrar</button><button class="btn prim" id="progGuardar">Programar</button></div>
+  </div>
+</div>
+<div class="busca prog sol" id="solBox" hidden>
+  <div class="caja">
+    <div class="cab"><b style="flex:1">📨 Solicitudes del paciente</b><button class="btn" id="solCerrar" aria-label="Cerrar">✕</button></div>
+    <div class="cuerpo"><div class="hint" style="margin:0">El mail sale desde la cuenta del consultorio (o desde la tuya si la cola no está activa), con los mismos datos y adjuntos que el original y la nota que escribas arriba. Las solicitudes de prueba van solo a tu mail de avisos.</div><div id="solLista"></div></div>
+  </div>
+</div>
+<div class="busca" id="buscaFichas" hidden>
+  <div class="caja">
+    <div class="cab"><input id="buscaTxt" type="search" placeholder="Apellido, nombre o DNI" autocomplete="off"><button class="btn" id="buscaCerrar" aria-label="Cerrar">✕</button></div>
+    <div class="ayuda" id="buscaAyuda">En cualquier orden y sin tildes: «angel adriana» encuentra a Adriana Angel. También por DNI, afiliado o teléfono.</div>
+    <div class="res" id="buscaRes"></div>
+  </div>
+</div>
+
+<script>
+var S = { resumenTs: 0, resumenWa: '', chats: [], sel: null, filtro: 'todos', version: '', quick: [], cargandoMsgs: false, ultimoMsgsKey: '', msgs: [] };
+// Envío optimista: el mensaje aparece al instante y sale por detrás, en lotes.
+// pend: { id, wa, texto, ts, estado: 'cola'|'enviando'|'ok'|'error', wid, listo }. Solo se borra por id de WhatsApp.
+var pend = [], pendN = 0, confirmados = {}, sending = false;
+var $ = function (id) { return document.getElementById(id); };
+function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function hora(ts) {
+  if (!ts) return '';
+  var d = new Date(ts), hoy = new Date();
+  if (d.toDateString() === hoy.toDateString()) return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  var ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
+  if (d.toDateString() === ayer.toDateString()) return 'ayer';
+  return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+}
+function iniciales(n) { var p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); }
+function run(fn, args, ok, mal) {
+  var r = google.script.run.withSuccessHandler(ok || function () {}).withFailureHandler(function (e) {
+    $('estadoConexion').textContent = 'Error: ' + (e && e.message || e);
+    if (mal) mal(e);
+  });
+  r[fn].apply(r, args || []);
+}
+
+/* ---------- Lista de chats ---------- */
+/* Etiquetas recién cambiadas: si llega una lista pedida antes del cambio (o mientras se guardaba), manda lo que se eligió acá hasta que el servidor lo confirme */
+S.etPend = {};
+function conEtPend(lista) {
+  var now = Date.now();
+  (lista || []).forEach(function (c) {
+    var p = S.etPend[c.wa_id]; if (!p) return;
+    if ((c.etiqueta || '') === p.e && p.ok) { delete S.etPend[c.wa_id]; return; }
+    if (now - p.ts > 120000) { delete S.etPend[c.wa_id]; return; }
+    c.etiqueta = p.e; c.revisar_dra = p.e === 'Revisar Dra.';
+  });
+  return lista || [];
+}
+function cargarChats() { run('hubChats', [], function (c) { S.chats = conEtPend(c); pintarChats(); if (S.sel) pintarCabecera(); preCargar(); }); }
+/* ---------- Abrir rápido: lo último de cada chat queda en memoria y se muestra al instante; después se actualiza ----------
+ * Además, los chats con mensajes nuevos (y los primeros de la lista) se traen de a uno en segundo plano, sin marcarlos leídos. */
+S.cacheMsgs = {}; S.cacheTs = {}; S.precargando = false; S.desdeFila = {}; S.viejos = {};
+/* ---------- Mensajes anteriores: se piden con el botón de arriba y se suman adelante (no se vuelven a traer al actualizar) ---------- */
+function conViejos(wa, msgs) {
+  var v = S.viejos[wa] || [], ids = {};
+  msgs.forEach(function (m) { if (m.id) ids[m.id] = 1; });
+  return v.filter(function (m) { return !m.id || !ids[m.id]; }).concat(msgs);
+}
+$('msgs').addEventListener('click', function (e) {
+  var b = e.target.closest('#btnAntes'); if (!b || !S.sel) return;
+  var wa = S.sel, box = $('msgs'), alto = box.scrollHeight, arriba = box.scrollTop;
+  b.disabled = true; b.textContent = 'Buscando…';
+  run('hubMessagesAntes', [wa, S.desdeFila[wa] || 2], function (r) {
+    if (!r) { b.disabled = false; b.textContent = '⬆ Cargar mensajes anteriores'; return; }
+    S.viejos[wa] = (r.msgs || []).concat(S.viejos[wa] || []);
+    S.desdeFila[wa] = r.desde || 2;
+    if (wa !== S.sel) return;
+    pintarMsgs(conViejos(wa, S.cacheMsgs[wa] || []));
+    box.scrollTop = box.scrollHeight - alto + arriba; // queda donde estaba: lo nuevo aparece arriba
+  }, function () { b.disabled = false; b.textContent = '⬆ Cargar mensajes anteriores'; mostrarError('No se pudieron traer los mensajes anteriores.'); });
+});
+function preCargar() {
+  if (S.precargando) return;
+  var cand = S.chats.slice(0, 8).filter(function (c) { return c.wa_id !== S.sel && (S.cacheTs[c.wa_id] || 0) < (c.ultimo_ts || 0); });
+  var c0 = cand[0]; if (!c0) return;
+  S.precargando = true;
+  run('hubMessages', [c0.wa_id, true], function (r) {
+    S.precargando = false;
+    if (r && r.msgs) { S.cacheMsgs[c0.wa_id] = r.msgs; S.cacheTs[c0.wa_id] = c0.ultimo_ts || 0; if (!S.viejos[c0.wa_id]) S.desdeFila[c0.wa_id] = r.desde || 2; }
+    setTimeout(preCargar, 300); // el que sigue
+  }, function () { S.precargando = false; });
+}
+function chatSel() { for (var i = 0; i < S.chats.length; i++) if (S.chats[i].wa_id === S.sel) return S.chats[i]; return null; }
+function pintarChats() {
+  try { marcarResumen(); } catch (e) {}
+  var q = $('buscar').value.toLowerCase().trim();
+  var lista = S.chats.filter(function (c) {
+    if (S.filtro === 'humano' && c.estado !== 'humano') return false;
+    if (S.filtro === 'bot' && c.estado !== 'bot') return false;
+    if (S.filtro === 'noleidos' && !c.no_leidos) return false;
+    if (S.filtroEt && c.etiqueta !== S.filtroEt) return false;
+    if (!q) return true;
+    return (c.nombre + ' ' + c.wa_id + ' ' + c.zona + ' ' + c.ficha).toLowerCase().indexOf(q) >= 0;
+  });
+  if (!lista.length) { $('chats').innerHTML = '<div class="vacio" style="padding:2rem">Sin chats.</div>'; return; }
+  $('chats').innerHTML = lista.map(function (c) {
+    return '<div class="chat' + (c.wa_id === S.sel ? ' sel' : '') + (c.etiqueta ? ' et ' + etClase(c.etiqueta) : '') + '" data-wa="' + esc(c.wa_id) + '">' +
+      '<div class="av">' + esc(iniciales(c.nombre || c.wa_id)) + '</div><div class="ci">' +
+      '<div class="fila"><span class="nom">' + esc(c.nombre || '+' + c.wa_id) + '</span><span class="hora">' + hora(c.ultimo_ts) + '</span></div>' +
+      '<div class="fila"><span class="ult">' + esc(c.ultimo_texto) + '</span>' + (c.no_leidos ? '<span class="badge">' + c.no_leidos + '</span>' : '') + '</div>' +
+      '<div class="tags"><span class="tag ' + (c.estado === 'humano' ? 'humano">Equipo' : 'bot">Bot') + '</span>' +
+      (c.etiqueta ? '<span class="tag et ' + etClase(c.etiqueta) + '">' + esc(c.etiqueta) + '</span>' : '') +
+      (c.zona ? '<span class="tag tramite">' + esc(c.zona) + '</span>' : '') +
+      (c.origen ? '<span class="tag">' + esc(c.origen) + '</span>' : '') + '</div>' +
+      '</div></div>';
+  }).join('');
+}
+$('chats').addEventListener('click', function (e) {
+  var el = e.target.closest('.chat');
+  if (el) abrir(el.getAttribute('data-wa'));
+});
+$('buscar').addEventListener('input', pintarChats);
+$('tabs').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  S.filtro = b.getAttribute('data-f');
+  Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x === b); });
+  pintarChats();
+});
+
+/* ---------- Borrador por chat: lo que quedó escrito sin mandar vuelve al volver a ese chat (también después de recargar) ---------- */
+var BORR = {};
+try { BORR = JSON.parse(localStorage.getItem('hubBorradores') || '{}') || {}; } catch (e) { BORR = {}; }
+function guardarBorrador(wa) {
+  if (!wa) return;
+  var t = $('texto').value;
+  if (t.trim()) BORR[wa] = { t: t, ts: Date.now() }; else delete BORR[wa];
+  var ks = Object.keys(BORR).filter(function (k) { return Date.now() - (Number(BORR[k].ts) || 0) < 7 * 864e5; }) // como mucho 7 días y 50 chats
+    .sort(function (a, b) { return BORR[b].ts - BORR[a].ts; }).slice(0, 50), quedan = {};
+  ks.forEach(function (k) { quedan[k] = BORR[k]; }); BORR = quedan;
+  try { localStorage.setItem('hubBorradores', JSON.stringify(BORR)); } catch (e) {}
+}
+function ponerBorrador(wa) { var b = BORR[wa]; $('texto').value = b ? b.t : ''; try { ajustar(); } catch (e) {} $('sugerido').hidden = true; }
+$('texto').addEventListener('input', function () { clearTimeout(S.tBorr); var w = S.sel; S.tBorr = setTimeout(function () { if (S.sel === w) guardarBorrador(w); }, 400); });
+window.addEventListener('pagehide', function () { guardarBorrador(S.sel); });
+
+/* ---------- Conversación ---------- */
+function abrir(wa) {
+  var antes = S.sel;
+  if (antes && antes !== wa) { clearTimeout(S.tBorr); guardarBorrador(antes); } // lo escrito queda en su chat
+  S.sel = wa; S.av24 = null; S.ultimoEsPaciente = false; S.ultimoMsgsKey = ''; S.msgs = []; $('panel').hidden = true; $('resumen').hidden = true;
+  $('app').classList.add('abierto');
+  $('convTop').hidden = false; $('enviar').hidden = false; $('err').hidden = true;
+  var enMem = S.cacheMsgs[wa];
+  if (enMem) { pintarMsgs(conViejos(wa, enMem)); $('msgs').scrollTop = $('msgs').scrollHeight; S.ultimoEsPaciente = enMem.length && enMem[enMem.length - 1].dir === 'in'; S.ultimoMsgsKey = enMem.length + '|' + (enMem.length ? enMem[enMem.length - 1].id + enMem[enMem.length - 1].estado : ''); } // al instante lo que ya había; abajo se actualiza
+  else $('msgs').innerHTML = '<div class="vacio">Cargando…</div>';
+  pintarCabecera(); pintarChats(); pintarRapidas();
+  var cL = chatSel(); if (cL && cL.no_leidos) run('hubMarcarLeido', [wa], function () {}, function () {}); // en paralelo: no demora la carga
+  cargarMsgs(true);
+  if (antes !== wa) ponerBorrador(wa);
+}
+$('volver').addEventListener('click', function () { clearTimeout(S.tBorr); guardarBorrador(S.sel); $('app').classList.remove('abierto'); S.sel = null; pintarChats(); });
+
+function pintarCabecera() {
+  var c = chatSel(); if (!c) return;
+  $('convAv').textContent = iniciales(c.nombre || c.wa_id);
+  $('convNom').textContent = c.nombre || '+' + c.wa_id;
+  $('convDet').innerHTML = '<a class="tel" href="https://wa.me/' + esc(c.wa_id) + '" target="_blank" rel="noopener" title="Abrir en WhatsApp">+' + esc(c.wa_id) + '</a>' +
+    [c.zona, c.ficha, c.origen].filter(Boolean).map(function (x) { return ' · ' + esc(x); }).join('');
+  $('btnEstado').textContent = c.estado === 'humano' ? 'Devolver al bot' : 'Tomar el chat';
+  pintarEtBoton(c);
+  $('btnSeguirFicha').hidden = !/ficha incompleta|sin ficha en la hoja/.test(c.ficha || '');
+  $('btnPriv').hidden = c.consentimiento !== false; avisoBot();
+  pintarResponder();
+  var cerrada = !(c.ventana_ms > 0);
+  $('aviso').hidden = !cerrada;
+  $('aviso').textContent = cerrada ? 'Pasaron más de 24 h desde el último mensaje del paciente: se manda un aviso con el botón «Sí, continuar» (Meta lo cobra) y tu mensaje queda en cola: sale solo cuando el paciente responda.' : '';
+  $('btnEnviar').disabled = false; $('btnFirma').disabled = false; $('texto').disabled = false; $('btnPulir').disabled = false; $('micMsg').disabled = cerrada;
+  $('btnEnviar').querySelector('small').textContent = cerrada ? 'Con aviso, como:' : 'Enviar como:';
+  pintarAviso24(c);
+}
+function pintarResponder() { // solo con el chat en manos del equipo, lo último del paciente y la ventana abierta
+  var c = chatSel(); if (!c) return;
+  $('btnResponder').hidden = !(c.estado === 'humano' && S.ultimoEsPaciente && c.ventana_ms > 0);
+  avisoBot();
+  pintarHintReac(c);
+}
+/** Recordatorio en gris: lo último es del paciente y se puede contestar con una reacción (con el bot activo, o un mensaje corto sin pregunta). */
+function pintarHintReac(c) {
+  var u = (S.msgs || [])[(S.msgs || []).length - 1], txt = u ? String(u.texto || '') : '';
+  var corto = txt.length > 0 && txt.length <= 60 && txt.indexOf('?') < 0;
+  var yaReac = u && (REAC_LOCAL[u.id] || /^reac:/.test(String(u.estado || '')));
+  $('hintReac').hidden = !(c && c.ventana_ms > 0 && S.ultimoEsPaciente && u && u.dir === 'in' && !yaReac && (c.estado !== 'humano' || corto));
+}
+/** Punto verde en «Bot ▾» cuando adentro hay algo para hacer (que responda el bot o seguir la ficha). */
+function avisoBot() { $('btnDropBot').classList.toggle('aviso', !$('btnResponder').hidden || !$('btnSeguirFicha').hidden || !$('btnPriv').hidden); }
+$('btnResponder').addEventListener('click', function () {
+  var c = chatSel(); if (!c) return;
+  var b = $('btnResponder'), txt = b.textContent;
+  b.disabled = true; b.textContent = 'Respondiendo…'; mostrarError('');
+  run('hubDevolverResponder', [c.wa_id], function (r) {
+    b.disabled = false; b.textContent = txt;
+    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo.'); return; }
+    c.estado = 'bot'; S.ultimoEsPaciente = false; pintarCabecera(); cargarChats(); cargarMsgs(true);
+  }, function () { b.disabled = false; b.textContent = txt; mostrarError('No se pudo.'); });
+});
+$('btnPriv').addEventListener('click', function () {
+  var c = chatSel(); if (!c) return;
+  var b = $('btnPriv'), txt = b.textContent;
+  b.disabled = true; b.textContent = 'Enviando…'; mostrarError('');
+  run('hubEnviarPrivacidad', [c.wa_id], function (r) {
+    b.disabled = false; b.textContent = txt;
+    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo mandar.'); return; }
+    b.textContent = '✓ Enviado'; setTimeout(function () { b.textContent = txt; }, 2500);
+    c.estado = 'bot'; pintarCabecera(); cargarChats(); cargarMsgs(true);
+  }, function () { b.disabled = false; b.textContent = txt; mostrarError('No se pudo mandar.'); });
+});
+$('btnSeguirFicha').addEventListener('click', function () {
+  var c = chatSel(); if (!c) return;
+  var b = $('btnSeguirFicha'), txt = b.textContent;
+  b.disabled = true; b.textContent = 'Enviando…'; mostrarError('');
+  run('hubSeguirFicha', [c.wa_id], function (r) {
+    b.disabled = false; b.textContent = txt;
+    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo mandar.'); return; }
+    b.textContent = '✓ Enviado'; setTimeout(function () { b.textContent = txt; }, 2500);
+    c.estado = 'bot'; pintarCabecera(); cargarChats(); cargarMsgs(true);
+  }, function () { b.disabled = false; b.textContent = txt; mostrarError('No se pudo mandar.'); });
+});
+/* ---------- Etiquetas: una por chat, desde la lista desplegable ---------- */
+S.etiquetas = ['Pendiente Pablo', 'Pendiente Natalia', 'Listo', 'Revisar Dra.']; S.filtroEt = '';
+function etClase(e) { return 'et-' + String(e || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+function pintarEtiquetas() {
+  var f = $('filtroEt'), v = S.filtroEt;
+  f.innerHTML = '<option value="">🏷 Etiqueta</option>' + S.etiquetas.map(function (e) { return '<option value="' + esc(e) + '"' + (e === v ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('');
+  f.classList.toggle('on', !!v);
+  var c = chatSel(); if (c) pintarEtBoton(c);
+}
+function pintarEtBoton(c) {
+  var b = $('btnEt'), e = c.etiqueta || '';
+  b.textContent = '🏷 ' + (e || 'Etiqueta') + ' ▾';
+  b.className = 'btn' + (e ? ' et ' + etClase(e) : '');
+  $('dropEt').innerHTML = S.etiquetas.map(function (x) { return '<button data-et="' + esc(x) + '"' + (x === e ? ' class="marcada"' : '') + '>' + esc(x) + '</button>'; }).join('') +
+    (e ? '<button data-et="">✕ Quitar etiqueta</button>' : '');
+}
+$('dropEt').addEventListener('click', function (ev) {
+  var x = ev.target.closest('button'); if (!x) return;
+  cerrarDrops();
+  var c = chatSel(); if (!c) return;
+  var nueva = x.getAttribute('data-et'), antes = c.etiqueta || '';
+  if (nueva === antes) return;
+  var wa = c.wa_id, p = { e: nueva, ts: Date.now(), ok: false }; S.etPend[wa] = p;
+  c.etiqueta = nueva; c.revisar_dra = nueva === 'Revisar Dra.'; pintarCabecera(); pintarChats(); // se ve al instante; si falla se deshace
+  var buscar = function () { return (S.chats || []).filter(function (x) { return x.wa_id === wa; })[0] || c; };
+  var volver = function (msg) {
+    if (S.etPend[wa] !== p) return; // ya se eligió otra después
+    delete S.etPend[wa];
+    var cc = buscar(); cc.etiqueta = antes; cc.revisar_dra = antes === 'Revisar Dra.'; pintarCabecera(); pintarChats(); mostrarError(msg || 'No se pudo cambiar la etiqueta.');
+  };
+  var intentar = function (n) {
+    run('hubSetEtiqueta', [wa, nueva], function (r) {
+      if (r && r.ok) { p.ok = true; p.ts = Date.now(); return; }
+      if (r && r.error) return volver(r.error);
+      if (n < 2) return setTimeout(function () { intentar(n + 1); }, 1500); volver();
+    }, function (e) { if (n < 2) return setTimeout(function () { intentar(n + 1); }, 1500); volver(e && e.message); });
+  };
+  intentar(1);
+});
+$('filtroEt').addEventListener('change', function () { S.filtroEt = this.value; this.classList.toggle('on', !!this.value); pintarChats(); });
+run('hubEtiquetas', [], function (l) { if (l && l.length) { S.etiquetas = l; pintarEtiquetas(); } });
+pintarEtiquetas();
+$('btnEstado').addEventListener('click', function () {
+  var c = chatSel(); if (!c) return;
+  var nuevo = c.estado === 'humano' ? 'bot' : 'humano';
+  $('btnEstado').disabled = true;
+  run('hubSetEstado', [c.wa_id, nuevo], function () { $('btnEstado').disabled = false; c.estado = nuevo; pintarCabecera(); pintarChats(); }, function () { $('btnEstado').disabled = false; });
+});
+
+function cargarMsgs(scroll) {
+  if (!S.sel) return;
+  if (S.cargandoMsgs && Date.now() - (S.cargandoDesde || 0) < 20000) return; // si una lectura quedó colgada más de 20 s, se reintenta
+  S.cargandoMsgs = true; S.cargandoDesde = Date.now();
+  var wa = S.sel;
+  run('hubMessages', [wa, true], function (r) {
+    S.cargandoMsgs = false;
+    var msgs = (r && r.msgs) || [];
+    if (r && r.msgs) { if (!S.viejos[wa]) S.desdeFila[wa] = r.desde || 2; S.cacheMsgs[wa] = msgs; var cC = null; S.chats.forEach(function (x) { if (x.wa_id === wa) cC = x; }); S.cacheTs[wa] = cC ? cC.ultimo_ts || 0 : 0; }
+    if (wa !== S.sel) return;
+    var key = msgs.length + '|' + (msgs.length ? msgs[msgs.length - 1].id + msgs[msgs.length - 1].estado : '');
+    if (key === S.ultimoMsgsKey && !pend.some(function (p) { return p.wa === wa; })) return;
+    S.ultimoMsgsKey = key;
+    var box = $('msgs');
+    var abajo = scroll || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    pintarMsgs(conViejos(wa, msgs));
+    S.ultimoEsPaciente = msgs.length && msgs[msgs.length - 1].dir === 'in';
+    pintarResponder();
+    if (abajo) box.scrollTop = box.scrollHeight;
+    var c = chatSel(); if (c && c.no_leidos) { c.no_leidos = 0; pintarChats(); run('hubMarcarLeido', [wa], function () {}, function () {}); } // llegó algo con el chat abierto: leído
+  }, function () { S.cargandoMsgs = false; });
+}
+function tilde(e) { return e === 'read' ? ' ✓✓' : e === 'delivered' ? ' ✓✓' : e === 'sent' ? ' ✓' : e === 'failed' ? ' ⚠ no enviado' : ''; }
+/* ---------- Fotos: miniatura automática y popup ---------- */
+var THUMBS = {}, FALLA = {}, FULL = {}, FULL_ORDEN = [], QUIERE = {}, DIMS = {}, cargandoMini = false;
+var FOTOS_AUTO = 5;   // solo las últimas fotos del chat se bajan solas; las demás con el botón
+function cargarMinis() {
+  if (cargandoMini) return;
+  var ph = $('msgs').querySelector('.mini-ph[data-thumb]');
+  if (!ph) return;
+  var id = ph.getAttribute('data-thumb');
+  cargandoMini = true;
+  var fin = function (ok) {
+    cargandoMini = false;
+    if (!ok) FALLA[id] = true;
+    if (S.sel) renderPend();
+  };
+  run('hubMedia', [id], function (r) {
+    if (!r || !r.ok || r.url || !/^image\//.test(r.mime || '')) { fin(false); return; }
+    var src = 'data:' + r.mime + ';base64,' + r.data, im = new Image();
+    im.onload = function () {
+      try {
+        var k = Math.min(1, 240 / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        THUMBS[id] = cv.toDataURL('image/jpeg', 0.7);
+        var kd = Math.min(1, 120 / Math.max(im.width, im.height));
+        DIMS[id] = [Math.max(1, Math.round(im.width * kd)), Math.max(1, Math.round(im.height * kd))];   // el alto queda reservado antes de que la imagen termine de dibujarse
+      } catch (e) { THUMBS[id] = src; }
+      guardarFull(id, src);
+      fin(true);
+    };
+    im.onerror = function () { fin(false); };
+    im.src = src;
+  }, function () { fin(false); });
+}
+function guardarFull(id, src) {   // se guardan pocas fotos grandes para no llenar la memoria
+  if (!FULL[id]) FULL_ORDEN.push(id);
+  FULL[id] = src;
+  while (FULL_ORDEN.length > 4) delete FULL[FULL_ORDEN.shift()];
+}
+function cerrarVisor() { var v = $('visor'); if (v) v.remove(); }
+function abrirVisor(id) {
+  cerrarVisor();
+  var v = document.createElement('div'); v.id = 'visor'; v.className = 'visor';
+  v.innerHTML = '<div class="caja"><button class="x" type="button" aria-label="Cerrar">✕</button><span class="vcont">Cargando…</span></div>';
+  v.addEventListener('click', function (e) { if (e.target === v || e.target.classList.contains('x')) cerrarVisor(); });
+  document.body.appendChild(v);
+  var poner = function (src) {
+    var c = v.querySelector('.vcont'); if (!c) return;
+    var im = document.createElement('img'); im.src = src; c.replaceWith(im);
+  };
+  if (FULL[id]) { poner(FULL[id]); return; }
+  run('hubMedia', [id], function (r) {
+    var c = v.querySelector('.vcont');
+    if (!r || !r.ok) { if (c) c.textContent = (r && r.error) || 'No se pudo abrir la foto.'; return; }
+    if (r.url) { if (c) c.innerHTML = 'Pesa ' + r.mb + ' MB: <a href="' + esc(r.url) + '" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">abrirla en Drive</a>'; return; }
+    var src = 'data:' + r.mime + ';base64,' + r.data;
+    guardarFull(id, src); poner(src);
+  }, function () { var c = v.querySelector('.vcont'); if (c) c.textContent = 'No se pudo abrir la foto.'; });
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarVisor(); });
+
+var REACCIONES = ['👍', '❤️', '🙏', '😊'], REAC_LOCAL = {};   // REAC_LOCAL: lo que se tocó y todavía no volvió del servidor
+function conFirma_(t) { return esc(t).replace(/^\*([^*\n]+)\*\n\n/, '<b>$1</b>\n\n'); }   // la firma "*Natalia*" se ve en negrita, como en WhatsApp
+function pintarMsgs(msgs) {
+  S.msgs = msgs;
+  // 1) los pendientes confirmados se borran recién cuando el servidor devuelve su mismo id
+  var ids = {};
+  msgs.forEach(function (m) { if (m.id) ids[m.id] = true; });
+  pend = pend.filter(function (p) {
+    if (p.estado !== 'ok') return true;
+    if (p.wid && ids[p.wid]) return false;
+    return Date.now() - p.listo < 120000;
+  });
+  // 2) ventana "ya escrito pero sin respuesta": se oculta (no se borra), uno a uno
+  var tomados = {};
+  var yaEnServidor = function (p) {
+    if (p.estado !== 'enviando') return false;
+    for (var i = 0; i < msgs.length; i++) {
+      var m = msgs[i];
+      if (!tomados[i] && !confirmados[m.id] && m.dir === 'out' && m.texto === p.texto && Number(m.ts) >= p.ts - 60000) { tomados[i] = true; return true; }
+    }
+    return false;
+  };
+  var mios = pend.filter(function (p) { return p.wa === S.sel && !yaEnServidor(p); });
+  if (!msgs.length && !mios.length) { $('msgs').innerHTML = '<div class="vacio">Sin mensajes.</div>'; return; }
+  var dia = '', html = '', auto = {}, nf = 0;
+  for (var q = msgs.length - 1; q >= 0 && nf < FOTOS_AUTO; q--) if (msgs[q].media_id && msgs[q].tipo === 'image') { auto[msgs[q].media_id] = true; nf++; }
+  msgs.forEach(function (m) {
+    var d = new Date(m.ts).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (d !== dia) { dia = d; html += '<div class="dia">' + esc(d) + '</div>'; }
+    var cls = 'm ' + (m.dir === 'in' ? 'in' : 'out') + (m.autor === 'bot' ? ' bot' : '') + (m.estado === 'failed' ? ' fail' : '');
+    var quien = m.dir === 'in' ? '' : (m.autor === 'bot' ? 'Bot' : 'Equipo');
+    var media = '';
+    if (m.media_id && m.tipo === 'image') {
+      var mid = esc(m.media_id);
+      media = THUMBS[m.media_id] ? '<img class="mini" ' + (DIMS[m.media_id] ? 'width="' + DIMS[m.media_id][0] + '" height="' + DIMS[m.media_id][1] + '" ' : '') + 'data-full="' + mid + '" src="' + THUMBS[m.media_id] + '" alt="Foto, tocar para agrandar">'
+        : FALLA[m.media_id] ? '<div class="mini-err"><button class="btn" data-reint="' + mid + '">No se pudo cargar la foto. Reintentar</button></div>'
+        : (auto[m.media_id] || QUIERE[m.media_id]) ? '<div class="mini-ph" data-thumb="' + mid + '">Cargando foto…</div>'
+        : '<div><button class="btn prim" data-ver="' + mid + '">Ver foto</button></div>';
+    } else if (m.media_id) {
+      media = '<div><button class="btn" data-media="' + esc(m.media_id) + '" data-tipo="' + esc(m.tipo) + '">Ver ' + (m.tipo === 'audio' ? 'audio' : 'archivo') + '</button></div>';
+    }
+    var reac = m.dir === 'in' ? (REAC_LOCAL[m.id] !== undefined ? REAC_LOCAL[m.id] : (String(m.estado || '').match(/^reac:(.+)$/) || [])[1] || '') : '';
+    var puedeReac = m.dir === 'in' && m.id && /^wamid\./.test(m.id);
+    html += '<div class="' + cls + '">' + (quien ? '<div class="quien">' + quien + '</div>' : '') +
+      (m.dir === 'out' && m.texto ? conFirma_(m.texto) : esc(m.texto || (m.media_id ? '' : '[' + m.tipo + ']'))) + media +
+      (reac ? '<div><span class="reacv" title="Reacción del consultorio">' + esc(reac) + '</span></div>' : '') +
+      (puedeReac && S.reacAbierta === m.id ? '<div class="reacbar">' + REACCIONES.map(function (e) { return '<button data-emo="' + e + '" data-rid="' + esc(m.id) + '">' + e + '</button>'; }).join('') + (reac ? '<button class="quitar" data-emo="" data-rid="' + esc(m.id) + '">sacar</button>' : '') + '</div>' : '') +
+      '<div class="meta">' + (puedeReac ? '<button class="reacbtn" data-reac="' + esc(m.id) + '" title="Reaccionar con un emoji (no se cobra como mensaje)">☺</button>' : '') + new Date(m.ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) + (m.dir === 'out' ? tilde(m.estado) : '') + '</div></div>';
+  });
+  mios.forEach(function (p) {
+    var meta = new Date(p.ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) +
+      (p.estado === 'error' ? ' <span style="color:var(--rojo)">no enviado · </span><button class="reintentar" data-pend="' + p.id + '">reintentar</button>'
+        : p.estado === 'ok' ? ' ✓' : ' <span class="tick sending">🕓 enviando</span>');
+    html += '<div class="m out pend' + (p.estado === 'error' ? ' fail' : '') + '"><div class="quien">Equipo</div>' + conFirma_(p.texto) + '<div class="meta">' + meta + '</div></div>';
+  });
+  var hayAntes = (S.desdeFila[S.sel] || 2) > 2;
+  $('msgs').innerHTML = (hayAntes ? '<button class="antes" id="btnAntes" title="Trae los mensajes más viejos de este chat">⬆ Cargar mensajes anteriores</button>' : (S.viejos[S.sel] ? '<div class="vacio" style="font-size:.8rem">Principio de la charla.</div>' : '')) + html;
+  cargarMinis();
+}
+function renderPend() {
+  var box = $('msgs');
+  var abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  pintarMsgs(S.msgs);
+  if (abajo) {
+    box.scrollTop = box.scrollHeight;
+    Array.prototype.forEach.call(box.querySelectorAll('img.mini'), function (im) {   // por si alguna imagen termina de cargar después
+      if (!im.complete) im.addEventListener('load', function () { box.scrollTop = box.scrollHeight; });
+    });
+  }
+}
+$('msgs').addEventListener('click', function (e) {
+  var ra = e.target.closest('button[data-reac]');
+  if (ra) { var rid = ra.getAttribute('data-reac'); S.reacAbierta = S.reacAbierta === rid ? '' : rid; renderPend(); return; }
+  var re = e.target.closest('button[data-emo]');
+  if (re) {
+    var mid2 = re.getAttribute('data-rid'), emo = re.getAttribute('data-emo'), antes = REAC_LOCAL[mid2];
+    REAC_LOCAL[mid2] = emo; S.reacAbierta = ''; renderPend(); mostrarError('');
+    run('hubReaccionar', [S.sel, mid2, emo], function (r) {
+      if (!r || !r.ok) { if (antes === undefined) delete REAC_LOCAL[mid2]; else REAC_LOCAL[mid2] = antes; renderPend(); mostrarError((r && r.error) || 'No se pudo reaccionar.'); return; }
+      S.ultimoMsgsKey = ''; cargarMsgs(false);
+    }, function () { delete REAC_LOCAL[mid2]; renderPend(); mostrarError('No se pudo reaccionar.'); });
+    return;
+  }
+  var rb = e.target.closest('button[data-pend]');
+  if (rb) {
+    var id = Number(rb.getAttribute('data-pend'));
+    pend.forEach(function (p) { if (p.id === id) p.estado = 'cola'; });
+    renderPend(); procesarCola();
+    return;
+  }
+  var mini = e.target.closest('img.mini[data-full]');
+  if (mini) { abrirVisor(mini.getAttribute('data-full')); return; }
+  var vf = e.target.closest('button[data-ver]');
+  if (vf) { QUIERE[vf.getAttribute('data-ver')] = true; renderPend(); return; }
+  var rt = e.target.closest('button[data-reint]');
+  if (rt) { delete FALLA[rt.getAttribute('data-reint')]; renderPend(); return; }
+  var b = e.target.closest('button[data-media]'); if (!b) return;
+  b.disabled = true; b.textContent = 'Cargando…';
+  run('hubMedia', [b.getAttribute('data-media')], function (r) {
+    if (!r || !r.ok) { b.textContent = (r && r.error) || 'No se pudo abrir'; return; }
+    if (r.url) { var a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '📎 Abrir en Drive (' + r.mb + ' MB)'; b.replaceWith(a); return; }
+    var src = 'data:' + r.mime + ';base64,' + r.data, el;
+    if (/^image\//.test(r.mime)) { el = document.createElement('img'); el.src = src; }
+    else if (/^audio\//.test(r.mime)) { el = document.createElement('audio'); el.controls = true; el.src = src; }
+    else if (/^video\//.test(r.mime)) { el = document.createElement('video'); el.controls = true; el.src = src; }
+    else { el = document.createElement('a'); el.href = src; el.download = 'archivo'; el.textContent = 'Descargar archivo'; }
+    b.replaceWith(el);
+  }, function () { b.disabled = false; b.textContent = 'Reintentar'; });
+});
+
+/* ---------- Enviar ---------- */
+function mostrarError(t) { $('err').textContent = t || ''; $('err').hidden = !t; }
+var AVISO_PEDIDOS = [['derivacion_especialista', 'su derivación a especialista'], ['insumos', 'su solicitud de pañales'], ['estudios', 'su solicitud de estudios'], ['primera_vez', 'su turno de primera vez']];
+var AVISO_OTROS = { receta: 'su solicitud de receta', otra_orden: 'su solicitud de orden', traslado: 'su solicitud de traslado', control: 'su turno de control', ficha_clinica: 'su ficha médica', padron_diabeticos: 'su inscripción de diabetes', otra_consulta: 'su consulta' };
+function pedidoAviso24() { var v = $('aviso24ped').value; return v === '__otro' ? $('aviso24otro').value.replace(/\s+/g, ' ').trim() : v; }
+function pintarAviso24(c) { // subventana dentro del chat: no tapa la lista de la izquierda; reemplaza a la caja de abajo
+  var box = $('aviso24'), cerrada = !!c && !(c.ventana_ms > 0);
+  $('enviar').hidden = true; // la caja de abajo no se usa nunca con la ventana cerrada; el selector «Enviar como» se muda a la subventana
+  (cerrada ? $('aviso24acc') : $('enviar')).appendChild($('split'));
+  $('enviar').hidden = cerrada;
+  if (cerrada) $('rapidas').hidden = true; else if (S.cerrado24) pintarRapidas();
+  S.cerrado24 = cerrada;
+  $('aviso').classList.toggle('reabrir', cerrada);
+  if (!cerrada) { box.hidden = true; return; }
+  $('aviso').textContent = 'Pasaron más de 24 h desde el último mensaje del paciente. Tocá acá para escribirle con aviso.';
+  if (S.av24 !== c.wa_id) {
+    S.av24 = c.wa_id; S.av24sucio = false;
+    var sel = $('aviso24ped'), otro = $('aviso24otro');
+    sel.innerHTML = '<option value="">Sin especificar (genérico)</option>' + AVISO_PEDIDOS.map(function (p) { return '<option value="' + esc(p[1]) + '">' + esc(p[1].replace(/^su /, '').replace(/^./, function (x) { return x.toUpperCase(); })) + '</option>'; }).join('') + '<option value="__otro">Otro…</option>';
+    var m = AVISO_PEDIDOS.filter(function (p) { return p[0] === c.tramite; })[0];
+    if (m) { sel.value = m[1]; otro.value = ''; } else if (AVISO_OTROS[c.tramite]) { sel.value = '__otro'; otro.value = AVISO_OTROS[c.tramite]; } else { sel.value = ''; otro.value = ''; }
+    $('aviso24msg').checked = true; $('aviso24listo').checked = false;
+    $('aviso24otrobox').hidden = sel.value !== '__otro';
+    $('aviso24txt').value = '';
+    box.hidden = false;
+  }
+  if (!S.av24sucio && $('texto').value.trim()) { $('aviso24txt').value = $('texto').value; $('texto').value = ''; } // mensaje armado por link (&texto=)
+  var cola = !!c.cola;
+  if (cola) $('aviso24msg').checked = true;
+  if (cola) $('aviso24listo').checked = false;
+  var listo = $('aviso24listo').checked;
+  $('aviso24listochk').hidden = cola;
+  $('aviso24chk').hidden = cola || listo;
+  var conMsg = $('aviso24msg').checked || listo;
+  $('aviso24msgbox').hidden = !conMsg; $('aviso24warn').hidden = conMsg; $('split').hidden = !conMsg; $('aviso24solo').hidden = conMsg;
+  $('aviso24sel').hidden = cola;
+  $('aviso24lbl').textContent = cola ? 'El aviso ya se mandó. Esto se suma a la cola y sale cuando el paciente responda.' : listo ? 'Qué está listo (sale ahora, adentro de la plantilla, en un solo mensaje)' : 'Tu mensaje (sale cuando el paciente responda)';
+  actualizarAviso24();
+}
+function actualizarAviso24() { $('btnEnviar').disabled = ($('aviso24msg').checked || $('aviso24listo').checked) && !$('aviso24txt').value.trim(); vista24(); }
+/** Vista previa de la subventana: el aviso con su botón, la respuesta del paciente y el mensaje que sale después. */
+function vista24() {
+  var c = chatSel(), box = $('aviso24prev'); if (!c || !box || $('aviso24').hidden) return;
+  if (!S.avisoTxt) { if (!S.avisoTxtPedido) { S.avisoTxtPedido = true; run('hubAvisoTxt', [], function (r) { S.avisoTxt = r || { pedido: '', gen: '' }; vista24(); }, function () { S.avisoTxtPedido = false; }); } box.innerHTML = '<div class="nota">Cargando…</div>'; return; }
+  var conMsg = $('aviso24msg').checked, t = $('aviso24txt').value.trim();
+  var msg = t ? conFirma_(prefijoFirma() + t) : '<i style="color:var(--suave)">(tu mensaje)</i>';
+  if (c.cola) { box.innerHTML = '<div class="titulo">El aviso ya le llegó: esto sale cuando responda</div><div class="burb">' + msg + '</div>'; return; }
+  if ($('aviso24listo').checked) {
+    var plano = t ? esc(t.replace(/\s*[\r\n\t]+\s*/g, ' ').replace(/\*/g, '').replace(/ {2,}/g, ' ')) : '<i style="color:var(--suave)">(tu mensaje)</i>';
+    var base = String(S.avisoTxt.listo || 'Hola, le escribimos del consultorio de la Dra. Angel por {{1}}. {{2}}\n\nSi tiene alguna duda, puede responder este mensaje.');
+    box.innerHTML = '<div class="burb">' + esc(base).replace('{{1}}', esc(pedidoAviso24() || 'su solicitud')).replace('{{2}}', plano) + '</div><div class="nota">Un solo mensaje y listo: no espera que toque ningún botón. La firma no va (la plantilla no deja renglones aparte).</div>';
+    return;
+  }
+  var ped = pedidoAviso24(), aviso = ped ? String(S.avisoTxt.pedido || '').replace('{{1}}', ped) : String(S.avisoTxt.gen || '');
+  var mb = aviso.match(/\[([^\]]+)\]\s*$/), boton = mb ? mb[1] : 'Sí, continuar'; aviso = aviso.replace(/\s*\[[^\]]+\]\s*$/, '');
+  box.innerHTML = '<div class="burb">' + esc(aviso) + '<div class="boton">' + esc(boton) + '</div></div>' +
+    (conMsg ? '<div class="burb pac">' + esc(boton) + '</div><div class="burb">' + msg + '</div><div class="nota">Si responde con otra cosa en vez de tocar el botón, igual le llega tu mensaje.</div>'
+      : '<div class="nota">Sin mensaje: cuando toque el botón no le llega nada hasta que le escribas.</div>');
+}
+$('aviso24msg').addEventListener('change', function () { pintarAviso24(chatSel()); });
+$('aviso24listo').addEventListener('change', function () { pintarAviso24(chatSel()); actualizarAviso24(); });
+$('aviso24solo').addEventListener('click', enviar);
+$('aviso24txt').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } });
+$('aviso24txt').addEventListener('input', function () { S.av24sucio = true; actualizarAviso24(); });
+$('aviso24ped').addEventListener('change', function () { $('aviso24otrobox').hidden = this.value !== '__otro'; vista24(); });
+$('aviso24otro').addEventListener('input', vista24);
+$('aviso24x').addEventListener('click', function () { $('aviso24').hidden = true; });
+$('aviso24i').addEventListener('click', function () { this.classList.toggle('abierto'); });
+$('aviso').addEventListener('click', function () { if ($('aviso').classList.contains('reabrir')) { $('aviso24').hidden = false; vista24(); } });
+function enviar() {
+  var cs = chatSel();
+  if (cs && !(cs.ventana_ms > 0)) { // pasaron 24 h: único camino, la subventana
+    if ($('aviso24listo').checked && !cs.cola) { var tl = $('aviso24txt').value.trim(); if (!tl || !S.sel) return; enviarListo(tl, pedidoAviso24()); return; }
+    var ta = $('aviso24msg').checked ? $('aviso24txt').value.trim() : ''; if ((!ta && $('aviso24msg').checked) || !S.sel) return;
+    $('aviso24').hidden = true; enviarConAviso(ta, pedidoAviso24()); return;
+  }
+  var t = $('texto').value.trim(); if (!t || !S.sel) return;
+  enviarLibre(t);
+}
+function enviarConAviso(t, pedido) {
+  {
+    var b = $('btnEnviar'); b.disabled = true; mostrarError('');
+    var tx = t ? prefijoFirma() + t : ''; // sale solo cuando el paciente responda al aviso
+    run('hubSendPlantilla', [S.sel, tx, pedido || '', quienFirma()], function (r) {
+      b.disabled = false;
+      if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo enviar.'); return; }
+      $('aviso24txt').value = ''; S.av24sucio = false; S.ultimoMsgsKey = ''; cargarMsgs(false); cargarChats();
+    }, function () { b.disabled = false; mostrarError('No se pudo enviar.'); });
+  }
+}
+/** Pasadas las 24 h y ya está hecho: un solo mensaje con la plantilla gestion_lista (sin «Sí, continuar» ni mensaje en cola). */
+function enviarListo(t, pedido) {
+  var b = $('btnEnviar'); b.disabled = true; mostrarError('');
+  run('hubSendListo', [S.sel, t, pedido || '', quienFirma()], function (r) {
+    b.disabled = false;
+    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo enviar.'); return; }
+    $('aviso24').hidden = true; $('aviso24txt').value = ''; $('aviso24listo').checked = false; S.av24sucio = false; S.ultimoMsgsKey = ''; cargarMsgs(false); cargarChats();
+  }, function () { b.disabled = false; mostrarError('No se pudo enviar.'); });
+}
+function enviarLibre(t) {
+  $('texto').value = ''; ajustar(); mostrarError(''); $('sugerido').hidden = true;   // la caja se vacía ya: no hay doble envío
+  clearTimeout(S.tBorr); guardarBorrador(S.sel); // mandado: se borra el borrador de este chat
+  pend.push({ id: ++pendN, wa: S.sel, texto: prefijoFirma() + t, quien: quienFirma(), ts: Date.now(), estado: 'cola' });
+  var box = $('msgs'); pintarMsgs(S.msgs); box.scrollTop = box.scrollHeight;
+  procesarCola();
+}
+function procesarCola() {
+  if (sending) return;
+  var primero = pend.filter(function (x) { return x.estado === 'cola'; })[0];
+  if (!primero) return;
+  var wa = primero.wa;
+  var lote = pend.filter(function (x) { return x.estado === 'cola' && x.wa === wa; });
+  sending = true;
+  lote.forEach(function (x) { x.estado = 'enviando'; });
+  var cerrado = false, reloj;
+  var listo = function (res, errGeneral) {
+    if (cerrado) return; cerrado = true; clearTimeout(reloj);
+    sending = false;
+    var fallo = '', algunoOk = false;
+    lote.forEach(function (x, i) {
+      var r = res && res[i];
+      if (r && r.ok) { x.estado = 'ok'; x.wid = r.id || ''; if (x.wid) confirmados[x.wid] = true; x.listo = Date.now(); algunoOk = true; }
+      else { x.estado = 'error'; fallo = fallo || (r && r.error) || errGeneral || 'No se pudo enviar.'; }
+    });
+    mostrarError(fallo ? fallo + ' Tocá "reintentar" en el mensaje.' : '');
+    if (algunoOk) { S.chats.forEach(function (c) { if (c.wa_id === wa) c.estado = 'humano'; }); if (wa === S.sel) pintarCabecera(); }
+    renderPend();
+    if (wa === S.sel) { S.ultimoMsgsKey = ''; cargarMsgs(false); }
+    cargarChats();
+    procesarCola();
+  };
+  reloj = setTimeout(function () { listo(null, 'El servidor no respondió en 45 s (puede que haya salido igual, revisá antes de reintentar).'); }, 45000);
+  renderPend();
+  try {
+    google.script.run
+      .withSuccessHandler(function (r) { listo(r && r.res, r && r.error); })
+      .withFailureHandler(function (e) { listo(null, 'No se pudo enviar: ' + ((e && e.message) || 'revisá la conexión') + '.'); })
+      .hubSendLote(wa, lote.map(function (x) { return x.texto; }), (lote[0] || {}).quien || '');
+  } catch (e) {
+    listo(null, 'El Hub no encuentra la función de envío (' + e.message + '). ¿Creaste la nueva versión de la implementación?');
+  }
+}
+/* ---------- Mensajes programados ---------- */
+function progFecha(ts) { var d = new Date(ts), z = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+function abrirProg() {
+  var c = chatSel(); if (!c) return;
+  var man = new Date(); man.setDate(man.getDate() + 1); man.setHours(9, 0, 0, 0);
+  $('progCuando').value = progFecha(man.getTime());
+  $('progSobre').innerHTML = '<option value="">Sin especificar (genérico)</option>' + AVISO_PEDIDOS.map(function (p) { return '<option value="' + esc(p[1]) + '">' + esc(p[1].replace(/^su /, '').replace(/^./, function (x) { return x.toUpperCase(); })) + '</option>'; }).join('') + '<option value="__otro">Otro…</option>';
+  var m = AVISO_PEDIDOS.filter(function (p) { return p[0] === c.tramite; })[0];
+  $('progSobre').value = m ? m[1] : (AVISO_OTROS[c.tramite] ? '__otro' : '');
+  $('progSobreOtro').value = !m && AVISO_OTROS[c.tramite] ? AVISO_OTROS[c.tramite] : ''; $('progOtroBox').hidden = $('progSobre').value !== '__otro';
+  $('progTxt').value = $('texto').value.trim();
+  $('progFirma').innerHTML = FIRMAS.map(function (f) { return '<option' + (f === firmaActual ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('');
+  $('progLbl').textContent = 'Mensaje';
+  $('progBox').hidden = false; progError(''); cargarProg(); progVista();
+}
+function progSobreTxt() { return $('progSobre').value === '__otro' ? $('progSobreOtro').value.replace(/\s+/g, ' ').trim() : $('progSobre').value; }
+function progTextoFinal() { var t = $('progTxt').value.trim(), f = $('progFirma').value; return prefijoFirma(f) + t; }
+function progVista() { // cómo le llega, según cómo esté la ventana de 24 h a esa hora (si el paciente escribe antes, sale normal)
+  var c = chatSel(); if (!c) return;
+  var cuando = new Date($('progCuando').value).getTime() || 0, finVentana = Date.now() + (Number(c.ventana_ms) || 0);
+  var msg = $('progTxt').value.trim() ? conFirma_(progTextoFinal()) : '<i style="color:var(--suave)">(tu mensaje)</i>';
+  if (cuando && cuando < finVentana - 5 * 60000) { $('progPrev').innerHTML = '<div class="titulo">Sale como mensaje normal: a esa hora todavía no pasaron 24 h desde que escribió</div><div class="burb">' + msg + '</div>'; return; }
+  var sobre = progSobreTxt(), aviso = sobre ? (S.progAviso || '').replace('{{1}}', sobre) : (S.progAvisoGen || '');
+  var mb = aviso.match(/\[([^\]]+)\]\s*$/), boton = mb ? mb[1] : 'Sí, continuar'; aviso = aviso.replace(/\s*\[[^\]]+\]\s*$/, '');
+  $('progPrev').innerHTML = '<div class="titulo">Sale con aviso: a esa hora van a haber pasado más de 24 h</div>' +
+    '<div class="burb">' + esc(aviso) + '<div class="boton">' + esc(boton) + '</div></div>' +
+    '<div class="burb pac">' + esc(boton) + '</div>' +
+    '<div class="burb">' + msg + '</div>' +
+    '<div class="nota">Si el paciente responde con otra cosa en vez de tocar el botón, igual le llega el mensaje. Si escribe antes de esa hora, sale directo como mensaje normal.</div>';
+}
+['progCuando', 'progSobre', 'progSobreOtro', 'progTxt', 'progFirma'].forEach(function (id) { $(id).addEventListener('input', progVista); $(id).addEventListener('change', progVista); });
+function cargarProg() {
+  var wa = S.sel; $('progLista').innerHTML = '';
+  run('hubProgramados', [wa], function (r) {
+    if (wa !== S.sel) return;
+    if (r && r.aviso) { S.progAviso = r.aviso; S.progAvisoGen = r.avisoGen; progVista(); }
+    var it = (r && r.items) || [];
+    $('progLista').innerHTML = it.length ? '<label>Programados de este chat</label>' + it.map(function (x) {
+      return '<div class="pi"><div class="pc"><span>' + esc(x.cuando) + (x.sobre ? ' · ' + esc(x.sobre) : '') + ' · <b>' + esc(x.estado) + '</b>' + (x.detalle ? ' (' + esc(x.detalle) + ')' : '') + '</span>' +
+        (x.estado === 'pendiente' ? '<button class="btn" data-cancel="' + esc(x.id) + '">Cancelar</button>' : '') + '</div>' + conFirma_(x.texto) + '</div>';
+    }).join('') : '';
+  });
+}
+$('btnProg').addEventListener('click', abrirProg);
+$('progCerrar').addEventListener('click', function () { $('progBox').hidden = true; });
+$('progSobre').addEventListener('change', function () { $('progOtroBox').hidden = this.value !== '__otro'; });
+$('progCancelar').addEventListener('click', function () { $('progBox').hidden = true; });
+$('progLista').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-cancel]'); if (!b) return;
+  b.disabled = true;
+  run('hubCancelarProgramado', [b.getAttribute('data-cancel')], function (r) { if (!r || !r.ok) progError((r && r.error) || 'No se pudo cancelar.'); cargarProg(); }, function () { b.disabled = false; });
+});
+/** Error del programador, visible también en el celular: el campo en rojo (y a la vista), el botón en rojo con el texto, y el aviso al lado del botón. */
+var PROG_ERR_T = null;
+function progError(msg, campo) {
+  var b = $('progGuardar');
+  ['progCuando', 'progTxt', 'progSobreOtro'].forEach(function (k) { $(k).classList.remove('malcampo'); });
+  clearTimeout(PROG_ERR_T);
+  if (!msg) { $('progErr').textContent = ''; b.classList.remove('malbtn'); b.textContent = 'Programar'; return; }
+  $('progErr').textContent = msg;
+  b.classList.remove('malbtn'); void b.offsetWidth; b.classList.add('malbtn'); b.textContent = '⚠️ Revisar';
+  if (campo) { $(campo).classList.add('malcampo'); try { $(campo).scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
+  PROG_ERR_T = setTimeout(function () { b.classList.remove('malbtn'); b.textContent = 'Programar'; }, 3500);
+}
+['progCuando', 'progTxt', 'progSobreOtro'].forEach(function (k) { $(k).addEventListener('input', function () { if (this.classList.contains('malcampo')) progError(''); }); $(k).addEventListener('change', function () { if (this.classList.contains('malcampo')) progError(''); }); });
+$('progGuardar').addEventListener('click', function () {
+  var t = $('progTxt').value.trim(), cuando = new Date($('progCuando').value).getTime();
+  if (!$('progCuando').value) { progError('Elegí el día y la hora.', 'progCuando'); return; }
+  if (!(cuando > Date.now() + 60000)) { progError('Esa hora ya pasó: elegí un día y hora en el futuro.', 'progCuando'); return; }
+  if (!t) { progError('Escribí el mensaje.', 'progTxt'); return; }
+  if ($('progSobre').value === '__otro' && !$('progSobreOtro').value.trim()) { progError('Escribí sobre qué es.', 'progSobreOtro'); return; }
+  var sobre = progSobreTxt();
+  var tx = progTextoFinal();
+  var b = $('progGuardar'); b.disabled = true; progError('');
+  run('hubProgramar', [S.sel, tx, sobre, cuando], function (r) {
+    b.disabled = false;
+    if (!r || !r.ok) { progError((r && r.error) || 'No se pudo programar.'); return; }
+    $('progTxt').value = ''; if ($('texto').value.trim() === t) { $('texto').value = ''; ajustar(); }
+    cargarProg(); progVista();
+  }, function () { b.disabled = false; progError('No se pudo programar. Probá de nuevo.'); });
+});
+/* ---------- Quién firma el mensaje ---------- */
+/* "Pablo (Nico)": el paciente ve "Pablo", pero el registro guarda que escribió Nico (para las métricas de quién ayudó al bot) */
+var FIRMAS = ['Pablo', 'Natalia', 'Dra. Angel', 'Pablo (Nico)', 'Sin firma'], firmaActual = 'Pablo';
+function firmaVisible(f) { return String(f || '').replace(/\s*\([^)]*\)\s*$/, ''); }
+function prefijoFirma(f) { f = f == null ? firmaActual : f; return f === 'Sin firma' || !f ? '' : '*' + firmaVisible(f) + ':*\n\n'; }
+function quienFirma(f) { f = f == null ? firmaActual : f; var m = String(f || '').match(/\(([^)]+)\)\s*$/); return m ? m[1] : ''; }
+try { var fg = localStorage.getItem('hubFirma'); if (fg && FIRMAS.indexOf(fg) >= 0) firmaActual = fg; } catch (e) {}
+function pintarFirma() {
+  $('firmaNom').textContent = firmaActual;
+  try { vista24(); } catch (e) {}
+  $('menuFirma').innerHTML = FIRMAS.map(function (f) { return '<button type="button" data-firma="' + esc(f) + '"' + (f === firmaActual ? ' class="on"' : '') + '>' + (f === firmaActual ? '✓ ' : '') + esc(f) + '</button>'; }).join('');
+}
+pintarFirma();
+$('btnFirma').addEventListener('click', function (e) { e.stopPropagation(); $('menuFirma').hidden = !$('menuFirma').hidden; });
+$('menuFirma').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-firma]'); if (!b) return;
+  firmaActual = b.getAttribute('data-firma');
+  try { localStorage.setItem('hubFirma', firmaActual); } catch (x) {}
+  pintarFirma(); $('menuFirma').hidden = true; $('texto').focus();
+});
+document.addEventListener('click', function (e) { if (!e.target.closest('#split')) $('menuFirma').hidden = true; });
+$('btnEnviar').addEventListener('click', enviar);
+$('texto').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } });
+function ajustar() { var t = $('texto'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 144) + 'px'; }
+$('texto').addEventListener('input', ajustar);
+
+function pintarRapidas() {
+  var cr = chatSel(); if (cr && !(cr.ventana_ms > 0)) { $('rapidas').hidden = true; return; }
+  if (!S.quick.length) { $('rapidas').hidden = true; return; }
+  $('rapidas').hidden = false;
+  $('rapidas').innerHTML = S.quick.map(function (q, i) { return '<button data-i="' + i + '">' + esc(q.titulo) + '</button>'; }).join('');
+}
+$('rapidas').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  var t = $('texto'); t.value = S.quick[Number(b.getAttribute('data-i'))].texto; ajustar(); t.focus();
+});
+
+
+/* Fecha flotante: mientras se desplaza la conversación aparece la fecha del día que se está mirando, y se esconde al dejar de mover.
+   Escucha el scroll de toda la página (en captura) y se posiciona con coordenadas de pantalla: sirve igual en escritorio y en el celular. */
+(function () {
+  var fl = document.getElementById('diaFlot'), t = null;
+  if (!fl) return;
+  document.body.appendChild(fl);
+  function mostrar() {
+    var ms = document.getElementById('msgs'); if (!ms) return;
+    var r = ms.getBoundingClientRect();
+    // Solo con la conversación a la vista: en el celular, con la lista de chats abierta, #msgs está oculto (mide 0) y la fecha aparecía arriba a la izquierda
+    if (!ms.offsetParent || r.width < 50 || r.height < 50 || r.bottom <= 0 || r.top >= window.innerHeight) { fl.classList.remove('ver'); return; }
+    var dias = ms.querySelectorAll('.dia'); if (!dias.length) return;
+    var tope = r.top + 8, txt = '';
+    for (var i = 0; i < dias.length; i++) { if (dias[i].getBoundingClientRect().top <= tope) txt = dias[i].textContent; else break; }
+    if (!txt) txt = dias[0].textContent;
+    fl.textContent = txt;
+    fl.style.top = (Math.max(r.top, 0) + 10) + 'px';
+    fl.style.left = (r.left + r.width / 2) + 'px';
+    fl.classList.add('ver');
+    clearTimeout(t); t = setTimeout(function () { fl.classList.remove('ver'); }, 1500);
+  }
+  document.addEventListener('scroll', function (e) {
+    var el = e.target;
+    if (el === document || el === document.documentElement || el === document.body || (el && el.id === 'msgs')) mostrar();
+  }, true);
+  document.addEventListener('wheel', function () { setTimeout(mostrar, 30); }, { passive: true });
+  document.addEventListener('touchmove', function () { setTimeout(mostrar, 30); }, { passive: true });
+})();
+
+/* ---------- Panel de datos ---------- */
+var F = { ficha: null, tramite: '', afil: '', otro: false, elegido: {} }; // elegido: chats donde ya se eligió el paciente (deja de latir el aviso)
+var LARGOS = /patologicos|quirurgicos|internaciones|alergias|medicacion|observaciones|actividades_sociales|detalle|descripcion|comentarios|estudios|motivo/;
+var ETIQ = { quien_escribe: 'Quién escribe', nombre_apellido: 'Nombre y apellido', fecha_nacimiento: 'Fecha de nacimiento', nro_afiliado: 'N.º de beneficio PAMI y parentesco', mail: 'Correo', dni: 'DNI',
+  telefono: 'Teléfono', direccion: 'Dirección', domicilio_entrega: 'Domicilio de entrega', tipo_insumo: 'Tipo de insumo', descripcion: 'Descripción', situacion: 'Situación', escolaridad: 'Escolaridad', referente_tel: 'Teléfono del referente', referente_mail: 'Correo del referente', patologicos: 'Patológicos', quirurgicos: 'Quirúrgicos',
+  medicacion: 'Medicación (droga, dosis y horario)', fam_cardiovascular: 'Familiares: cardiovasculares', fam_diabetes: 'Familiares: diabetes', fam_cancer: 'Familiares: cáncer', fam_demencia: 'Familiares: demencia',
+  vac_herpes: 'Vacuna herpes zóster', vac_doble_adulto: 'Vacuna doble adulto', vac_covid: 'Vacuna COVID', caida_ultimo_anio: 'Se cayó en el último año', baston_andador: 'Usa bastón o andador',
+  primera_consulta: 'Ya tuvo la primera consulta', turno_detalle: 'Turno (para qué, dónde, cuándo)', motivo_traslado: 'Por qué necesita traslado', orden_enviada: 'Mandó la orden', domicilio_busqueda: 'Domicilio de búsqueda', traslado: 'Traslado',
+  usa_panales: 'Usa pañales', internacion_domiciliaria: 'Internación domiciliaria', primera_vez: 'Turno de primera vez', derivacion_estudios: 'Derivación o estudios', ficha_clinica: 'Ficha clínica', derivacion_especialista: 'Derivación a especialista', estudios: 'Estudios', otra_orden: 'Otra orden', padron_diabeticos: 'Padrón de diabéticos', otra_consulta: 'Otra consulta' };
+function lindo(t) { if (ETIQ[t]) return ETIQ[t]; t = String(t || '').replace(/^(alim|puede|vac)_/, function (m, p) { return { alim: 'Come ', puede: 'Puede solo/a: ', vac: 'Vacuna ' }[p]; }).replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); }
+function estadoPanel(t, mal) { var e = $('estadoPanel'); e.textContent = t || ''; e.className = 'estado' + (mal ? ' mal' : ''); }
+function modoSolo(on, titulo) { // ficha buscada, sin chat: se ve y se arma el informe, no se edita
+  F.sinChat = !!on;
+  $('panel').classList.toggle('solo', !!on);
+  $('panelTit').textContent = on ? (titulo || 'Ficha') : 'Datos del paciente';
+}
+function abrirPanel(afil) {
+  if (!S.sel) return;
+  afil = typeof afil === 'string' ? afil : ''; // desde el botón llega el evento, no un afiliado
+  modoSolo(false);
+  $('panel').hidden = false; estadoPanel('Cargando…');
+  $('formDatos').innerHTML = '';
+  run('hubFicha', [S.sel, afil], pintarPanel, function () { estadoPanel('No se pudo cargar.', true); });
+}
+function pintarPanel(r) {
+    if (!r || !r.ok) { estadoPanel((r && r.error) || 'No se pudo cargar.', true); return; }
+    F.ficha = r; F.afil = r.afilSel || ''; F.otro = !!r.otro;
+    pintarMultiPac(r);
+    var ts = Object.keys(r.catalogo).filter(function (t) { return t !== 'identificacion'; });
+    F.tramite = r.tramite || (r.pendientes && r.pendientes[0]) || (ts.indexOf('primera_vez') >= 0 ? 'primera_vez' : ts[0]);
+    $('selTramite').innerHTML = ts.map(function (t) {
+      var tag = t === r.tramite ? ' (en curso)' : (r.pendientes || []).indexOf(t) >= 0 ? ' (pendiente)' : '';
+      return '<option value="' + esc(t) + '"' + (t === F.tramite ? ' selected' : '') + '>' + esc(lindo(t) + tag) + '</option>';
+    }).join('');
+    pintarForm({}); destinoSol(); estadoPanel(F.sinChat ? 'Ficha buscada, sin chat: podés revisarla y generar el informe. Para editarla, abrí el chat del paciente.' : '');
+    if (F.sinChat) $('btnGuardar').disabled = $('btnCerrarSol').disabled = true;
+    if (F.autoRevisar) { F.autoRevisar = false; if (!F.sinChat && !F.otro) { estadoPanel('Elegí el trámite si no es este. Leyendo la conversación…'); $('btnRevisarChat').click(); } }
+}
+function campoHtml(f, valor, deIA, pre) {
+  var id = (pre || 'f_') + f.campo, cls = deIA ? ' class="ia"' : '';
+  var lab = '<label for="' + id + '" title="' + esc(f.guia) + '">' + esc(lindo(f.campo)) + (f.obl ? ' <span class="obl">*</span>' : '') + '</label>';
+  var v = valor == null ? '' : String(valor);
+  if (f.opciones) {
+    var ops = f.opciones.split('|');
+    if (v && ops.indexOf(v) < 0) ops.unshift(v);
+    return lab + '<select id="' + id + '" name="' + esc(f.campo) + '"' + cls + '><option value=""></option>' +
+      ops.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+  }
+  if (LARGOS.test(f.campo) || v.length > 60) return lab + '<textarea id="' + id + '" name="' + esc(f.campo) + '" rows="2"' + cls + '>' + esc(v) + '</textarea>';
+  return lab + '<input id="' + id + '" name="' + esc(f.campo) + '" value="' + esc(v) + '"' + cls + '>';
+}
+var FICHA_FIJOS = /^(nro_afiliado|par|nombre_apellido|dni|fecha_nacimiento|fecha_ficha|revisar|cobertura|info|telefonos)$/;
+/** propuesta: valores que trajo la IA (se muestran en amarillo y pisan lo que había en pantalla). */
+function pintarForm(propuesta) {
+  var r = F.ficha; if (!r) return;
+  var actuales = {};
+  Array.prototype.forEach.call($('formDatos').elements, function (el) { if (el.name) actuales[el.name] = el.value; });
+  var d = r.datos || {}, html = '';
+  var secciones = [['identificacion', 'Identificación'], [F.tramite, lindo(F.tramite)]];
+  secciones.forEach(function (sec) {
+    var cat = r.catalogo[sec[0]]; if (!cat) return;
+    var val = d[sec[0]] || {}, tramo = '';
+    if (sec[0] === 'primera_vez' && r.fichaHoja && r.fichaHoja.campos) { // lo que ya está en la hoja Fichas se ve en el formulario (lo cargado en el chat tiene prioridad)
+      var deHoja = {}; Object.keys(r.fichaHoja.campos).forEach(function (k) { if (!FICHA_FIJOS.test(k) && k !== 'faltan') deHoja[k] = r.fichaHoja.campos[k]; });
+      val = Object.assign({}, deHoja, val);
+    }
+    var campos = cat.campos.slice();
+    if (sec[0] === 'identificacion') campos.push({ campo: 'dni', tramo: '', guia: 'Lo completa el padrón; cargalo a mano si no está.', opciones: '', obl: false });
+    html += '<h3>' + esc(sec[1]) + '</h3>';
+    campos.forEach(function (f) {
+      if (sec[0] !== 'identificacion' && f.tramo !== tramo) { tramo = f.tramo; html += '<label style="margin-top:.8rem;font-weight:700;color:var(--texto)">' + esc(tramo.replace(/^\d+\s*/, '')) + '</label>'; }
+      var previo = actuales[f.campo] != null ? actuales[f.campo] : (val[f.campo] || '');
+      var deIA = propuesta[f.campo] != null && propuesta[f.campo] !== '' && String(propuesta[f.campo]).trim() !== String(previo).trim();
+      var v = deIA ? propuesta[f.campo] : (actuales[f.campo] != null ? actuales[f.campo] : val[f.campo]);
+      if (f.campo === 'nro_afiliado') { // el número y el parentesco (00, 01, 02…) en dos casillas, una al lado de la otra
+        var pPrev = actuales.par != null ? actuales.par : (val.par || '');
+        var pIA = propuesta.par != null && propuesta.par !== '' && String(propuesta.par).trim() !== String(pPrev).trim();
+        var pv = pIA ? propuesta.par : pPrev;
+        var nv = String(v == null ? '' : v), m14 = nv.replace(/\D/g, '');
+        if (m14.length === 14) { nv = m14.slice(0, 12); if (!pv) { pv = m14.slice(12); pIA = true; } } // si vino pegado, se separa
+        html += '<label for="f_nro_afiliado" title="' + esc(f.guia) + '">' + esc(lindo('nro_afiliado')) + (f.obl ? ' <span class="obl">*</span>' : '') + '</label>' +
+          '<div class="afil"><input id="f_nro_afiliado" name="nro_afiliado" inputmode="numeric" placeholder="12 números" value="' + esc(nv) + '"' + (deIA ? ' class="ia"' : '') + '>' +
+          '<input id="f_par" name="par" inputmode="numeric" maxlength="2" placeholder="00" title="Parentesco: 00 titular, 01, 02… familiares" value="' + esc(pv) + '"' + (pIA ? ' class="ia"' : '') + '></div>';
+        return;
+      }
+      html += campoHtml(f, v, deIA);
+    });
+  });
+  $('formDatos').innerHTML = html;
+}
+
+/* Informe en PDF: arma lo que se ve en el panel (identificación y el trámite elegido) y el servidor lo convierte en PDF */
+function armarInforme() {
+  var r = F.ficha; if (!r) return null;
+  var vals = {};
+  Array.prototype.forEach.call($('formDatos').elements, function (el) { if (el.name) vals[el.name] = el.value; });
+  var secs = [];
+  [['identificacion', 'Identificación'], [F.tramite, lindo(F.tramite)]].forEach(function (sec) {
+    var cat = r.catalogo[sec[0]]; if (!cat) return;
+    var campos = cat.campos.slice();
+    if (sec[0] === 'identificacion') campos.push({ campo: 'dni', tramo: '' });
+    var grupos = [], g = null;
+    campos.forEach(function (f) {
+      var tr = sec[0] === 'identificacion' ? '' : String(f.tramo || '').replace(/^\d+\s*/, '');
+      if (!g || g.titulo !== tr) { g = { titulo: tr, filas: [] }; grupos.push(g); }
+      var v = vals[f.campo] || '';
+      if (f.campo === 'nro_afiliado') v = v ? v + (vals.par ? ' (par ' + vals.par + ')' : '') : '';
+      g.filas.push({ campo: f.campo, etiqueta: lindo(f.campo), valor: v });
+    });
+    if (sec[0] === 'identificacion') { // si ya se atendió con la Dra. (lo guarda el bot, no se edita en el formulario)
+      var at = String(((r.datos || {}).identificacion || {}).atendido_dra || '');
+      if (at) grupos[0].filas.push({ campo: 'atendido_dra', etiqueta: 'Ya se atendió con la Dra.', valor: /^si/.test(at) ? 'Sí' : 'No' + at.slice(2) });
+    }
+    secs.push({ titulo: sec[1], grupos: grupos });
+  });
+  return { tramite: F.tramite, tramiteEtiqueta: lindo(F.tramite), secciones: secs, afil: F.afil };
+}
+$('btnInforme').addEventListener('click', function () {
+  var p = armarInforme(); if (!p) { estadoPanel('Esperá a que cargue la ficha.', true); return; }
+  var b = this; b.disabled = true; estadoPanel('Armando el informe…');
+  run('hubInforme', [F.sinChat ? '' : S.sel, p], function (r) {
+    b.disabled = false;
+    if (!r || !r.ok) { estadoPanel((r && r.error) || 'No se pudo generar el informe.', true); return; }
+    try {
+      var bin = atob(r.b64), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      var a = document.createElement('a'); a.href = url; a.download = r.nombre; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      estadoPanel('Informe listo: ' + r.nombre);
+    } catch (e) { estadoPanel('No se pudo descargar el informe: ' + e, true); }
+  }, function () { b.disabled = false; estadoPanel('No se pudo generar el informe.', true); });
+});
+/* ---------- Desplegables de la cabecera (Solicitudes y Bot) ---------- */
+function cerrarDrops() { Array.prototype.forEach.call(document.querySelectorAll('.dropmenu'), function (m) { m.hidden = true; }); }
+Array.prototype.forEach.call(document.querySelectorAll('[data-drop]'), function (b) {
+  b.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var m = $(b.dataset.drop), abierto = !m.hidden;
+    cerrarDrops(); if (abierto) return;
+    m.hidden = false; // fixed: la barra de botones tiene scroll en el celular y cortaría un menú absoluto
+    var r = b.getBoundingClientRect(), w = m.offsetWidth;
+    m.style.top = (r.bottom + 4) + 'px';
+    m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  });
+});
+Array.prototype.forEach.call(document.querySelectorAll('.dropmenu button'), function (x) { x.addEventListener('click', function () { setTimeout(cerrarDrops, 0); }); });
+document.addEventListener('click', function (e) { if (!e.target.closest('.dropmenu')) cerrarDrops(); });
+window.addEventListener('resize', cerrarDrops);
+document.addEventListener('scroll', function (e) { if (!(e.target.closest && e.target.closest('.dropmenu'))) cerrarDrops(); }, true); // el menú es fijo: al mover la pantalla se cierra
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarDrops(); });
+$('btnDatos').addEventListener('click', abrirPanel);
+$('cerrarPanel').addEventListener('click', function () {
+  $('panel').hidden = true;
+  if (F.sinChat) { modoSolo(false); if (!S.sel) $('app').classList.remove('abierto'); }
+});
+/* ---------- Solicitudes del paciente: reenviar el mail ---------- */
+function abrirSolic() {
+  var c = chatSel(); if (!c) return;
+  $('solBox').hidden = false; $('solLista').innerHTML = '<div class="hint">Cargando…</div>';
+  run('hubSolicitudes', [c.wa_id], function (r) {
+    var its = (r && r.items) || [];
+    if (!its.length) { $('solLista').innerHTML = '<div class="hint">Este chat todavía no tiene solicitudes guardadas.</div>'; return; }
+    var ops = [['Natalia', 'Natalia'], ['Adriana', 'la Dra.'], ['Pablo', 'Pablo'], ['yo', 'a mí']];
+    $('solLista').innerHTML = its.map(function (x, i) {
+      var est = x.mail ? (x.mail.enCola ? '<span class="est cola">⏳ Mail en cola, todavía no salió</span>' : '<span class="est">✉️ Mail a ' + esc(x.mail.para) + '</span>') : '<span class="est">Sin mail guardado (se arma con los datos)</span>';
+      if (x.reenvios) est += '<span class="est"> · reenviado ' + x.reenvios + (x.reenvios > 1 ? ' veces' : ' vez') + ', el último ' + esc(x.ultimoReenvio) + '</span>';
+      var def = x.destino === 'Adriana' ? 'Adriana' : x.destino === 'Natalia' ? 'Natalia' : 'Pablo';
+      var sel = x.estado === 'test' ? '<select disabled><option>Prueba: a tu mail de avisos</option></select>' : '<select class="a2">' + ops.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === def ? ' selected' : '') + '>A ' + o[1] + '</option>'; }).join('') + '</select>';
+      return '<div class="it2" data-i="' + i + '"><div class="cab2"><b>' + esc(titulo(x.etiqueta)) + (x.id ? ' #' + esc(x.id) : '') + (x.estado === 'test' ? ' [TEST]' : '') + '</b><span class="est">' + esc(x.fecha) + (x.estado ? ' · ' + esc(x.estado) : '') + '</span></div>' +
+        (x.resumen ? '<div class="res">' + esc(x.resumen) + '</div>' : '') + est +
+        '<div class="form2">' + sel + '<input class="n2" placeholder="Nota (opcional): ej. ¿Pudiste ver esta?" maxlength="500"><button class="btn prim e2">Enviar mail</button><button class="btn del2" title="Borrar esta solicitud de la hoja (repetida, cargada por error o de prueba)">🗑 Eliminar</button></div><div class="msg2"></div></div>';
+    }).join('');
+    S.solic = its;
+  }, function () { $('solLista').innerHTML = '<div class="mal2">No se pudieron cargar.</div>'; });
+}
+$('btnSolic').addEventListener('click', abrirSolic);
+$('solCerrar').addEventListener('click', function () { $('solBox').hidden = true; });
+/* Cerrar tocando afuera, solo si el clic empezó afuera: antes, apretar adentro (seleccionando texto) y soltar afuera cerraba la ventana y se perdía lo escrito */
+function cierreAfuera(box, fn) {
+  var bajo = false;
+  box.addEventListener('mousedown', function (e) { bajo = e.target === box; });
+  box.addEventListener('click', function (e) { if (e.target === box && bajo) fn(); bajo = false; });
+}
+cierreAfuera($('solBox'), function () { $('solBox').hidden = true; });
+$('solLista').addEventListener('click', function (e) {
+  var bd = e.target.closest('.del2');
+  if (bd) { // borrar una solicitud de su hoja S_
+    var boxD = bd.closest('.it2'), xD = (S.solic || [])[Number(boxD.dataset.i)], cD = chatSel(); if (!xD || !cD) return;
+    if (!confirm('¿Eliminar la solicitud ' + titulo(xD.etiqueta) + (xD.id ? ' #' + xD.id : '') + ' del ' + xD.fecha + '? Se borra de la hoja ' + xD.hoja + ' y no se puede deshacer. Los mails que ya salieron no se borran.')) return;
+    bd.disabled = true;
+    run('hubEliminarSolicitud', [cD.wa_id, xD.hoja, xD.fila], function (r) {
+      if (!r || !r.ok) { bd.disabled = false; var mD = boxD.querySelector('.msg2'); mD.className = 'msg2 mal2'; mD.textContent = (r && r.error) || 'No se pudo eliminar.'; return; }
+      abrirSolic(); // se vuelve a cargar la lista (las filas de abajo se corrieron)
+    }, function () { bd.disabled = false; });
+    return;
+  }
+  var b = e.target.closest('.e2'); if (!b) return;
+  var box = b.closest('.it2'), x = (S.solic || [])[Number(box.dataset.i)], c = chatSel(); if (!x || !c) return;
+  var a = box.querySelector('.a2') ? box.querySelector('.a2').value : 'yo', msg = box.querySelector('.msg2');
+  b.disabled = true; b.textContent = 'Enviando…'; msg.className = 'msg2'; msg.textContent = '';
+  run('hubReenviarSolicitud', [c.wa_id, x.hoja, x.fila, a, box.querySelector('.n2').value], function (r) {
+    b.disabled = false; b.textContent = 'Enviar mail';
+    if (!r || !r.ok) { msg.className = 'msg2 mal2'; msg.textContent = (r && r.error) || 'No se pudo mandar.'; return; }
+    msg.className = 'msg2 ok2';
+    msg.textContent = (r.cola ? '✓ Sale en menos de un minuto a ' + r.para + ', desde ' + r.desde + '.' : '✓ Enviado a ' + r.para + (r.desde ? ', desde ' + r.desde : '') + '.') + (r.adjFaltan ? ' Ojo: ' + r.adjFaltan + ' de ' + r.adjuntos + ' adjuntos ya no estaban en WhatsApp y no fueron.' : r.adjuntos ? ' Con ' + r.adjuntos + ' adjuntos.' : '');
+    box.querySelector('.n2').value = '';
+  }, function () { b.disabled = false; b.textContent = 'Enviar mail'; msg.className = 'msg2 mal2'; msg.textContent = 'No se pudo mandar.'; });
+});
+/* ---------- Buscador de fichas ---------- */
+var BF = { t: null, n: 0 };
+function titulo(n) { return String(n || '').toLowerCase().replace(/(^|[\s'-])\S/g, function (x) { return x.toUpperCase(); }); }
+function edadDe(f) { var m = String(f || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!m) return ''; var h = new Date(), e = h.getFullYear() - Number(m[3]); if (h.getMonth() + 1 < Number(m[2]) || (h.getMonth() + 1 === Number(m[2]) && h.getDate() < Number(m[1]))) e--; return e > 0 && e < 120 ? ' (' + e + ' años)' : ''; }
+function abrirBusca(vincular) {
+  BF.vincular = vincular === true;
+  $('buscaAyuda').textContent = BF.vincular ? 'Buscá la ficha de este paciente y tocala para vincularla con el chat.' : 'En cualquier orden y sin tildes: «angel adriana» encuentra a Adriana Angel. También por DNI, afiliado o teléfono.';
+  $('buscaFichas').hidden = false; $('buscaTxt').focus(); $('buscaTxt').select();
+  if (BF.vincular && $('buscaTxt').value.trim()) buscarFichas();
+}
+function vincularFicha(fila, nombre) {
+  var c = chatSel(); if (!c) return;
+  if (!confirm('¿Vincular el chat de ' + (c.nombre || '+' + c.wa_id) + ' con la ficha de ' + nombre + '?\n\nEl chat toma el afiliado de la ficha, el teléfono queda anotado en ella y lo que ya contestó por chat se suma a los datos vacíos.')) return;
+  $('buscaFichas').hidden = true;
+  estadoPanel('Vinculando…');
+  run('hubVincularFicha', [c.wa_id, fila], function (r) {
+    if (!r || !r.ok) { estadoPanel((r && r.error) || 'No se pudo vincular.', true); return; }
+    var msg = 'Listo: vinculado con la ficha de ' + titulo(r.nombre) + ' (afiliado ' + r.afil + ').';
+    if (r.faltan && r.faltan.length) msg += ' A la ficha le faltan ' + r.faltan.length + ' datos: el bot pregunta solo esos.';
+    else msg += ' La ficha está completa, el bot no se la pide más.';
+    if (r.tramite) msg += ' Queda en curso: ' + r.tramiteTxt + '. Podés cerrarla acá o tocar «Que responda el bot».';
+    cargarChats();
+    run('hubFicha', [c.wa_id, ''], function (f) { pintarPanel(f); estadoPanel(msg); }, function () { estadoPanel(msg); });
+  }, function () { estadoPanel('No se pudo vincular.', true); });
+}
+$('btnVincular').addEventListener('click', function () {
+  var c = chatSel(); if (!c) return;
+  var id = (F.ficha && F.ficha.datos && F.ficha.datos.identificacion) || {};
+  $('buscaTxt').value = id.dni || id.nombre_apellido || c.nombre || '';
+  abrirBusca(true);
+});
+function buscarFichas() {
+  var q = $('buscaTxt').value.trim(), n = ++BF.n;
+  if (q.replace(/\s/g, '').length < 2) { $('buscaRes').innerHTML = ''; return; }
+  $('buscaRes').innerHTML = '<div class="nada">Buscando…</div>';
+  run('hubBuscarFichas', [q], function (r) {
+    if (n !== BF.n) return; // llegó tarde: ya se escribió otra cosa
+    var its = (r && r.items) || [];
+    if (!its.length) { $('buscaRes').innerHTML = '<div class="nada">No encontré fichas con eso. Probá con menos palabras o solo el apellido.</div>'; return; }
+    $('buscaRes').innerHTML = (r.aproximado ? '<div class="nada">No hay ninguna con todo lo que escribiste. Estas son las más parecidas:</div>' : '') + its.map(function (x) {
+      var det = [x.afil ? 'Afiliado ' + x.afil + (x.par ? '/' + x.par : '') : 'sin afiliado', x.dni ? 'DNI ' + x.dni : '', x.nac ? 'Nac. ' + x.nac + edadDe(x.nac) : ''].filter(Boolean).join(' · ');
+      var est = x.faltan ? '<span class="tag humano">faltan ' + x.faltan.split(',').length + '</span>' : '<span class="tag bot">completa</span>';
+      return '<button class="it" data-fila="' + x.fila + '" data-nom="' + esc(titulo(x.nombre)) + '"><b>' + esc(titulo(x.nombre)) + '</b>' + est + '<small>' + esc(det) + '</small></button>';
+    }).join('');
+  }, function () { if (n === BF.n) $('buscaRes').innerHTML = '<div class="nada">No se pudo buscar. Probá de nuevo.</div>'; });
+}
+function abrirFichaSola(fila, nombre) {
+  $('buscaFichas').hidden = true;
+  modoSolo(true, 'Ficha: ' + nombre);
+  $('app').classList.add('abierto'); // en el celular, que se vea el panel
+  $('panel').hidden = false; estadoPanel('Cargando…'); $('formDatos').innerHTML = '';
+  run('hubFichaSola', [fila], pintarPanel, function () { estadoPanel('No se pudo cargar.', true); });
+}
+$('btnBuscaFichas').addEventListener('click', function () { abrirBusca(false); });
+$('buscaCerrar').addEventListener('click', function () { $('buscaFichas').hidden = true; });
+cierreAfuera($('buscaFichas'), function () { $('buscaFichas').hidden = true; });
+$('buscaTxt').addEventListener('input', function () { clearTimeout(BF.t); BF.t = setTimeout(buscarFichas, 350); });
+$('buscaTxt').addEventListener('keydown', function (e) { if (e.key === 'Escape') $('buscaFichas').hidden = true; if (e.key === 'Enter') { clearTimeout(BF.t); buscarFichas(); } });
+$('buscaRes').addEventListener('click', function (e) { var b = e.target.closest('.it'); if (!b) return; if (BF.vincular) vincularFicha(Number(b.dataset.fila), b.dataset.nom); else abrirFichaSola(Number(b.dataset.fila), b.dataset.nom); });
+/** Teléfono con varios pacientes: aviso que late hasta que se elige de quién se muestran los datos. Con otra persona elegida, se ve y se arma el informe, pero no se edita. */
+function pintarMultiPac(r) {
+  var box = $('multiPac'), ps = r.pacientes || [];
+  if (ps.length < 2) { box.hidden = true; box.classList.remove('ojo'); $('btnGuardar').disabled = $('btnCerrarSol').disabled = false; return; }
+  box.hidden = false;
+  $('selPaciente').innerHTML = ps.map(function (p) {
+    var n = String(p.nombre || p.afil).toLowerCase().replace(/(^|\s)\S/g, function (x) { return x.toUpperCase(); });
+    return '<option value="' + esc(p.afil) + '"' + (p.afil === r.afilSel ? ' selected' : '') + '>' + esc(n + (p.actual ? ' (la del chat ahora)' : '')) + '</option>';
+  }).join('');
+  box.classList.toggle('ojo', !F.elegido[S.sel]);
+  var nota = $('mpNota');
+  nota.hidden = !r.otro;
+  nota.textContent = r.otro ? 'Estás viendo a otra persona del mismo teléfono: el informe sale con sus datos, pero para editarlos o cerrar una solicitud suya tiene que ser la persona elegida en el chat.' : '';
+  $('btnGuardar').disabled = $('btnCerrarSol').disabled = !!r.otro;
+}
+$('selPaciente').addEventListener('change', function () { F.elegido[S.sel] = true; abrirPanel(this.value); });
+$('selPaciente').addEventListener('focus', function () { F.elegido[S.sel] = true; $('multiPac').classList.remove('ojo'); });
+$('selTramite').addEventListener('change', function () { F.tramite = this.value; $('formDatos').innerHTML = ''; pintarForm({}); destinoSol(); estadoPanel(''); });
+/** A quién va la solicitud: el destino del trámite en la hoja Trámites (se puede cambiar). */
+function destinoSol() { var t = F.ficha && F.ficha.catalogo && F.ficha.catalogo[F.tramite], d = t && t.destino; $('selDestSol').value = d === 'Adriana' || d === 'Pablo' ? d : 'Natalia'; }
+$('btnGenSol').addEventListener('click', abrirGenSol);
+$('formDatos').addEventListener('input', function (e) { if (e.target.classList) e.target.classList.remove('ia'); });
+$('btnIA').addEventListener('click', function () {
+  var t = $('promptDatos').value.trim(); if (!t) { estadoPanel('Escribí o pegá los datos primero.', true); return; }
+  var b = this; b.disabled = true; estadoPanel('Leyendo los datos…');
+  run('hubExtraerDatos', [S.sel, F.tramite, t], function (r) {
+    b.disabled = false;
+    if (!r || !r.ok) { estadoPanel((r && r.error) || 'No se pudo.', true); return; }
+    pintarForm(r.datos || {});
+    var n = contarNuevos();
+    estadoPanel(n ? n + ' dato(s) completados en amarillo. Revisalos y tocá Guardar.' + (r.dudas ? ' Dudas: ' + r.dudas : '') : 'No encontré datos para este trámite en el texto.', !n);
+  }, function () { b.disabled = false; estadoPanel('No se pudo.', true); });
+});
+function contarNuevos(prop) {
+  var n = 0; Array.prototype.forEach.call(document.querySelectorAll('#formDatos .ia'), function () { n++; }); return n;
+}
+$('btnRevisarChat').addEventListener('click', function () {
+  var b = this; b.disabled = true; estadoPanel('Leyendo la conversación…');
+  run('hubRevisarChat', [S.sel, F.tramite], function (r) {
+    b.disabled = false;
+    if (!r || !r.ok) { estadoPanel((r && r.error) || 'No se pudo.', true); return; }
+    pintarForm(r.datos || {});
+    var n = contarNuevos();
+    estadoPanel(n ? n + ' dato(s) nuevos o distintos en amarillo. Revisalos y tocá Guardar.' + (r.dudas ? ' Dudas: ' + r.dudas : '') : 'No encontré datos nuevos en la conversación para este trámite.' + (r.dudas ? ' Dudas: ' + r.dudas : ''), !n);
+  }, function () { b.disabled = false; estadoPanel('No se pudo.', true); });
+});
+function guardarDatos(cerrar, forzar) {
+  if (F.otro) { estadoPanel('Es otra persona del mismo teléfono: no se edita desde acá.', true); return; }
+  var datos = {};
+  Array.prototype.forEach.call($('formDatos').elements, function (el) { if (el.name) datos[el.name] = el.value; });
+  $('btnGuardar').disabled = $('btnCerrarSol').disabled = true; estadoPanel('Guardando…');
+  var para = cerrar ? $('selDestSol').value : '';
+  run('hubGuardarDatos', [S.sel, F.tramite, datos, !!cerrar, para, !!forzar], function (r) {
+    $('btnGuardar').disabled = $('btnCerrarSol').disabled = false;
+    if (r && !r.ok && r.faltan && r.faltan.length && cerrar && !forzar) {
+      if (confirm('Faltan: ' + r.faltan.join(', ') + '.\n\n¿Mandar la solicitud igual? En la hoja queda anotado qué faltaba.')) { guardarDatos(true, true); return; }
+      estadoPanel(r.error, true); return;
+    }
+    if (!r || !r.ok) { estadoPanel((r && r.error) || 'No se pudo guardar.', true); return; }
+    F.ficha = r.ficha; $('promptDatos').value = '';
+    $('formDatos').innerHTML = ''; pintarForm({});
+    estadoPanel(r.cerrado ? 'Listo: la solicitud quedó en la hoja S_' + F.tramite + (r.mailA ? ' y salió el mail a ' + r.mailA : '') + '. La ves en 📨 Solicitudes.' : 'Guardado.');
+    cargarChats();
+  }, function () { $('btnGuardar').disabled = $('btnCerrarSol').disabled = false; estadoPanel('No se pudo guardar.', true); });
+}
+$('btnGuardar').addEventListener('click', function () { guardarDatos(false); });
+$('btnCerrarSol').addEventListener('click', function () { guardarDatos(true); });
+
+/* ---------- Popup "Generar solicitud" ---------- */
+// Lo importante a mano: tipo, texto (la IA lo arma leyendo el chat) y fecha límite. Paciente y datos del pedido, en pestañas cerradas.
+var G = { wa: '', ficha: null, borr: null, tocoTipo: false, tocoTexto: false, tocoLim: false, pidiendo: 0, edit: {} };
+function gsEstado(t, tipo) { var e = $('gsEstado'); e.textContent = t || ''; e.className = 'perr' + (tipo === 'ok' ? ' ok' : ''); e.style.color = tipo === 'info' ? 'var(--suave)' : ''; }
+function gsAcor(id, abrir) {
+  var a = $(id), c = a.querySelector('.acor-cuerpo'), b = a.querySelector('.acor-cab');
+  if (abrir == null) abrir = c.hidden;
+  c.hidden = !abrir; a.classList.toggle('abierta', abrir); b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+}
+['gsAcorPac', 'gsAcorDat'].forEach(function (id) { $(id).querySelector('.acor-cab').addEventListener('click', function () { gsAcor(id); }); });
+function abrirGenSol() {
+  if (!S.sel) return;
+  cerrarDrops();
+  G = { wa: S.sel, ficha: null, borr: null, tocoTipo: false, tocoTexto: false, tocoLim: false, pidiendo: 0, edit: {} };
+  $('gsTipo').innerHTML = '<option>Cargando…</option>'; $('gsTipo').disabled = true;
+  $('gsTexto').value = ''; $('gsTexto').placeholder = 'Leyendo el chat…'; $('gsLimite').value = '';
+  $('gsPac').innerHTML = ''; $('gsForm').innerHTML = ''; $('gsPacInfo').textContent = ''; $('gsDatInfo').textContent = '';
+  gsAcor('gsAcorPac', false); gsAcor('gsAcorDat', false);
+  $('gsEnviar').disabled = true; gsEstado('Leyendo el chat…', 'info');
+  $('gsBox').hidden = false;
+  var wa = S.sel, gg = S.gsGuardado;
+  if (gg && gg.wa === wa && Date.now() - gg.ts < 3600000) { // lo que había escrito antes de cerrar
+    $('gsTexto').value = gg.texto || ''; $('gsLimite').value = gg.limite || '';
+    G.tocoTexto = !!String(gg.texto || '').trim(); G.tocoLim = !!gg.tocoLim; G.edit = gg.edit || {};
+  }
+  run('hubFicha', [wa, ''], function (r) { if (G.wa !== wa) return; if (!r || !r.ok) { gsEstado((r && r.error) || 'No se pudieron cargar los datos.'); return; } G.ficha = r; gsPintar(); }, function () { gsEstado('No se pudieron cargar los datos.'); });
+  gsBorrador('');
+}
+function gsBorrador(tramite) {
+  var wa = G.wa, n = ++G.pidiendo;
+  $('gsRehacer').disabled = true;
+  if (!tramite) $('gsTexto').placeholder = 'Leyendo el chat…';
+  run('hubBorradorSolicitud', [wa, tramite], function (r) {
+    if (G.wa !== wa || n !== G.pidiendo) return;
+    $('gsRehacer').disabled = false; $('gsTexto').placeholder = 'Lo que se le pide al equipo.';
+    G.borr = r || { ok: false };
+    if (r && r.ok) {
+      if (tramite || !G.tocoTexto) { $('gsTexto').value = r.texto; G.tocoTexto = false; }
+      if (r.limite && (tramite || !G.tocoLim)) $('gsLimite').value = r.limite;
+    }
+    gsPintar();
+    if (r && r.ok && r.datos && Object.keys(r.datos).length && $('gsTipo').value === r.tramite) { gsDatos(); if (gsFaltan().length === 0) gsAcor('gsAcorDat', false); }
+    gsEstado(r && r.ok ? 'Revisá el texto antes de mandarlo.' : ((r && r.error) || 'No se pudo leer el chat: escribí la solicitud a mano.'), r && r.ok ? 'info' : '');
+  }, function () { if (G.wa !== wa || n !== G.pidiendo) return; $('gsRehacer').disabled = false; $('gsTexto').placeholder = 'Lo que se le pide al equipo.'; gsEstado('No se pudo leer el chat: escribí la solicitud a mano.'); gsPintar(); });
+}
+function gsTipos(r) { return Object.keys(r.catalogo).filter(function (t) { return t !== 'identificacion' && t !== 'ficha_clinica' && !r.catalogo[t].ficha; }); }
+/** Pinta tipo, paciente y datos con lo que haya llegado (la ficha y el borrador llegan por separado). */
+function gsPintar() {
+  var r = G.ficha; if (!r) return;
+  var ts = gsTipos(r), sel = $('gsTipo');
+  if (!G.tocoTipo) {
+    var t = (G.borr && G.borr.tramite) || r.tramite || (r.pendientes || [])[0] || '';
+    sel.innerHTML = (ts.indexOf(t) < 0 ? '<option value="">Elegí el tipo…</option>' : '') + ts.map(function (x) {
+      var tag = x === r.tramite ? ' (en curso)' : (r.pendientes || []).indexOf(x) >= 0 ? ' (pendiente)' : '';
+      return '<option value="' + esc(x) + '"' + (x === t ? ' selected' : '') + '>' + esc(lindo(x) + tag) + '</option>';
+    }).join('');
+    gsDestino();
+  }
+  sel.disabled = false;
+  // Paciente (solo lectura: para editarlo está "Datos del pte.")
+  var id = (r.datos || {}).identificacion || {}, afil = id.nro_afiliado ? id.nro_afiliado + (id.par ? '/' + id.par : '') : '';
+  var tel = '+' + String(G.wa).replace(/\D/g, '');
+  var filas = [['Nombre', id.nombre_apellido], ['DNI', id.dni], ['Afiliado', afil], ['Nacimiento', id.fecha_nacimiento], ['Teléfono', tel], ['Correo', id.mail], ['Escribe', id.quien_escribe && !/^paciente/i.test(id.quien_escribe) ? id.quien_escribe : '']];
+  $('gsPac').innerHTML = filas.filter(function (f) { return String(f[1] || '').trim(); }).map(function (f) { return '<span>' + esc(f[0]) + '</span><span>' + esc(f[1]) + '</span>'; }).join('') +
+    '<span></span><span><button type="button" class="btn chico" id="gsEditarPac">Editar en Datos del pte.</button></span>';
+  $('gsEditarPac').addEventListener('click', function () { $('gsBox').hidden = true; abrirPanel(); });
+  $('gsPacInfo').textContent = '· ' + (id.nombre_apellido || 'sin nombre') + (afil ? ' · ' + afil : '');
+  gsDatos();
+  $('gsEnviar').disabled = !!r.otro;
+  if (r.otro) gsEstado('Es otra persona del mismo teléfono: la solicitud se genera desde su chat.');
+}
+/** Los campos del tipo elegido, con lo que ya está cargado (se pueden corregir antes de mandar). */
+/** Lo que el equipo escribió en los datos: no se pierde cuando se vuelve a pintar (llega el borrador de la IA, cambia el tipo). */
+function gsLeerForm() {
+  var t = $('gsForm').dataset.t; if (!t) return;
+  G.edit[t] = G.edit[t] || {};
+  Array.prototype.forEach.call($('gsForm').elements, function (el) { if (el.name && el.dataset.toco) G.edit[t][el.name] = el.value; });
+}
+function gsCampos(r, t) {
+  var cat = r && r.catalogo[t]; if (!cat) return [];
+  var cs = cat.campos;
+  if (t === 'primera_vez') { var tu = cs.filter(function (f) { return /turno/i.test(String(f.tramo || '')); }); if (tu.length) cs = tu; } // a Pablo le sirve lo del turno: la ficha la completa el bot
+  return cs;
+}
+function gsDatos() {
+  gsLeerForm();
+  var r = G.ficha, t = $('gsTipo').value, cat = r && r.catalogo[t];
+  if (!cat) { $('gsForm').innerHTML = ''; $('gsForm').dataset.t = ''; $('gsDatInfo').textContent = ''; return; }
+  // Prioridad: lo que escribió el equipo acá > lo que ya estaba cargado en el chat > lo que propone la IA leyendo el chat (en amarillo)
+  var cargado = (r.datos || {})[t] || {}, ia = G.borr && G.borr.ok && G.borr.tramite === t ? (G.borr.datos || {}) : {}, ed = G.edit[t] || {};
+  var cs = gsCampos(r, t), tiene = 0, faltan = 0;
+  $('gsForm').innerHTML = cs.map(function (f) {
+    var v = ed[f.campo] != null ? ed[f.campo] : String(cargado[f.campo] || '').trim() ? cargado[f.campo] : ia[f.campo], deIA = ed[f.campo] == null && !String(cargado[f.campo] || '').trim() && !!String(ia[f.campo] || '').trim();
+    if (String(v || '').trim()) tiene++; else if (f.obl) faltan++;
+    var h = campoHtml(f, v, deIA, 'gs_');
+    return '<div' + (/<textarea/.test(h) ? ' class="largo"' : '') + '>' + h + '</div>';
+  }).join('') || '<div class="largo cargando">Este tipo no tiene datos para completar.</div>';
+  $('gsForm').dataset.t = t;
+  Array.prototype.forEach.call($('gsForm').elements, function (el) { el.addEventListener('input', function () { el.dataset.toco = '1'; el.classList.remove('ia'); gsInfoDatos(); }); el.addEventListener('change', function () { el.dataset.toco = '1'; el.classList.remove('ia'); gsInfoDatos(); }); });
+  gsInfoDatos();
+}
+/** Cuántos datos hay y cuáles obligatorios faltan (según lo que está en pantalla). */
+function gsFaltan() {
+  var r = G.ficha, t = $('gsTipo').value, out = [];
+  gsCampos(r, t).forEach(function (f) { var el = $('gs_' + f.campo); if (f.obl && el && !String(el.value || '').trim()) out.push(f); });
+  return out;
+}
+function gsInfoDatos() {
+  var r = G.ficha, t = $('gsTipo').value, cs = gsCampos(r, t), tiene = 0;
+  cs.forEach(function (f) { var el = $('gs_' + f.campo); if (el && String(el.value || '').trim()) tiene++; });
+  var fal = gsFaltan().length;
+  $('gsDatInfo').textContent = cs.length ? '· ' + tiene + ' de ' + cs.length + ' cargados' + (fal ? (fal === 1 ? ', falta 1 obligatorio' : ', faltan ' + fal + ' obligatorios') : '') : '';
+}
+function gsDestino() { var r = G.ficha, c = r && r.catalogo[$('gsTipo').value], d = c && c.destino; $('gsPara').value = d === 'Adriana' || d === 'Pablo' ? d : 'Natalia'; }
+$('gsTipo').addEventListener('change', function () {
+  G.tocoTipo = true; gsDestino(); gsDatos();
+  if (this.value && !G.tocoTexto) gsBorrador(this.value); // el texto todavía es el de la IA: se rearma para este tipo
+  else if (this.value) gsEstado('Cambiaste el tipo: si querés que el texto se arme para este, tocá "Rehacer con el chat".', 'info');
+});
+$('gsTexto').addEventListener('input', function () { G.tocoTexto = true; });
+$('gsLimite').addEventListener('input', function () { G.tocoLim = true; });
+$('gsRehacer').addEventListener('click', function () {
+  if (G.tocoTexto && $('gsTexto').value.trim() && !confirm('Se reemplaza lo que escribiste por un texto nuevo armado con el chat. ¿Seguimos?')) return;
+  gsEstado('Leyendo el chat…', 'info'); gsBorrador($('gsTipo').value || '');
+});
+/* Lo escrito no se pierde: al cerrar queda guardado y, si se vuelve a abrir para el mismo chat en la próxima hora, se recupera */
+function cerrarGenSol(enviada) {
+  if (!enviada && G && G.wa && ($('gsTexto').value.trim() || G.tocoLim)) { try { gsLeerForm(); } catch (e) {} S.gsGuardado = { wa: G.wa, ts: Date.now(), texto: $('gsTexto').value, limite: $('gsLimite').value, tocoTexto: G.tocoTexto, tocoLim: G.tocoLim, edit: G.edit }; }
+  if (enviada) S.gsGuardado = null;
+  $('gsBox').hidden = true; G.pidiendo++;
+}
+$('gsCerrar').addEventListener('click', function () { cerrarGenSol(); });
+// gsBox no se cierra tocando afuera: solo con la X o Escape (tiene texto escrito)
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('gsBox').hidden) cerrarGenSol(); });
+$('gsEnviar').addEventListener('click', function () {
+  var t = $('gsTipo').value, texto = $('gsTexto').value.trim();
+  if (!t) { gsEstado('Elegí el tipo de solicitud.'); $('gsTipo').focus(); return; }
+  if (!texto) { gsEstado('Escribí el texto de la solicitud.'); $('gsTexto').focus(); return; }
+  var fal = gsFaltan();
+  if (fal.length) { // los datos obligatorios del pedido bloquean el envío (si no se saben, escribí "a confirmar")
+    gsAcor('gsAcorDat', true);
+    gsEstado('Faltan datos obligatorios: ' + fal.map(function (f) { return lindo(f.campo); }).join(', ') + '.' + (fal.some(function (f) { return !f.opciones; }) ? ' Si alguno no se sabe, escribí "a confirmar".' : ''));
+    var el1 = $('gs_' + fal[0].campo); if (el1) el1.focus();
+    return;
+  }
+  var datos = {};
+  Array.prototype.forEach.call($('gsForm').elements, function (el) { if (el.name) datos[el.name] = el.value; });
+  var b = this, wa = G.wa; b.disabled = true; gsEstado('Mandando…', 'info');
+  run('hubEnviarSolicitud', [wa, t, texto, $('gsLimite').value, $('gsPara').value, datos], function (r) {
+    if (G.wa !== wa) return;
+    b.disabled = false;
+    if (!r || !r.ok) { gsEstado((r && r.error) || 'No se pudo mandar.'); return; }
+    gsEstado('Listo: quedó en S_' + t + (r.mailA ? ' y salió el mail a ' + r.mailA : '') + '.', 'ok');
+    b.disabled = true; cargarChats();
+    S.gsGuardado = null; setTimeout(function () { if (G.wa === wa) cerrarGenSol(true); }, 1800);
+  }, function () { b.disabled = false; gsEstado('No se pudo mandar.'); });
+});
+
+/* ---------- Iniciar gestión (desde «Bot ▾») ---------- */
+// El equipo le explica al bot qué hacer en este chat; la IA arma el mensaje con las reglas del consultorio, se revisa y sale como bot.
+// La instrucción queda guardada para las respuestas que siguen (hasta cerrar la gestión elegida, quitarla o 3 días).
+var I = { wa: '', n: 0, info: null };
+function insEstado(t, tipo) { var e = $('insEstado'); e.textContent = t || ''; e.className = 'perr' + (tipo === 'ok' ? ' ok' : ''); e.style.color = tipo === 'info' ? 'var(--suave)' : ''; }
+function abrirInstr() {
+  if (!S.sel) return;
+  cerrarDrops();
+  I = { wa: S.sel, n: 0, info: null };
+  $('insTxt').value = ''; $('insMsg').value = ''; $('insMsgBox').hidden = true; $('insActiva').hidden = true; $('insAviso').hidden = true;
+  $('insTram').innerHTML = '<option>Cargando…</option>'; $('insTram').disabled = true; $('insEnviar').disabled = true; $('insArmar').disabled = false; $('insArmar').hidden = false;
+  insEstado('Cargando…', 'info');
+  $('insBox').hidden = false;
+  var wa = S.sel;
+  run('hubInstruccionVer', [wa], function (r) {
+    if (I.wa !== wa) return;
+    if (!r || !r.ok) { insEstado((r && r.error) || 'No se pudo cargar.'); return; }
+    I.info = r; insEstado('');
+    $('insTram').innerHTML = '<option value="">Elegí una opción…</option>' + (r.tipos || []).map(function (x) { return '<option value="' + esc(x.k) + '">' + esc(x.t + (x.k === r.tramite ? ' (en curso)' : '')) + '</option>'; }).join('') +
+      '<option value="-">Solo responder algo (sin iniciar una gestión)</option>';
+    $('insTram').disabled = false;
+    if (r.activa) { $('insActTxt').textContent = 'El bot ya tiene una indicación en este chat: «' + r.activa.t.replace(/ \([a-z_]+\)\./, '.') + '»'; $('insActiva').hidden = false; }
+    var av = !r.consentimiento ? 'El paciente todavía no aceptó el uso de sus datos: el bot no puede seguir esta charla.' : !r.ventana ? 'Pasaron más de 24 h desde el último mensaje del paciente: el bot ya no le puede escribir. Mandale un mensaje desde el hub y, cuando conteste, usá esto.' : '';
+    $('insAviso').textContent = av; $('insAviso').hidden = !av;
+    insListo();
+  }, function () { insEstado('No se pudo cargar.'); });
+}
+function insTram() { var v = $('insTram').value; return v === '-' ? '' : v; }
+function insListo() { var r = I.info; $('insEnviar').disabled = !(r && r.consentimiento && r.ventana && $('insTram').value && $('insMsg').value.trim()); }
+$('btnInstr').addEventListener('click', abrirInstr);
+$('insTxt').addEventListener('input', insListo);
+$('insTram').addEventListener('change', function () { insListo(); if (this.value === '-') { insEstado('Escribí abajo qué tiene que responder.', 'info'); $('insTxt').focus(); } else insEstado(''); });
+$('insMsg').addEventListener('input', insListo);
+$('micInstr').addEventListener('click', function () { dictar(this, $('insTxt')); });
+function insArmar() {
+  var ins = $('insTxt').value.trim(), v = $('insTram').value;
+  if (!v) { insEstado('Elegí qué tiene que hacer el bot.'); $('insTram').focus(); return; }
+  if (v === '-' && !ins) { insEstado('Escribí qué tiene que responder.'); $('insTxt').focus(); return; }
+  if ($('insMsg').value.trim() && !confirm('Se reemplaza el mensaje que hay por uno nuevo. ¿Seguimos?')) return;
+  var wa = I.wa, n = ++I.n; $('insArmar').disabled = $('insRehacer').disabled = true; insEstado('Leyendo el chat y armando el mensaje…', 'info');
+  var fin = function () { $('insArmar').disabled = $('insRehacer').disabled = false; };
+  run('hubInstruccionBorrador', [wa, ins, insTram()], function (r) {
+    if (I.wa !== wa || n !== I.n) return;
+    fin();
+    if (!r || !r.ok) { insEstado((r && r.error) || 'No se pudo armar.'); return; }
+    $('insMsg').value = r.texto; $('insMsgBox').hidden = false; $('insArmar').hidden = true;
+    insEstado('Revisalo y corregí lo que haga falta antes de mandarlo.', 'info'); insListo();
+  }, function () { if (I.wa !== wa || n !== I.n) return; fin(); insEstado('No se pudo armar.'); });
+}
+$('insArmar').addEventListener('click', insArmar);
+$('insRehacer').addEventListener('click', insArmar);
+$('insEnviar').addEventListener('click', function () {
+  var b = this, wa = I.wa; b.disabled = true; insEstado('Mandando…', 'info');
+  run('hubInstruccionEnviar', [wa, $('insTxt').value.trim(), insTram(), $('insMsg').value.trim()], function (r) {
+    if (I.wa !== wa) return;
+    if (!r || !r.ok) { b.disabled = false; insEstado((r && r.error) || 'No se pudo mandar.'); return; }
+    insEstado('Listo: lo mandó el bot y sigue él la charla.', 'ok');
+    var c = chatSel(); if (c) { c.estado = 'bot'; pintarCabecera(); }
+    cargarChats(); cargarMsgs(true);
+    setTimeout(function () { if (I.wa === wa) cerrarInstr(); }, 1500);
+  }, function () { b.disabled = false; insEstado('No se pudo mandar.'); });
+});
+$('insQuitar').addEventListener('click', function () {
+  var b = this, wa = I.wa; b.disabled = true;
+  run('hubInstruccionQuitar', [wa], function (r) { b.disabled = false; if (r && r.ok) { $('insActiva').hidden = true; insEstado('Indicación quitada: el bot sigue como siempre.', 'ok'); } else insEstado((r && r.error) || 'No se pudo quitar.'); }, function () { b.disabled = false; insEstado('No se pudo quitar.'); });
+});
+function cerrarInstr() { $('insBox').hidden = true; I.n++; }
+$('insCerrar').addEventListener('click', cerrarInstr);
+// insBox no se cierra tocando afuera: solo con la X o Escape (tiene texto escrito)
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('insBox').hidden) cerrarInstr(); });
+
+/* ---------- Dictado (micrófono, con plan B de subir un audio) ---------- */
+var REC = { rec: null, chunks: [], btn: null, destino: null, micBloqueado: false, reloj: null };
+function mimeGrabacion() {
+  var ops = ['audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm'];
+  for (var i = 0; i < ops.length; i++) { try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(ops[i])) return ops[i]; } catch (e) {} }
+  return '';
+}
+function avisoDictado(t, mal) { if (REC.destino === $('promptDatos')) estadoPanel(t, mal); else mostrarError(mal ? t : ''); if (!mal && REC.destino !== $('promptDatos')) $('texto').placeholder = t || PH_TEXTO; }
+const PH_TEXTO = window.matchMedia && window.matchMedia('(max-width: 760px)').matches ? 'Escribí o dictá' : 'Escribí o dictá (Enter envía, Shift+Enter baja de línea)'; // en el celular, corto
+try { $('texto').placeholder = PH_TEXTO; } catch (e) {}
+function transcribirBlob(blob, destino) {
+  avisoDictado('Transcribiendo…');
+  var fr = new FileReader();
+  fr.onload = function () {
+    var b64 = String(fr.result).split(',')[1] || '';
+    run('hubTranscribir', [b64, blob.type || 'audio/webm'], function (r) {
+      if (!r || !r.ok) { avisoDictado((r && r.error) || 'No se pudo transcribir.', true); return; }
+      destino.value = (destino.value ? destino.value.replace(/\s+$/, '') + ' ' : '') + r.texto;
+      if (destino === $('texto')) ajustar();
+      avisoDictado('');
+      destino.focus();
+    }, function (e) { avisoDictado('No se pudo transcribir: ' + ((e && e.message) || 'error'), true); });
+  };
+  fr.readAsDataURL(blob);
+}
+function dictar(btn, destino) {
+  if (REC.rec && REC.rec.state === 'recording') { REC.rec.stop(); return; }
+  REC.destino = destino; REC.btn = btn;
+  if (REC.micBloqueado || !navigator.mediaDevices || !window.MediaRecorder) { $('archivoAudio').click(); return; }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    var tipo = mimeGrabacion();
+    REC.rec = tipo ? new MediaRecorder(stream, { mimeType: tipo }) : new MediaRecorder(stream);
+    REC.chunks = [];
+    REC.rec.ondataavailable = function (e) { if (e.data && e.data.size) REC.chunks.push(e.data); };
+    REC.rec.onstop = function () {
+      clearTimeout(REC.reloj);
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      btn.classList.remove('grabando'); btn.textContent = btn.getAttribute('data-txt');
+      var blob = new Blob(REC.chunks, { type: (REC.rec.mimeType || tipo || 'audio/webm').split(';')[0] });
+      if (blob.size) transcribirBlob(blob, destino);
+    };
+    btn.setAttribute('data-txt', btn.textContent);
+    btn.classList.add('grabando'); btn.textContent = '■ Parar';
+    avisoDictado('Grabando… tocá Parar al terminar (máximo 2 minutos).');
+    REC.rec.start();
+    REC.reloj = setTimeout(function () { if (REC.rec && REC.rec.state === 'recording') REC.rec.stop(); }, 120000);
+  }).catch(function () {
+    REC.micBloqueado = true;
+    avisoDictado('El micrófono no está disponible acá. Tocá 🎤 otra vez para subir un audio, o usá Win + H para dictar.', true);
+  });
+}
+$('archivoAudio').addEventListener('change', function () {
+  var f = this.files && this.files[0]; this.value = '';
+  if (f && REC.destino) transcribirBlob(f, REC.destino);
+});
+$('micMsg').addEventListener('click', function () { dictar(this, $('texto')); });
+$('micDatos').addEventListener('click', function () { dictar(this, $('promptDatos')); });
+
+/* ---------- Resumir chat ---------- */
+$('btnResumir').addEventListener('click', function () {
+  if (!S.sel) return;
+  var b = this, wa = S.sel; b.disabled = true; b.textContent = '✨ …';
+  $('resumenTxt').textContent = 'Leyendo la conversación…'; $('resumenHora').textContent = ''; S.resumenTs = 0; $('resumen').hidden = false;
+  run('hubResumirChat', [wa], function (r) {
+    b.disabled = false; b.textContent = '✨ Resumir chat';
+    if (wa !== S.sel) return;
+    $('resumenTxt').textContent = (r && r.ok) ? r.texto : ((r && r.error) || 'No se pudo resumir.');
+    if (r && r.ok) { S.resumenTs = Number(r.ts) || Date.now(); S.resumenWa = wa; marcarResumen(); }
+  }, function () { b.disabled = false; b.textContent = '✨ Resumir chat'; $('resumenTxt').textContent = 'No se pudo resumir.'; });
+});
+$('cerrarResumen').addEventListener('click', function () { $('resumen').hidden = true; });
+/** Dice a qué hora se hizo el resumen y avisa si después entraron mensajes (el resumen no se actualiza solo). */
+function marcarResumen() {
+  if ($('resumen').hidden || !S.resumenTs || S.resumenWa !== S.sel) return;
+  var c = S.chats.filter(function (x) { return x.wa_id === S.sel; })[0];
+  var d = new Date(S.resumenTs), hoy = new Date();
+  var hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() !== hoy.toDateString()) hora = d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + hora;
+  var viejo = !!(c && c.ultimo_ts > S.resumenTs);
+  $('resumenHora').textContent = 'Resumen de las ' + hora + (viejo ? ' · llegaron mensajes después: tocá "Resumir chat" para actualizarlo' : '');
+  $('resumenHora').classList.toggle('viejo', viejo);
+}
+
+/* ---------- Pulir el mensaje ---------- */
+var borradorOriginal = '';
+$('btnPulir').addEventListener('click', function () {
+  var t = $('texto').value.trim(); if (!t || !S.sel) { mostrarError('Escribí o dictá el mensaje primero.'); return; }
+  var b = this; b.disabled = true; b.textContent = '✨ …'; mostrarError('');
+  run('hubPulirMensaje', [S.sel, t], function (r) {
+    b.disabled = false; b.textContent = '✨ Pulir';
+    if (!r || !r.ok) { mostrarError((r && r.error) || 'No se pudo.'); return; }
+    borradorOriginal = t;
+    $('texto').value = r.texto; ajustar(); $('texto').focus(); guardarBorrador(S.sel);
+    $('sugerido').hidden = false;
+  }, function () { b.disabled = false; b.textContent = '✨ Pulir'; mostrarError('No se pudo.'); });
+});
+$('btnDeshacer').addEventListener('click', function () { $('texto').value = borradorOriginal; ajustar(); $('sugerido').hidden = true; });
+$('texto').addEventListener('input', function () { if (!this.value) $('sugerido').hidden = true; });
+
+/* ---------- Refresco ---------- */
+function refrescarTodo() {
+  var b = $('btnRefrescar'); b.classList.add('girando');
+  run('hubChats', [], function (c) {
+    S.chats = conEtPend(c); pintarChats(); if (S.sel) pintarCabecera();
+    b.classList.remove('girando');
+  }, function () { b.classList.remove('girando'); });
+  if (S.sel) { S.ultimoMsgsKey = ''; S.cargandoMsgs = false; cargarMsgs(false); }
+}
+$('btnRefrescar').addEventListener('click', refrescarTodo);
+function latido() {
+  run('hubVersion', [], function (v) {
+    $('estadoConexion').textContent = 'En línea · ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    if (v !== S.version) { S.version = v; cargarChats(); cargarMsgs(false); }
+  });
+}
+run('hubQuick', [], function (q) { S.quick = q || []; if (S.sel) pintarRapidas(); });
+// Implementación vieja: lo que se hace desde el hub (generar solicitudes, etiquetas, borradores) corre con código de antes
+function chequearVersion() {
+  run('hubVersiones', [], function (r) {
+    var b = $('avisoVersion');
+    if (!r || !r.vieja) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'avisoVersion'; b.style.cssText = 'background:#fdecec;color:#7a1610;border-bottom:2px solid #b42318;padding:8px 14px;font-size:14px;font-weight:600'; document.body.insertBefore(b, document.body.firstChild); }
+    b.textContent = '⚠ El hub corre la versión ' + r.hub + ' del bot y la guardada es la ' + r.guardada + '. Lo que se hace desde acá (generar solicitudes, etiquetas) usa el código viejo: actualizá la implementación del hub con una versión nueva.';
+  });
+}
+chequearVersion(); setInterval(function () { if (!document.hidden) chequearVersion(); }, 600000);
+cargarChats();
+// Link directo a un chat: .../exec?chat=5491112345678 (opcional &firma=Natalia para elegir quién firma, y &texto=... para dejar un mensaje armado, sin enviarlo)
+try {
+  google.script.url.getLocation(function (loc) {
+    var pr = (loc && loc.parameter) || {};
+    var w = String(pr.chat || '').replace(/\D/g, '');
+    if (!w) return;
+    abrir(w);
+    // &firma=Natalia (o Pablo, Dra. Angel): el link del mail ya elige quién firma. Solo para esta pestaña: no cambia la firma guardada
+    if (pr.firma && FIRMAS.indexOf(String(pr.firma)) >= 0) { firmaActual = String(pr.firma); pintarFirma(); }
+    if (pr.texto) { $('texto').value = String(pr.texto); try { ajustar(); } catch (x) {} }
+  });
+} catch (e) {}
+latido();
+setInterval(function () { if (!document.hidden) latido(); }, 5000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) latido(); });
+</script>
+</body>
+</html>
