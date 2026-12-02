@@ -63,7 +63,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.360';
+const BOT_VERSION = '1.9.361';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3579,7 +3579,7 @@ function pasoIA_(ctx) {
 
 /* ===================== Avance de la ficha por temas =====================
  * La ficha es larga: al pasar de un tema al siguiente, una línea antes de la pregunta ("Listo con los datos básicos. Quedan 3 temas: ...")
- * y, una vez, "Vamos por la mitad" con la posibilidad de cortar. Temas: datos básicos (tramos 1-2), salud y antecedentes (3-6),
+ * y, una vez, "Vamos por la mitad" con la posibilidad de cortar, al terminar salud y antecedentes (Nico: ahí, no más adelante; antes iba por cantidad de preguntas y salía tarde). Temas: datos básicos (tramos 1-2), salud y antecedentes (3-6),
  * alimentación y hábitos (7-8), el día a día (9-11) y, en el turno de primera vez, el turno.
  */
 const FICHA_TEMAS = ['los datos básicos', 'salud y antecedentes', 'alimentación y hábitos', 'el día a día', 'el turno'];
@@ -3595,16 +3595,17 @@ function avanceFicha_(c, cat) {
   const d = datos_(c);
   const falt = faltantes_(cat, d, t).filter(function (x) { return x.tramite === t; });
   if (!falt.length) return '';
-  const total = cat[t].campos.filter(function (f) { return f.obl; }).length;
   const tema = temaFicha_(falt[0].f.tramo);
-  const av = d._av && d._av.t === t ? d._av : { t: t, tema: tema, mitad: falt.length <= total / 2 }; // al empezar (o en otro trámite) no se avisa nada: el primer mensaje ya dice los temas. Si ya arranca pasada la mitad (ficha con datos de antes, o el turno después de la ficha), la mitad no se avisa
+  const av = d._av && d._av.t === t ? d._av : { t: t, tema: tema, mitad: tema >= 2 }; // al empezar (o en otro trámite) no se avisa nada: el primer mensaje ya dice los temas. Si ya arranca pasada la mitad (ficha con datos de antes, o el turno después de la ficha), la mitad no se avisa
   const out = [];
   if (tema > av.tema) {
     const resto = falt.map(function (x) { return temaFicha_(x.f.tramo); }).filter(function (x, i, v) { return v.indexOf(x) === i; }).sort();
     const y = function (xs) { return xs.length <= 1 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1]; };
-    out.push('Listo con ' + FICHA_TEMAS[av.tema] + '. ' + (resto.length === 1 ? 'Último tema: ' + FICHA_TEMAS[resto[0]] + '.' : 'Quedan ' + resto.length + ' temas: ' + y(resto.map(function (k) { return FICHA_TEMAS[k]; })) + '.'));
+    const mitad = !av.mitad && av.tema <= 1 && tema >= 2;
+    if (mitad) av.mitad = true;
+    out.push('Listo con ' + FICHA_TEMAS[av.tema] + (mitad ? ', vamos por la mitad' : '') + '. ' + (resto.length === 1 ? 'Último tema: ' + FICHA_TEMAS[resto[0]] + '.' : 'Quedan ' + resto.length + ' temas: ' + y(resto.map(function (k) { return FICHA_TEMAS[k]; })) + '.'));
+    if (mitad) out.push('Si necesita cortar, seguimos cuando me escriba.');
   }
-  if (!av.mitad && total >= 10 && falt.length <= total / 2) { av.mitad = true; out.push('Vamos por la mitad, ya falta menos. Si necesita cortar, seguimos cuando me escriba.'); }
   av.tema = Math.max(av.tema, tema);
   d._av = av; c.datos = JSON.stringify(d); delete c._datos;
   return out.join(' ');

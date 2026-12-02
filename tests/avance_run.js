@@ -22,9 +22,9 @@ eq2(run("avanceFicha_(C.c,__cat)"),'Listo con los datos básicos. Quedan 3 temas
 eq2(run("avanceFicha_(C.c,__cat)"),'','mismo tema: nada');
 run("llenar(6)");
 var a=run("avanceFicha_(C.c,__cat)");
-eq2([/^Listo con salud y antecedentes\. Quedan 2 temas: alimentación y hábitos y el día a día\./.test(a), /Vamos por la mitad/.test(a)],[true,false],'tema (la mitad de los datos cae en alimentación)');
+eq2(a,'Listo con salud y antecedentes, vamos por la mitad. Quedan 2 temas: alimentación y hábitos y el día a día. Si necesita cortar, seguimos cuando me escriba.','la mitad, al terminar salud y antecedentes (1.9.361)');
 run("var dA=datos_(C.c); dA.ficha_clinica.tabaquismo='No'; dA.ficha_clinica.alcohol='No'; dA.ficha_clinica.actividad_fisica='No'; dA.ficha_clinica.alim_verdura='Diario'; C.c.datos=JSON.stringify(dA); delete C.c._datos;");
-eq2(run("avanceFicha_(C.c,__cat)"),'Vamos por la mitad, ya falta menos. Si necesita cortar, seguimos cuando me escriba.','la mitad, en el medio de alimentación');
+eq2(run("avanceFicha_(C.c,__cat)"),'','en el medio de alimentación ya no se avisa nada');
 run("llenar(8)");
 eq2(run("avanceFicha_(C.c,__cat)"),'Listo con alimentación y hábitos. Último tema: el día a día.','último tema');
 run("llenar(11)");
