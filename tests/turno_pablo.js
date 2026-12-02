@@ -45,6 +45,10 @@ txt=turno({respuesta:'Perfecto, antes completamos su ficha. || Estos datos son p
 eq([/^ficha_intro_turno/.test(txt),/completamos su ficha|Estos datos son para/.test(txt),/sexo/.test(txt)],[true,false,true],'primera vez: aviso fijo de la ficha, sin lo que improvisó la IA, y la pregunta sigue');
 txt=turno({respuesta:'¿Cuánto pesa?',listo:false,derivar:false,datos:{sexo:'Femenino'}},[{role:'user',content:'Mujer'}]);
 eq(/ficha_intro/.test(txt),false,'el aviso va una sola vez por charla');
+// Caso real (1.9.353): una ficha de primera vez que ya venía de antes recibió el aviso en el medio, entre dos preguntas de antecedentes
+R(`C.c.tramite='primera_vez'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',atendido_dra:'no'},primera_vez:{sexo:'Femenino'}}))}; delete C.c._datos;`);
+txt=turno({respuesta:'¿Hubo demencia en algún familiar directo?',listo:false,derivar:false,datos:{fam_cancer:'No'}},[{role:'user',content:'No'}]);
+eq(/ficha_intro/.test(txt),false,'ficha ya empezada: no sale el aviso en el medio');
 // el mail para Pablo
 R(`var __mails=[]; MailApp={sendEmail:function(a,b,c){ if(typeof a==='object') __mails.push(a); else __mails.push({to:a,subject:b,body:c}); }};
 PropertiesService={getScriptProperties:function(){return {getProperty:function(k){return {HUB_URL:'https://script.google.com/macros/s/ABC/exec',MAIL_PABLO:'pablo@x.com',MAIL_NATALIA:'natalia@x.com'}[k]||null;},setProperty:function(){}};}};

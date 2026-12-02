@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.353';
+const BOT_VERSION = '1.9.354';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2993,6 +2993,7 @@ function pasoIA_(ctx) {
   let system = systemIA_(c, cat);
   const tools = [toolFicha_(cat)];
   const tIni = Date.now(), TOPE_TURNO_MS = 45000; // con el candado tomado: si ya pasó este tiempo no se prueban más modelos
+  const tramIni_ = String(c.tramite || ''); // el trámite antes de este turno: el aviso de la ficha va solo cuando recién empieza la primera vez
   let datos0Turno_ = {}; try { datos0Turno_ = JSON.parse(JSON.stringify((datos_(c)[c.tramite]) || {})); } catch (e) {}
   const modTurno = iaModeloTurno_(c, cat, msgs);
   const rolTurno = modTurno === iaModelo_() ? 'conversación' : (c._rolModelo || 'cambio de tema');
@@ -3433,7 +3434,8 @@ function pasoIA_(ctx) {
     if (respuesta && !r.derivar && !pv && c.tramite === 'primera_vez') {
       const dI = datos_(c), sesI = String(c.sesion_ts || '1');
       const faltaFicha = faltantes_(cat, dI, 'primera_vez').some(function (x) { return x.tramite === 'primera_vez' && !/turno/i.test(String(x.f.tramo || '')); });
-      if (dI._ficha_intro !== sesI && faltaFicha) {
+      // Solo cuando el turno de primera vez empieza en este mensaje: con la 1.9.353 salió en el medio de una ficha que ya venía de antes
+      if (dI._ficha_intro !== sesI && faltaFicha && tramIni_ !== 'primera_vez') {
         dI._ficha_intro = sesI; c.datos = JSON.stringify(dI); delete c._datos;
         if (!(fichaSinc && fichaSinc.aviso)) { // si se encontró su ficha en la hoja, ya salió "Encontré su ficha..."
           const parcial = /planilla/.test(String((dI[ID_TRAMITE] || {}).ficha_clinica || ''));
