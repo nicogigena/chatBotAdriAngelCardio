@@ -98,6 +98,11 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 - **Sin DNI (fuera de cápita):** el mail dice "111111 (Sin DNI - extra cápita)", que es lo que Pablo carga; no se le pide. **La fecha de nacimiento sí:** es obligatoria solo en `primera_vez` y `control` (fila en Tramites que marca el campo de identificación), así que el bot la pide al final únicamente si el padrón no la trajo.
 - **Nombre y apellido van juntos** en un solo campo: Pablo los separa a mano (partirlos automáticamente falla con nombres compuestos).
 
+### Cuando escribe un familiar (desde la 1.9.356)
+- **El nombre de quien escribe nunca es el del paciente** (`nombreDeQuienEscribe_`): si la IA anota en `nombre_apellido` la respuesta a "¿Cómo se llama usted?", pasa a `quien_escribe`. La guía de Tramites ya no da ejemplos de familiares ("su mamá o su tía"): la IA los tomaba como respuesta.
+- **Si el padrón dice que el nombre no coincide y escribe un familiar,** se le pide el nombre de quien se atiende (`verif_nombre_familiar`), sin el "está bien" que hacía confirmar el nombre equivocado.
+- **Ficha creada por el bot con un nombre que después se corrigió** (`fichaPropiaRenombrar_`): se le pone el nombre bueno en vez de tomarlo como conflicto y derivar a Soporte. Solo si la fila es del bot, tiene este teléfono, el nombre es el anterior (`_nomPrevio`) y el parentesco no es otro.
+
 ### Preguntas de bloque de la ficha armadas por código (desde la 1.9.355)
 - **Alimentación y antecedentes familiares** (`preguntaBloque_`): la IA partía los antecedentes en una pregunta por enfermedad y sacaba el ejemplo de alimentación. Ahora el código arma la pregunta con la lista (y el ejemplo) y, en antecedentes, una sola pregunta más con lo que falte, como mucho dos veces por charla (`_famQ`). Si escribe un familiar, nombra a la persona atendida ("la paciente"). Si el patrón se repite en otros bloques (vacunas, autonomía, caídas), se suma acá.
 

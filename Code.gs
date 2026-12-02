@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.355';
+const BOT_VERSION = '1.9.356';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -141,6 +141,7 @@ const TXT = {
   adjunto_ok: 'Gracias, lo recibí y queda guardado para que lo vea el equipo.',
   afiliado_invalido: 'Ese número no parece el de afiliado. En la credencial es el número de abajo, donde dice N° AFILIADO: tiene 12 números y al final 2 más (00 o 01). El número grande de arriba no sirve. ¿Me lo puede escribir de nuevo o mandar una foto de la credencial?',
   afiliado_foto_ok: 'Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, seguimos. Si no, copie el número, corríjalo y mándemelo.',
+  verif_nombre_familiar: 'Para seguir, ¿me escribe el nombre y apellido completos de la persona que se va a atender, tal como figuran en su credencial de PAMI?',
   verif_nombre: 'El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.',
   verif_fuera: 'Ese número de afiliado no figura en nuestro padrón. ¿Es correcto? Si está bien así, escríbame "está bien" y seguimos. Si no, mándemelo de nuevo.',
   afiliado_foto_no: 'Gracias por la foto. No llego a leer bien el número. ¿Me lo puede escribir, o mandar otra foto más de cerca y con buena luz? Es el de abajo, donde dice N° AFILIADO (no el grande de arriba).',
@@ -2137,7 +2138,29 @@ function preguntaVerif_(id) {
   const v = String(id.verif_afiliado || '');
   if ((v !== 'NOMBRE_DISTINTO' && v !== 'FUERA_PADRON') || id.verif_preguntado) return '';
   id.verif_preguntado = 'si';
-  return v === 'NOMBRE_DISTINTO' ? 'verif_nombre' : 'verif_fuera';
+  // Si escribe un familiar, lo más probable es que el nombre anotado sea el suyo y no el del paciente: se le pide el del paciente, sin "está bien".
+  // Antes: "El nombre que me indicó no parece coincidir... si está bien, escríbame 'está bien'", el familiar confirmó y quedó su nombre como paciente.
+  const qe = String(id.quien_escribe || '');
+  return v === 'NOMBRE_DISTINTO' ? (qe && !/^paciente/i.test(qe) ? 'verif_nombre_familiar' : 'verif_nombre') : 'verif_fuera';
+}
+/** El nombre de quien escribe no es el del paciente. La guía de quién escribe pregunta "¿Cómo se llama usted?": si la IA anota esa respuesta en
+ *  nombre_apellido, va a quien_escribe ("familiar: Nombre"). Caso real: un yerno dijo su nombre, quedó como paciente, se creó la ficha a su nombre
+ *  con el afiliado de la suegra y, cuando dio el nombre de ella, el bot lo tomó como conflicto y lo derivó. */
+function nombreDeQuienEscribe_(d, r, msgs) {
+  const rd = r && r.datos; if (!rd || !String(rd.nombre_apellido || '').trim()) return;
+  const id = d[ID_TRAMITE] = d[ID_TRAMITE] || {};
+  const qe = String(rd.quien_escribe || id.quien_escribe || '');
+  if (!qe || /^paciente/i.test(qe)) return;
+  const nom = String(rd.nombre_apellido).trim(), escritor = qe.replace(/^[^:]*:\s*/, '').split(',')[0].trim();
+  const igual = function (a, b) { const m = nombreFicha_(a, b); return m.n > 0 && m.n >= Math.min(2, m.total); };
+  const aB = (msgs || []).filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).pop();
+  const lePreguntoASuNombre = !!aB && /c[oó]mo se llama usted/i.test(aB.content) && !/c[oó]mo se llama (su|la|el) /i.test(aB.content);
+  if (escritor && escritor !== qe && igual(nom, escritor)) { delete rd.nombre_apellido; return; } // es el de quien escribe, ya anotado
+  if (lePreguntoASuNombre && (!escritor || escritor === qe)) { // contestó su propio nombre: va a quien escribe
+    rd.quien_escribe = qe.split(':')[0].trim() + ': ' + nom;
+    delete rd.nombre_apellido;
+    logError_('', 'nombre_de_quien_escribe', '', 'La IA anotó el nombre de quien escribe como el del paciente: se pasó a quien_escribe.');
+  }
 }
 
 /* ===================== IA ===================== */
@@ -3170,7 +3193,10 @@ function pasoIA_(ctx) {
     antAntes = antGrupo_(cat, d, c.tramite); masSumar_(d, antAntes, r.datos);
     if (c._masNo && antAntes && r.datos) GRUPO_ANT.forEach(function (k) { if (!antAntes.v[k] && /^(no|niega|ningun|nada)/i.test(String(r.datos[k] || '').trim())) delete r.datos[k]; }); // "No, sigamos" no es "no tiene alergias"
   } catch (e) { console.error('antecedentes: ' + e); }
+  try { nombreDeQuienEscribe_(d, r, msgs); } catch (e) { console.error('nombre de quien escribe: ' + e); }
+  const nomPrev_ = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim();
   mergeDatos_(cat, d, c.tramite, r.datos || {});
+  try { const nomNuevo = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim(); if (nomPrev_ && nomNuevo && nomNuevo !== nomPrev_) d._nomPrevio = nomPrev_; } catch (e) {} // para corregir la ficha que el bot creó con el nombre anterior
   try { if (datos_(c) === d) afiliadoPorDni_(c, msgs); } catch (e) { console.error('afiliado por dni: ' + e); } // con el nombre o la fecha que llegó recién
   juntoSesion_(d, c);
   if (d._junto && c.tramite && d._junto[c.tramite] === 'pedido') d._junto[c.tramite] = 'hecho'; // un solo intento de completar todo junto: lo que falte sigue de a uno
@@ -3440,7 +3466,7 @@ function pasoIA_(ctx) {
         if (!(fichaSinc && fichaSinc.aviso)) { // si se encontró su ficha en la hoja, ya salió "Encontré su ficha..."
           const parcial = /planilla/.test(String((dI[ID_TRAMITE] || {}).ficha_clinica || ''));
           const resto = String(respuesta).split(/\s*\|\|?\s*/).map(function (x) {
-            return /\?/.test(x) ? x.split(/(?<=[.!])\s+/).filter(function (o) { return /\?/.test(o) || !(/\bficha\b/i.test(o) || ZANAHORIA_RE.test(o)); }).join(' ').trim() : (/\bficha\b/i.test(x) || ZANAHORIA_RE.test(x) ? '' : x);
+            return /\?/.test(x) ? x.split(/(?<=[.!])\s+/).filter(function (o) { return /\?/.test(o) || !(/\bficha\b|vamos de a poco|por partes/i.test(o) || ZANAHORIA_RE.test(o)); }).join(' ').trim() : (/\bficha\b|vamos de a poco|por partes/i.test(x) || ZANAHORIA_RE.test(x) ? '' : x);
           }).filter(String).join(' || ');
           respuesta = txt_(parcial ? 'ficha_intro_turno_parcial' : 'ficha_intro_turno') + (resto ? ' || ' + resto : '');
         }
@@ -6777,6 +6803,29 @@ function moverFicha__sinCandado(afilViejo, afilNuevo) {
 /** Ejecutar a mano para una ficha que quedó con un número de afiliado equivocado, ej. unirFicha('014026117607', '140261177607'). */
 function unirFicha(viejo, nuevo) { const r = moverFicha_(viejo, nuevo); console.log(r ? 'Listo: ficha ' + r + '.' : 'No encontré una ficha con el número ' + viejo + '.'); return r; }
 
+/** La ficha de este afiliado la creó el propio bot en esta charla con un nombre que después se corrigió (d._nomPrevio): se le pone el nombre
+ *  nuevo en vez de tomarlo como conflicto y derivar a Soporte. Solo si la fila es del bot, tiene este teléfono, el nombre es el anterior y el
+ *  parentesco no es otro (titular y pareja comparten los 12 números). true si la corrigió. */
+function fichaPropiaRenombrar_(c, id, afil) {
+  try {
+    const d = datos_(c), row = Number(d._frow) || 0, prev = String(d._nomPrevio || '').trim();
+    if (row < 2 || !prev || !String(id.nombre_apellido || '').trim()) return false;
+    const sh = ss_().getSheetByName('Fichas'); if (!sh || row > sh.getLastRow()) return false;
+    const hd = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
+    const fila = sh.getRange(row, 1, 1, hd.length).getValues()[0], g = function (k) { const i = hd.indexOf(k); return i < 0 ? '' : String(fila[i] == null ? '' : fila[i]); };
+    if (g('nro_afiliado').replace(/\D/g, '').slice(0, 12) !== afil || !/cargada por el bot/i.test(g('info'))) return false;
+    if (g('telefonos').split(/[\s,;]+/).indexOf(String(c.wa_id)) < 0) return false;
+    const parF = g('par').replace(/\D/g, ''), parI = String(id.par || '').replace(/\D/g, '');
+    if (parF && parI && Number(parF) !== Number(parI)) return false;
+    const m = nombreFicha_(prev, g('nombre_apellido')); if (!(m.n > 0 && m.n >= Math.min(2, m.total))) return false;
+    sh.getRange(row, hd.indexOf('nombre_apellido') + 1).setValue(id.nombre_apellido);
+    const iI = hd.indexOf('info'); if (iI >= 0) sh.getRange(row, iI + 1).setValue([g('info'), 'nombre corregido en el chat (antes: ' + prev + ')'].filter(String).join(' | '));
+    try { CacheService.getScriptCache().remove('fichas3'); } catch (e) {}
+    delete d._nomPrevio;
+    logError_(c.wa_id, 'ficha_renombrada', afil, 'La ficha que creó el bot tenía el nombre ' + prev + ': ahora ' + id.nombre_apellido);
+    return true;
+  } catch (e) { console.error('ficha propia: ' + e); return false; }
+}
 /** Vincula al paciente con su ficha de la hoja Fichas: tienen que coincidir el número de afiliado Y el nombre.
  *  Devuelve '' (vinculada, o no tiene ficha previa: la completa el bot), 'preguntar' (no coinciden: se le pide confirmar una vez) o 'soporte' (siguen sin coincidir). */
 function fichaVincular_(c, id) {
@@ -6796,6 +6845,7 @@ function fichaVincular_(c, id) {
     if (porNombre.length) id.ficha_similar = 'hay una ficha con nombre parecido y otro afiliado (' + porNombre.slice(0, 2).map(function (f) { return f[1] + ' / ' + f[0]; }).join('; ') + ')'; else delete id.ficha_similar;
     return '';
   }
+  if (porAfil.length && fichaPropiaRenombrar_(c, id, afil)) { id.ficha_clinica = 'si (planilla)'; id.ficha_chk = clave; delete id.ficha_preg; delete id.ficha_conflicto; delete id.ficha_similar; return ''; }
   if (!id.ficha_preg) { id.ficha_preg = 'si'; return 'preguntar'; }
   id.ficha_chk = clave;
   id.ficha_conflicto = porAfil.length ? 'el número de afiliado tiene ficha a nombre de otra persona (' + porAfil.map(function (f) { return f[1]; }).join(' / ') + ')' : 'hay ficha con un nombre parecido y otro afiliado (' + porNombre.slice(0, 3).map(function (f) { return f[1] + ', afiliado ' + (f[0] || 'sin número'); }).join(' / ') + ')';
