@@ -21,7 +21,7 @@ const R=s=>vm.runInContext(s,ctx); let ok=0,fail=0; const eq=(a,b,m)=>{const A=J
 // y que el bot avise la demora apenas el paciente elige: presencial, más de un mes; virtual, 1 a 2 semanas.
 const turno=(resp,hist)=>{ R(`__env.length=0; iaHistorial_=function(){return ${JSON.stringify(hist)};}; __resp.push(${JSON.stringify(resp)}); pasoIA_(C)`); return R(`__env.map(function(p){return p.text?p.text.body:(p.interactive?p.interactive.body.text:'');}).join(' || ')`); };
 const ficha={sexo:'Femenino',peso:'60',altura:'1,60',estado_civil:'Viuda',escolaridad:'Secundario',direccion:'Calle Falsa 123, 4° B'};
-R(`C.c.tramite='primera_vez'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000',par:'00',atendido_dra:'no'},primera_vez:ficha}))};`);
+R(`C.c.tramite='primera_vez'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000',par:'00',atendido_dra:'no'},primera_vez:ficha,_ficha_intro:'1'}))};`);
 let txt=turno({respuesta:'¿Qué días y en qué horario le queda más cómodo?',listo:false,derivar:false,datos:{modalidad:'Presencial'},pregunta_campo:'disponibilidad'},
   [{role:'assistant',content:'La doctora prefiere que la primera consulta sea en persona, en el consultorio. ¿Puede venir, o la prefiere virtual?'},{role:'user',content:'Puedo ir al consultorio'}]);
 eq([R(`JSON.parse(C.c.datos).primera_vez.modalidad`),/^demora_presencial ¿Qué días/.test(txt)],['Presencial',true],'eligió presencial: la demora va en el mismo mensaje que la disponibilidad');
@@ -37,6 +37,14 @@ R(`C.c.tramite='control'; C.c.datos=${JSON.stringify(JSON.stringify({identificac
 txt=turno({respuesta:'¿Qué días le quedan cómodos?',listo:false,derivar:false,datos:{modalidad:'presencial'}},
   [{role:'assistant',content:'¿Prefiere virtual o presencial? El turno virtual suele salir en 1 o 2 semanas, y el presencial hoy tarda más de un mes.'},{role:'user',content:'presencial'}]);
 eq(/demora_presencial/.test(txt),false,'control: ya se dijo en la pregunta, no se repite');
+// Primera vez: el aviso de la ficha es fijo (requisito, por única vez, 4 temas) y la IA no lo improvisa. Caso real: dijo "Antes necesito que me
+// responda algunas preguntas para completar su ficha. || Estos datos son para que Pablo le pueda asignar el turno" sin explicar nada.
+R(`C.c.tramite=''; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000',atendido_dra:'no'}}))}; delete C.c._datos;`);
+txt=turno({respuesta:'Perfecto, antes completamos su ficha. || Estos datos son para que Pablo le pueda asignar el turno. ¿Me indica su sexo?',listo:false,derivar:false,tramite:'primera_vez',datos:{}},
+  [{role:'assistant',content:'¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?'},{role:'user',content:'No, sería la primera'}]);
+eq([/^ficha_intro_turno/.test(txt),/completamos su ficha|Estos datos son para/.test(txt),/sexo/.test(txt)],[true,false,true],'primera vez: aviso fijo de la ficha, sin lo que improvisó la IA, y la pregunta sigue');
+txt=turno({respuesta:'¿Cuánto pesa?',listo:false,derivar:false,datos:{sexo:'Femenino'}},[{role:'user',content:'Mujer'}]);
+eq(/ficha_intro/.test(txt),false,'el aviso va una sola vez por charla');
 // el mail para Pablo
 R(`var __mails=[]; MailApp={sendEmail:function(a,b,c){ if(typeof a==='object') __mails.push(a); else __mails.push({to:a,subject:b,body:c}); }};
 PropertiesService={getScriptProperties:function(){return {getProperty:function(k){return {HUB_URL:'https://script.google.com/macros/s/ABC/exec',MAIL_PABLO:'pablo@x.com',MAIL_NATALIA:'natalia@x.com'}[k]||null;},setProperty:function(){}};}};

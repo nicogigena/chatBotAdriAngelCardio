@@ -62,7 +62,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.352';
+const BOT_VERSION = '1.9.353';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -128,6 +128,10 @@ const TXT = {
   cierre_derivacion: 'Listo, ya le pasé la solicitud de derivación a Natalia. Ella la gestiona y le escribe por este chat si hace falta algo más.',
   cierre_pablo: 'Muchas gracias, ya tengo todo. Pablo le va a escribir por este chat para darle una respuesta.',
   cierre_adriana: 'Muchas gracias, ya tengo todo. Se lo paso a la Dra. Angel y le escribimos por este chat.',
+  // Aviso de la ficha en el turno de primera vez: lo manda el código apenas se sabe que es primera vez (antes la IA lo improvisaba, sin decir
+  // que es un requisito ni los temas, y le sumaba "Estos datos son para que Pablo...")
+  ficha_intro_turno: 'Como es la primera consulta, la doctora necesita la ficha clínica completa: es un requisito del consultorio y se hace por única vez. Así conoce la historia del paciente antes de atenderlo. Son 4 temas: datos básicos, salud y antecedentes, alimentación y hábitos, y el día a día. Si necesita cortar, seguimos cuando me escriba.',
+  ficha_intro_turno_parcial: 'Como es la primera consulta, la doctora necesita la ficha clínica completa: es un requisito del consultorio. Ya tenemos parte de los datos, así que solo le pregunto lo que falta.',
   // Demoras de los turnos: se avisan apenas elige la modalidad (si la IA no lo dijo, lo suma el código), así elige sabiendo y deja la disponibilidad
   demora_presencial: 'Le cuento que hoy los turnos presenciales tienen una demora de más de un mes. Igual Pablo le puede asignar el primero que haya.',
   demora_virtual: 'Los turnos virtuales suelen salir en 1 o 2 semanas.',
@@ -3424,6 +3428,22 @@ function pasoIA_(ctx) {
   } catch (e) { console.error('orden derivación: ' + e); }
   // Turno de primera vez con la ficha completa: lo primero que falta es la modalidad. Si la IA pregunta otra cosa (el motivo, "¿en qué le puedo ayudar?"), se rehace una vez; si sigue igual, va la pregunta de la guía.
   try {
+    // Primera vez con la ficha sin completar: el aviso fijo (requisito, por única vez, los 4 temas) va antes de la primera pregunta, una vez por charla.
+    // Lo que la IA haya escrito sobre la ficha o "para qué son los datos" se saca: si no, quedaba repetido.
+    if (respuesta && !r.derivar && !pv && c.tramite === 'primera_vez') {
+      const dI = datos_(c), sesI = String(c.sesion_ts || '1');
+      const faltaFicha = faltantes_(cat, dI, 'primera_vez').some(function (x) { return x.tramite === 'primera_vez' && !/turno/i.test(String(x.f.tramo || '')); });
+      if (dI._ficha_intro !== sesI && faltaFicha) {
+        dI._ficha_intro = sesI; c.datos = JSON.stringify(dI); delete c._datos;
+        if (!(fichaSinc && fichaSinc.aviso)) { // si se encontró su ficha en la hoja, ya salió "Encontré su ficha..."
+          const parcial = /planilla/.test(String((dI[ID_TRAMITE] || {}).ficha_clinica || ''));
+          const resto = String(respuesta).split(/\s*\|\|?\s*/).map(function (x) {
+            return /\?/.test(x) ? x.split(/(?<=[.!])\s+/).filter(function (o) { return /\?/.test(o) || !(/\bficha\b/i.test(o) || ZANAHORIA_RE.test(o)); }).join(' ').trim() : (/\bficha\b/i.test(x) || ZANAHORIA_RE.test(x) ? '' : x);
+          }).filter(String).join(' || ');
+          respuesta = txt_(parcial ? 'ficha_intro_turno_parcial' : 'ficha_intro_turno') + (resto ? ' || ' + resto : '');
+        }
+      }
+    }
     // Turno: apenas eligió la modalidad, la demora va en este mismo mensaje (una sola vez). Con Haiku a veces no la decía y el paciente
     // se enteraba al final, o nunca; Pablo no tiene que escribirle para eso. Domicilio no tiene demora fija: no se dice nada.
     if (respuesta && !r.derivar && (c.tramite === 'primera_vez' || c.tramite === 'control')) {
