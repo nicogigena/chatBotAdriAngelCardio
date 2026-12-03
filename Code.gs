@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.380';
+const BOT_VERSION = '1.9.381';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -6479,6 +6479,7 @@ function botText_(ctx, texto) {
   // Si la respuesta trae "||", son varios mensajes seguidos (por ejemplo una aclaración y después otra para otro tema); los cortos van juntos
   const partes = juntarPartes_(String(texto || '').split(/\s*\|\|?\s*/).map(function (x) { return x.trim(); }).filter(Boolean));
   if (partes.length > 1) { let ok = true; partes.forEach(function (x, i) { PARTE_ = i > 0; ok = botText_(ctx, x) && ok; }); PARTE_ = false; return ok; }
+  if (partes.length === 1) texto = partes[0]; // cortas y juntas en uno: va lo juntado. Antes salía el texto original y el paciente veía "...2186.||Si su turno..." (pasaba al derivar a Pablo)
   const r = api_({ messaging_product: 'whatsapp', to: ctx.c.wa_id, type: 'text', text: { body: texto, preview_url: /https?:\/\//.test(texto) } });
   out_(ctx, 'text', texto, r, 'bot');
   return r.ok;
