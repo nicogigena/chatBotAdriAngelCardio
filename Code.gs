@@ -64,7 +64,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.371';
+const BOT_VERSION = '1.9.372';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -594,6 +594,32 @@ function mandarMail_(listo) {
 function probarBrevo() {
   const ok = brevoEnviar_({ to: notifyTo_(), subject: 'Prueba de Brevo (bot del consultorio)', body: 'Si te llegó este mail, los mails del bot pueden salir por Brevo cuando se termina el cupo de Gmail.' });
   console.log(ok ? 'Salió por Brevo. Fijate que haya llegado (y si cayó en Spam, marcalo como "No es spam").' : 'No salió: mirá la hoja Errores (origen brevo).');
+}
+/** Adjuntos del mail de una solicitud: primero los de la receta (con el nombre del remedio) y después todas las fotos y archivos (PDF) que el paciente
+ *  mandó al chat desde que empezó la gestión, o desde el principio del día si empezó antes (lo que sea más temprano), con un tope de 3 días.
+ *  Antes solo iban las fotos que la receta tenía anotadas: si la foto llegó antes de que arrancara la receta (o la arrancó el equipo desde el hub),
+ *  el mail de Natalia salía sin nada y había que ir a buscarla al chat. */
+function adjuntosMail_(c, mr) {
+  const out = ((mr && mr.adjuntos) || []).slice(), ya = {};
+  out.forEach(function (a) { ya[a.m] = true; });
+  try {
+    const ahora = Date.now(), hms = String(Utilities.formatDate(new Date(ahora), TZ, 'H:m:s')).split(':').map(Number);
+    const hoy = ahora - ((hms[0] || 0) * 3600 + (hms[1] || 0) * 60 + (hms[2] || 0)) * 1000;
+    const ses = Number(c.sesion_ts) || hoy;
+    const desde = Math.max(ahora - 3 * 86400000, Math.min(hoy, ses));
+    const sh = sheet_('Mensajes'), last = sh.getLastRow();
+    if (last >= 2) {
+      const n = Math.min(last - 1, 1500); // las últimas filas alcanzan: es de los últimos días
+      sh.getRange(last - n + 1, 1, n, 9).getValues().forEach(function (r) {
+        const ts = typeof r[0] === 'number' ? r[0] : new Date(r[0]).getTime(), tipo = String(r[4] || ''), mid = String(r[8] || '');
+        if (String(r[1]) !== String(c.wa_id) || r[2] !== 'in' || !mid || ya[mid] || !(ts >= desde) || !/^(image|document)$/.test(tipo)) return;
+        ya[mid] = true;
+        const hora = Utilities.formatDate(new Date(ts), TZ, 'dd-MM HH.mm');
+        out.push({ m: mid, n: tipo === 'document' ? (String(r[5] || '').replace(/\.[a-z0-9]{2,4}$/i, '').slice(0, 40) || 'Archivo') + ' (' + hora + ')' : 'Foto del chat ' + hora });
+      });
+    }
+  } catch (e) { console.error('adjuntosMail_: ' + e); }
+  return out.length ? out.slice(0, 15) : null;
 }
 /** opt._adj = [{ m: media id de WhatsApp, n: nombre }]: se bajan y van como adjuntos (fotos o PDF), hasta 18 MB en total. */
 function conAdjuntos_(opt) {
@@ -5494,7 +5520,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
         (pedido ? tarjeta('Pedido', '<table style="border-collapse:collapse;font-size:14px">' + pedido + '</table>') : '') +
         '</div></div>';
     } catch (eh) { console.error('mail html: ' + eh); logError_(c.wa_id, 'mail_html', '', eh + ' ' + String(eh && eh.stack || '').slice(0, 300)); html = ''; }
-    const adjR = mr && (mr.adjuntos || []).length ? mr.adjuntos : null; // las fotos de las cajas y las indicaciones, adjuntas
+    const adjR = adjuntosMail_(c, mr); // las fotos y archivos que mandó al chat desde que empezó la gestión (y las de las cajas de la receta)
     const paraR = destino && destino !== 'Natalia' ? mailDestino_(destino) : mr && mr.aprobar && /^s[ií]/i.test(prop_('RECETA_MAIL_DRA')) ? [mailDestino_('Natalia'), mailDestino_('Adriana')].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(',') : mailDestino_('Natalia'); // con cambios, a la Dra. solo con RECETA_MAIL_DRA=si: Natalia revisa en el sistema y le consulta lo que no se pueda
     if (c._soloArmar) { c._mailArmado = { to: paraR, subject: asunto, body: cuerpo, htmlBody: html }; return; } // reenvío de una solicitud vieja: solo se arma, no se manda
     mailLog_(c.wa_id, t, { to: paraR, subject: asunto, body: cuerpo, htmlBody: html, _adj: adjR }); // para poder reenviarlo desde el hub
