@@ -47,6 +47,8 @@
  *   PLANTILLA_PROGRAMADO_TXT el texto aprobado de esa plantilla, con {{1}} (solo para que se vea igual en el hub)
  *   PUBLICAR_TEST           "si": lo que está en "test" en las hojas (y las recetas por chat) vale para todos los pacientes. "no" o vacío: vuelve atrás
  *   PEDIDO_ENCADENAR        "no": al cerrar un pedido, vuelve a preguntar "¿Seguimos con eso ahora?" con botones. Por defecto sigue directo con el próximo de la cola
+ *   TURNOS_PRESENCIALES     "no": no se dan turnos presenciales por ahora (diciembre 2026: la agenda 2027 de la Dra. se está armando). En el turno se ofrece virtual
+ *                           o escribir más adelante (textos turnos_pausa_modalidad y turno_presencial_espera, en la hoja Textos). Por defecto "si"
  *   RECETA_DIAS             "si": se vuelve a preguntar para cuántos días le quedan remedios. Por defecto no: las recetas salen en 24 h y la pregunta solo sumaba un mensaje
  *   RECETA_CORTA            "no" para volver a la lista de a un remedio y de a un dato (por defecto, lo que falta de todos va en un solo mensaje y la lista se confirma una vez, al final)
  *   RECETA_FOTO_REPITE      "no": cuando repite un remedio igual que la vez anterior, no se pide la foto de la caja (por defecto se pide siempre)
@@ -64,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.372';
+const BOT_VERSION = '1.9.373';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -137,6 +139,10 @@ const TXT = {
   // Demoras de los turnos: se avisan apenas elige la modalidad (si la IA no lo dijo, lo suma el código), así elige sabiendo y deja la disponibilidad
   demora_presencial: 'Le cuento que hoy los turnos presenciales tienen una demora de más de un mes. Igual Pablo le puede asignar el primero que haya.',
   demora_virtual: 'Los turnos virtuales suelen salir en 1 o 2 semanas.',
+  // Con TURNOS_PRESENCIALES = no (diciembre 2026). Se cambian en la hoja Textos sin tocar código: por ejemplo, cuando cambie la fecha para volver a escribir.
+  turnos_pausa_modalidad: 'Le cuento que en este momento la agenda de la Dra. está muy cargada y hay demora para dar turnos. Para enero no estamos dando turnos presenciales, porque se está organizando la agenda 2027. En diciembre todavía hay turnos virtuales. ¿Le sirve uno virtual, o prefiere escribirnos la última semana de diciembre, cuando ya esté la agenda 2027?',
+  turno_presencial_espera: 'Perfecto. Escríbanos la última semana de diciembre y le damos el turno presencial con la agenda 2027.',
+  turno_presencial_espera_ficha: 'Su ficha ya quedó guardada, así que no hace falta hacerla de nuevo.',
   // Dirección de la ficha, armada por código: con quién vive y otro teléfono van en la misma pregunta (antes eran tres mensajes: dirección, teléfono y,
   // mucho después, con quién vive). {persona} = el nombre de pila de quien se atiende.
   pregunta_direccion: '¿Cuál es su dirección? Indíqueme calle, número, y piso o departamento, o si es una casa. Cuénteme también con quién vive, o si vive en una residencia. Si tiene otro teléfono de contacto, agréguelo.',
@@ -397,7 +403,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS HAIKU_GUIA PARTIR_BOTONES REACCION_CORTESIA PLANTILLA_LISTO PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT NOTIFY_EMAIL PADRON_VER PARTIR_MAX PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO PEDIDO_ENCADENAR RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -2346,6 +2352,7 @@ function contexto_(c, cat) {
   const pc = String(((d.receta || {}).primera_consulta) || '').trim();
   const enT = (c.tramite === 'primera_vez' || c.tramite === 'control') ? c.tramite : ''; // si ya está armando el turno, ya se sabe si se atendió antes
   const at = String(id.atendido_dra || '') || (/^s[ií]/i.test(pc) ? 'si' : /^no/i.test(pc) ? 'no' : '') || (enT === 'control' ? 'si' : enT === 'primera_vez' ? 'no' : '');
+  if (presencialPausa_() && enT && !String(((d[enT] || {}).modalidad) || '').trim()) out.push('- TURNOS PRESENCIALES EN PAUSA (esto manda sobre lo que diga CONOCIMIENTO o la guía de la modalidad): por ahora no se dan turnos presenciales. Cuando toque preguntar la modalidad, usá este texto tal cual, en un solo mensaje: «' + txt_('turnos_pausa_modalidad') + '». No cuentes otras demoras. Si elige virtual, modalidad = Virtual y seguí como siempre. Si prefiere presencial o esperar, modalidad = Presencial (el sistema le contesta y cierra el pedido). Domicilio sigue como siempre.');
   if (/^si/.test(at)) out.push('- Ya se atendió con la Dra. Angel por PAMI (dato guardado): cualquier turno es de control y en la receta primera_consulta es Si. No vuelvas a preguntar si se atendió antes con la doctora.');
   else if (/^no/.test(at)) out.push('- Ya contestó que todavía no se había atendido con la Dra. Angel por PAMI' + (at.length > 3 ? ' (lo dijo el ' + at.slice(4, -1) + ')' : '') + ': el turno es de primera vez y en la receta primera_consulta es No. No lo vuelvas a preguntar, salvo que pida un turno nuevo y ya haya pasado tiempo: ahí preguntale solo si ya tuvo esa primera consulta.');
   const turnoEnMarcha = (c.tramite === 'primera_vez' || c.tramite === 'control') ? c.tramite : (d.control && Object.keys(d.control).length ? 'control' : (d.primera_vez && Object.keys(d.primera_vez).length ? 'primera_vez' : ''));
@@ -3301,6 +3308,13 @@ function pasoIA_(ctx) {
   try { nombreDeQuienEscribe_(d, r, msgs); } catch (e) { console.error('nombre de quien escribe: ' + e); }
   const nomPrev_ = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim();
   mergeDatos_(cat, d, c.tramite, r.datos || {});
+  // Turnos presenciales en pausa: eligió presencial (o esperar). Si ya no queda nada antes del turno (en primera vez, la ficha), se cierra sin mail
+  // a Pablo, con la etiqueta "Presencial 2027", y se le pide que escriba más adelante. Si la ficha sigue a medias, sigue la ficha y se cierra al terminarla.
+  if (presencialPausa_() && esTurno_(c.tramite) && !r.derivar && /presencial|consultorio|en persona/i.test(String((d[c.tramite] || {}).modalidad || '')) &&
+      !faltantes_(cat, d, c.tramite).some(function (x) { return x.tramite === c.tramite && !/turno/i.test(x.f.tramo || ''); })) {
+    turnoPresencialEspera_(ctx, c.tramite);
+    return;
+  }
   notasFichaGuardar_(d, r.notas_ficha);
   try { const nomNuevo = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim(); if (nomPrev_ && nomNuevo && nomNuevo !== nomPrev_) d._nomPrevio = nomPrev_; } catch (e) {} // para corregir la ficha que el bot creó con el nombre anterior
   try { if (datos_(c) === d) afiliadoPorDni_(c, msgs); } catch (e) { console.error('afiliado por dni: ' + e); } // con el nombre o la fecha que llegó recién
@@ -3585,7 +3599,7 @@ function pasoIA_(ctx) {
     }
     // Turno: apenas eligió la modalidad, la demora va en este mismo mensaje (una sola vez). Con Haiku a veces no la decía y el paciente
     // se enteraba al final, o nunca; Pablo no tiene que escribirle para eso. Domicilio no tiene demora fija: no se dice nada.
-    if (respuesta && !r.derivar && (c.tramite === 'primera_vez' || c.tramite === 'control')) {
+    if (respuesta && !r.derivar && !presencialPausa_() && (c.tramite === 'primera_vez' || c.tramite === 'control')) { // con la pausa de presenciales, la pregunta de la modalidad ya dijo todo
       const dT = datos_(c)[c.tramite] || {}, modT = String(dT.modalidad || '');
       if (modT && !dT._demora_avisada && /presencial|virtual/i.test(modT)) {
         const pres = /presencial/i.test(modT);
@@ -5286,7 +5300,7 @@ function rcEnviar_(ctx, st, pre) {
 function cerrarTramite_(ctx, t, respuesta) {
   const c = ctx.c;
   const cat = catalogo_();
-  guardarSolicitud_(c, t, 'nueva', '');
+  guardarSolicitud_(c, t, ctx._sinMail ? 'presencial en pausa: tiene que volver a escribir' : 'nueva', '');
   if (t === 'primera_vez') { const idP = (datos_(c)[ID_TRAMITE] = datos_(c)[ID_TRAMITE] || {}); if (!/^si/i.test(String(idP.ficha_clinica || ''))) { idP.ficha_clinica = 'si (bot ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy') + ')'; if (idP.nombre_apellido) guardarPaciente_(c, idP); } }
   // El pedido ya se mandó: el cierre confirma, no pregunta ("¿Quiere que le avisemos a Natalia?"). Si la IA cerró con una pregunta (salvo "¿algo más?"), va el cierre fijo.
   if (t === 'derivacion_especialista') respuesta = txt_('cierre_derivacion'); // cierre fijo (antes ofrecía también una orden de estudios: se sacó, confundía)
@@ -5296,7 +5310,7 @@ function cerrarTramite_(ctx, t, respuesta) {
   }
   if (respuesta) botText_(ctx, respuesta);
   const id = datos_(c)[ID_TRAMITE] || {};
-  mailSolicitud_(ctx, t, cat[t].destino === 'Natalia' ? '' : cat[t].destino); // el mail completo (pedido, resumen, paciente) también para Pablo y la Dra.: antes les llegaba solo "los datos están en la hoja S_"
+  if (!ctx._sinMail) mailSolicitud_(ctx, t, cat[t].destino === 'Natalia' ? '' : cat[t].destino); // el mail completo (pedido, resumen, paciente) también para Pablo y la Dra.: antes les llegaba solo "los datos están en la hoja S_"
   const d = datos_(c);
   // Registro corto del pedido: el trámite se borra del chat, pero si otro día pregunta por él ("Pablo no me escribió") el bot tiene que saber que ya lo pidió
   try {
@@ -5304,7 +5318,7 @@ function cerrarTramite_(ctx, t, respuesta) {
     const res = Object.keys(val).filter(function (k) { const v = String(val[k] || '').trim(); return v && v.length <= 60; }).slice(0, 3).map(function (k) { return k + ': ' + val[k]; }).join(', ');
     const lim = Date.now() - 60 * 86400000;
     const ped = (Array.isArray(d._pedidos) ? d._pedidos : []).filter(function (x) { return Number(x.ts) > lim; });
-    ped.push({ t: t, ts: Date.now(), a: cat[t].destino, r: res });
+    if (!ctx._sinMail) ped.push({ t: t, ts: Date.now(), a: cat[t].destino, r: res }); // sin mail no quedó pedido: si vuelve a escribir, el bot no le tiene que decir que ya lo pidió
     d._pedidos = ped.slice(-5);
   } catch (e) { console.error('pedidos: ' + e); }
   if (t === 'primera_vez' || t === FICHA_T) delete d._notas; // la ficha ya está: las notas no hacen falta
@@ -5338,6 +5352,28 @@ function cerrarTramite_(ctx, t, respuesta) {
 /** Si ya se sabe que se atendió con la Dra., un "turno de primera vez" es de control (caso Mirian: pidió turno al principio, después dijo que sí se atendió,
  *  y al retomar la cola el bot siguió con la primera vez). */
 function esTurno_(t) { return t === 'primera_vez' || t === 'control'; }
+/** TURNOS_PRESENCIALES = no: por ahora no se dan turnos presenciales (diciembre 2026, la agenda 2027 de la Dra. se está armando). Lo maneja el equipo desde Config. */
+function presencialPausa_() { return /^no/i.test(String(prop_('TURNOS_PRESENCIALES') || '').trim()); }
+/** Eligió presencial con los presenciales en pausa: se guarda lo que dio (en primera vez, la ficha), no le llega nada a Pablo, el chat queda con la
+ *  etiqueta "Presencial 2027" para ubicarlo después, y se le pide que escriba más adelante (un solo mensaje). */
+function turnoPresencialEspera_(ctx, t) {
+  const c = ctx.c;
+  logError_(c.wa_id, 'presencial_pausa', t, String(((datos_(c)[t]) || {}).modalidad || ''));
+  try { etiquetaBot_(c.wa_id, 'Presencial 2027'); } catch (e) { console.error('etiqueta presencial: ' + e); }
+  ctx._sinMail = true;
+  try { cerrarTramite_(ctx, t, [txt_('turno_presencial_espera'), t === 'primera_vez' ? txt_('turno_presencial_espera_ficha') : ''].filter(String).join(' ')); }
+  finally { ctx._sinMail = false; }
+}
+/** El bot pone una etiqueta en el chat (una sola celda, como hubSetEtiqueta). Solo si el chat no tiene otra: no pisa lo que puso el equipo. */
+function etiquetaBot_(wa, etiqueta) {
+  if (typeof EX_SIN_ESCRIBIR !== 'undefined' && EX_SIN_ESCRIBIR) return;
+  const f = chatRow_(wa); if (!f) return;
+  const col = COL_ETIQ + 1;
+  if (f.sh.getMaxColumns() < col || f.sh.getLastColumn() < col) return;
+  if (String(f.sh.getRange(f.row, col).getValue() || '').trim()) return;
+  f.sh.getRange(f.row, col).setValue(etiqueta);
+  try { bump_(); } catch (e) {}
+}
 function turnoCorrecto_(c, t) {
   if (t !== 'primera_vez') return t;
   const at = String(((datos_(c)[ID_TRAMITE]) || {}).atendido_dra || '');
@@ -8419,7 +8455,7 @@ function hubDevolverResponder(wa) {
  * Una etiqueta por chat, elegida desde el Hub (lista desplegable). Se guarda en la hoja Chats, columna revisar_dra (la de antes: "si" se lee como "Revisar Dra.").
  * Por ahora: Pendiente Pablo (azul), Pendiente Natalia (amarillo), Listo (verde), Revisar Dra. (rojo). Para cambiar la lista: propiedad ETIQUETAS, separadas por coma (sin propiedad, quedan estas cuatro).
  */
-const ETIQUETAS_DEF = ['Pendiente Pablo', 'Pendiente Natalia', 'Listo', 'Revisar Dra.'];
+const ETIQUETAS_DEF = ['Pendiente Pablo', 'Pendiente Natalia', 'Listo', 'Revisar Dra.', 'Presencial 2027'];
 function etiquetas_() {
   const p = String(prop_('ETIQUETAS') || '').split(',').map(function (x) { return x.trim(); }).filter(String);
   return p.length ? p : ETIQUETAS_DEF;

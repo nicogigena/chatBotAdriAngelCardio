@@ -30,3 +30,4 @@ SIN_LIMITE,<teléfono>,
 SIN_RESPUESTA_HS,3,
 TEL_DRA,<teléfono>,
 PARTIR_MAX,400,
+TURNOS_PRESENCIALES,no,"Diciembre 2026: no se dan turnos presenciales (agenda 2027). Volver a si cuando se abra la agenda."
