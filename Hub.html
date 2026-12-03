@@ -173,6 +173,11 @@
     .conv-top { flex-wrap:wrap; padding:.5rem .6rem; row-gap:.45rem; }
     .conv-top .ci { flex:1 1 0; min-width:0; }
     .conv-top .ci .nom, .conv-top .det { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    /* Tocar el nombre despliega el renglón gris completo (afiliado, pendientes, ficha); otro toque lo cierra */
+    .conv-top .ci { cursor:pointer; }
+    .conv-top .ci .nom::after { content:' ▾'; font-size:.75rem; color:var(--suave); }
+    .conv-top.desplegada .ci .nom::after { content:' ▴'; }
+    .conv-top.desplegada .ci .nom, .conv-top.desplegada .det { white-space:normal; overflow:visible; word-break:break-word; }
     .acciones { order:3; flex:1 1 100%; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding-bottom:.1rem; }
     .acciones::-webkit-scrollbar { display:none; }
     .acciones .btn { flex:none; white-space:nowrap; font-size:.82rem; padding:.35rem .6rem; }
@@ -315,7 +320,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.47</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.48</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -711,10 +716,13 @@ function abrir(wa) {
   marcarLeidoYa(chatSel()); // en paralelo: no demora la carga
   cargarMsgs(true);
 }
+// En el celular el renglón gris va cortado: tocar el nombre lo muestra completo (el teléfono sigue abriendo WhatsApp)
+document.querySelector('#convTop .ci').addEventListener('click', function (e) { if (e.target.closest('a')) return; $('convTop').classList.toggle('desplegada'); });
 $('volver').addEventListener('click', function () { clearTimeout(S.tBorr); guardarBorrador(S.sel); $('app').classList.remove('abierto'); S.sel = null; pintarChats(); });
 
 function pintarCabecera() {
   var c = chatSel(); if (!c) return;
+  if (S.cabWa !== c.wa_id) { $('convTop').classList.remove('desplegada'); S.cabWa = c.wa_id; } // otro chat: arranca cerrada
   $('convAv').textContent = iniciales(c.nombre || c.wa_id);
   $('convNom').textContent = c.nombre || '+' + c.wa_id;
   $('convDet').innerHTML = (c.escribe ? '<span class="escribe" title="Quien escribe en este chat no es el paciente">👤 Escribe ' + esc(c.escribe) + '</span>' : '') + '<a class="tel" href="https://wa.me/' + esc(c.wa_id) + '" target="_blank" rel="noopener" title="Abrir en WhatsApp">+' + esc(c.wa_id) + '</a>' +
