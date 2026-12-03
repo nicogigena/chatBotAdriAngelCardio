@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.379';
+const BOT_VERSION = '1.9.380';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3544,7 +3544,10 @@ function pasoIA_(ctx) {
       c.datos = JSON.stringify(dE); delete c._datos;
       const pedI = t === 'receta' ? 'la receta' : 'la orden';
       // Un solo mensaje, redactado según quién escribe ("la ficha de su esposo"): antes salía un aviso fijo en segunda persona y después la IA lo repetía ("Entendido, ahora le hago unas preguntas...")
-      const sysI = sysMas_(systemIA_(c, cat), 'IMPORTANTE: la solicitud ya está anotada y ahora empieza la ficha clínica. Escribí UN solo mensaje: primero una frase corta que diga que ya tenés la solicitud (nunca digas "pedido") y que, para que la doctora pueda hacer ' + pedI + ', ' + (fichaP.planilla ? 'faltan algunos datos de la ficha clínica' : 'necesita la ficha clínica, que todavía no tenemos') + ' (si escribe un familiar o cuidador, de la persona atendida, nombrada por el vínculo: "la ficha de su esposo"), que se hace por única vez y así la doctora conoce su historia antes de atenderlo, y que son 4 temas: datos básicos, salud y antecedentes, alimentación y hábitos, y el día a día' + (fichaP.planilla ? ' (de algunos ya tenemos datos)' : '') + '; si necesita cortar, siguen cuando escriba. Todo eso en dos o tres frases cortas; después hacé solo la primera pregunta de la ficha que falte. Sin "Entendido" ni otra introducción, y sin repetir el aviso.');
+      // Si al empezar ya se le avisó de la ficha (ficha_previa) o le falta poco, una frase corta: un paciente leyó el aviso entero dos veces (los 4 temas, "si necesita cortar") para contestar una sola pregunta
+      const nFaltan = (function () { try { return faltantes_(cat, dE, FICHA_T).length; } catch (e) { return 99; } })(), yaAvisado = dE._ficha_aviso === String(c.sesion_ts || '1');
+      const sysI = (yaAvisado || nFaltan <= 3) ? sysMas_(systemIA_(c, cat), 'IMPORTANTE: la solicitud ya está anotada y ahora siguen ' + (nFaltan === 1 ? 'un dato' : 'unos pocos datos') + ' de la ficha clínica' + (yaAvisado ? ', que ya le avisaste al empezar' : '') + '. Escribí UN solo mensaje: una frase corta que diga que ya tenés la solicitud (nunca digas "pedido") y que ' + (nFaltan === 1 ? 'te falta un solo dato de su ficha' : 'te faltan unos pocos datos de su ficha') + ' (si escribe un familiar o cuidador, de la persona atendida, nombrada por el vínculo); después hacé la pregunta. No expliques qué es la ficha, ni los 4 temas, ni que se hace por única vez, ni que puede cortar. Sin "Entendido" ni otra introducción.')
+        : sysMas_(systemIA_(c, cat), 'IMPORTANTE: la solicitud ya está anotada y ahora empieza la ficha clínica. Escribí UN solo mensaje: primero una frase corta que diga que ya tenés la solicitud (nunca digas "pedido") y que, para que la doctora pueda hacer ' + pedI + ', ' + (fichaP.planilla ? 'faltan algunos datos de la ficha clínica' : 'necesita la ficha clínica, que todavía no tenemos') + ' (si escribe un familiar o cuidador, de la persona atendida, nombrada por el vínculo: "la ficha de su esposo"), que se hace por única vez y así la doctora conoce su historia antes de atenderlo, y que son 4 temas: datos básicos, salud y antecedentes, alimentación y hábitos, y el día a día' + (fichaP.planilla ? ' (de algunos ya tenemos datos)' : '') + '; si necesita cortar, siguen cuando escriba. Todo eso en dos o tres frases cortas; después hacé solo la primera pregunta de la ficha que falte. Sin "Entendido" ni otra introducción, y sin repetir el aviso.');
       let rI = null;
       [modTurno].concat(iaRespaldos_()).forEach(function (m) { if (!rI && Date.now() - tIni < TOPE_TURNO_MS + 20000) rI = iaLlamar_(c.wa_id, m, sysI, tools, msgs, 'ficha'); });
       if (!rI || !String(rI.respuesta || '').trim()) { botText_(ctx, txt_(fichaP.planilla ? 'ficha_completar' : 'ficha_intro').replace('{PEDIDO}', pedI)); return; } // sin IA: el aviso fijo, y la ficha sigue cuando conteste
@@ -3871,7 +3874,7 @@ function ordenDerivacion_(respuesta, d, cat, inicio) {
     return { texto: partes.join(' || '), campo: 'motivo' };
   }
   if (!inicio || !cat.derivacion_especialista) return sin;
-  const fijas = { indicado_por: { p: '¿Quién le indicó la derivación?', ok: /indic/i }, fecha_limite: { p: '¿Ya tiene un turno con el especialista o una fecha para la que lo necesite? Si no, no hace falta que me lo diga.', ok: /turno|fecha/i } };
+  const fijas = { indicado_por: { p: '¿Quién le indicó la derivación?', ok: /indic/i }, fecha_limite: { p: '¿Ya tiene un turno con el especialista o una fecha para la que lo necesite?', ok: /turno|fecha/i } };
   const sig = cat.derivacion_especialista.campos.filter(function (f) { return fijas[f.campo] && !String(dV[f.campo] || '').trim(); })[0]; // el próximo de la hoja (indicado_por si está activo, si no la fecha)
   if (sig && !fijas[sig.campo].ok.test(ultP)) {
     partes[partes.length - 1] = fijas[sig.campo].p;
