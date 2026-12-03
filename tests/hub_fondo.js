@@ -75,6 +75,7 @@ const badge=()=>{const el=d.querySelector('.chat[data-wa="111"] .badge'); return
   w.eval("cerrarGenSol()");
   // 6) aviso de 24 h: la caja se cierra, aparece la burbuja "enviando" y Enviar queda trabado
   w.eval("abrir('222')"); await espera(80);
+  $('aviso24msg').checked=true; $('aviso24msg').dispatchEvent(new w.Event('change'));
   $('aviso24txt').value='Ya tiene la orden lista'; $('aviso24txt').dispatchEvent(new w.Event('input')); w.eval("enviar()"); await espera(20);
   eq([$('aviso24').hidden,/enviando/.test($('msgs').textContent),$('btnEnviar').disabled],[true,true,true],'aviso 24 h: burbuja ya, botón trabado');
   ult('hubSendPlantilla').ok({ok:false,error:'Plantilla no aprobada'}); await espera(20);
