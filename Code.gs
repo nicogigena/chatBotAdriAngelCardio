@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.373';
+const BOT_VERSION = '1.9.374';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -477,7 +477,7 @@ function mailDestino_(destino) {
 
 /** Propiedad MAIL_TODO (uno o varios mails separados por coma): reciben una copia de cada aviso, con el asunto marcado para quién era ("[Para Natalia]").
  *  Si un mail de MAIL_TODO ya es el destinatario, no se le manda dos veces. Ojo: cada copia cuenta para el límite diario de mails de la cuenta. */
-function copiaTodo_(para, quien, asunto, cuerpo, html) {
+function copiaTodo_(para, quien, asunto, cuerpo, html, adj) { // adj: los mismos adjuntos del original (antes la copia salía sin ellos y parecía que no se habían mandado)
   try {
     if (TEST_CHAT) return;
     const todo = String(prop_('MAIL_TODO') || '').trim();
@@ -492,6 +492,7 @@ function copiaTodo_(para, quien, asunto, cuerpo, html) {
       try {
         const opt = { to: x, subject: pre + asunto + post, body: aviso + '\n\n' + cuerpo };
         if (html) opt.htmlBody = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#6b7280;margin:0 0 8px">' + aviso + '</div>' + html;
+        if (adj && adj.length) opt._adj = adj;
         mail_(opt);
       } catch (e1) { logError_('', 'copia_mail_todo', x, short_(String(e1), 300)); }
     });
@@ -5564,7 +5565,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
       try { mail_({ to: paraR, subject: asunto, body: cuerpo, htmlBody: html, _adj: adjR }); }
       catch (em) { logError_(c.wa_id, 'mail_html_envio', '', String(em)); mail_(paraR, asunto, cuerpo); }
     } else mail_(paraR, asunto, cuerpo);
-    copiaTodo_(paraR, quienDestino_(destino || 'Natalia'), asunto, cuerpo, html); // la copia dice a quién fue de verdad (desde el hub puede ir a Pablo o a la Dra.)
+    copiaTodo_(paraR, quienDestino_(destino || 'Natalia'), asunto, cuerpo, html, adjR); // la copia dice a quién fue de verdad (desde el hub puede ir a Pablo o a la Dra.)
     c.ultima_notif_ts = Date.now();
     if (!destino || destino === 'Natalia') encuestaProgramar_(ctx, t); // las que arma el bot (y las del hub para Natalia)
   } catch (e) {
@@ -5715,8 +5716,8 @@ function hubReenviarSolicitud(wa, hoja, fila, a, nota) {
   opt.to = para; delete opt.cc; delete opt.bcc; delete opt.attachments;
   opt.name = String(prop_('MAIL_NOMBRE') || 'Consultorio Dra. Angel');
   const resp = String(prop_('MAIL_RESPONDER') || '').trim(); if (resp) opt.replyTo = resp; else delete opt.replyTo;
-  const nAdj = (opt._adj || []).length;
-  const copia = function () { if (a !== 'yo' && !test) try { copiaTodo_(para, quienDestino_(a), opt.subject, opt.body, opt.htmlBody); } catch (e) { console.error('copia reenvío: ' + e); } }; // la copia a MAIL_TODO también en los reenvíos
+  const nAdj = (opt._adj || []).length, adjCopia = (opt._adj || []).slice(); // conAdjuntos_ borra _adj al mandar: la copia usa los que había
+  const copia = function () { if (a !== 'yo' && !test) try { copiaTodo_(para, quienDestino_(a), opt.subject, opt.body, opt.htmlBody, adjCopia); } catch (e) { console.error('copia reenvío: ' + e); } }; // la copia a MAIL_TODO también en los reenvíos
   if (!mailCuentaOk_() && colaViva_()) { // la cuenta del consultorio vacía la cola cada minuto: que salga desde ella
     try { colaMailAgregar_(JSON.stringify(opt)); mailLog_(wa, t, { to: para, subject: opt.subject }, hoja + '#' + fila); copia(); return { ok: true, para: para, desde: mailCuenta_(), cola: true, test: test, adjuntos: nAdj, adjFaltan: 0 }; }
     catch (e) { console.error('cola reenvío: ' + e); }
