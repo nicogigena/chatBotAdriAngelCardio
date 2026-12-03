@@ -14,13 +14,17 @@ iaHistorial_=function(){return [{role:'user',content:'hola'}];}; iaLlamar_=funct
 botText_=function(c,t){__s.push(t);return true;}; botButtons_=function(c,t,b){__s.push(t+' ['+b.map(function(x){return x.title}).join('|')+']');return true;}; notify_=function(){}; guardarSolicitud_=function(c,t,e){__sol.push(t);}; guardarPaciente_=function(){}; pruebaAviso_=function(){};
 txt_=function(k){return '['+k+']';};
 var ID={quien_escribe:'paciente',nombre_apellido:'Carlos Gimenez',fecha_nacimiento:'09/04/1920',nro_afiliado:'232323232323',par:'01',mail:'no tiene'};
-var C;
-function nuevo(ant){ __s=[]; __sol=[]; var d={identificacion:ID,receta:{primera_consulta:'Si'}}; if(ant) d._receta_ant=ant; C={c:{wa_id:'549',estado:'bot',tramite:'receta',datos:JSON.stringify(d),pendientes:'',ia_turnos:1,sesion_ts:1}}; }
+var C, __avisos=[]; notify_=function(ctx,a,d,x){__avisos.push(a);};
+function nuevo(ant){ __s=[]; __sol=[]; __avisos=[]; var d={identificacion:ID,receta:{primera_consulta:'Si'}}; if(ant) d._receta_ant=ant; C={c:{wa_id:'549',estado:'bot',tramite:'receta',datos:JSON.stringify(d),pendientes:'',ia_turnos:1,sesion_ts:1}}; }
 var LISTA=[{droga:'Atorvastatina',mg:'20 mg',forma:'comprimidos',x_caja:'30',cajas:'1'},{droga:'Prontal',forma:'cápsulas',x_caja:'30',cajas:'1'}];`,ctx);
 const R=s=>vm.runInContext(s,ctx); let ok=0,fa=0; const t=(n,c)=>{console.log(n,c?'ok':'FALLA');c?ok++:fa++;};
-R(`nuevo({ts:Date.now()-5*60000,primera:true,lista:LISTA}); __resp.push({respuesta:'Está bien, es solo porque es la primera vez por este chat. No tiene que hacer nada.',listo:false,derivar:false}); pasoIA_(C);`);
+R(`nuevo({ts:Date.now()-5*60000,primera:true,lista:LISTA}); iaHistorial_=function(){return [{role:'user',content:'No hay ningún remedio nuevo, la doctora ya me hizo la receta del Prontal'}];}; __resp.push({respuesta:'Está bien, es solo porque es la primera vez por este chat. No tiene que hacer nada.',listo:false,derivar:false}); pasoIA_(C);`);
 t('1) recién mandada: no arranca otra receta', !/La última vez|preparar las recetas/.test(R('__s.join(" ")')) && !R('rcEstado_(C.c)'));
 t('2) contesta lo de la IA', /primera vez por este chat/.test(R('__s.join(" ")')));
+t('2b) la receta queda cerrada y Natalia recibe lo que escribió, sin un mensaje de más', R('C.c.tramite')==='' && R('C.c.nota')==='cerrado:receta' && R('__avisos.length')===1 && R('__s.length')===1);
+R(`__resp.push({respuesta:'Gracias a usted.',listo:false,derivar:false}); iaHistorial_=function(){return [{role:'user',content:'muchas gracias'}];}; C.c.tramite='receta'; pasoIA_(C);`);
+t('2c) un "gracias" después no le manda otro mail a Natalia', R('__avisos.length')===1);
+R(`iaHistorial_=function(){return [{role:'user',content:'hola'}];};`);
 const cx=R('contexto_(C.c,__cat)');
 t('3) el contexto le explica que fue la primera por el chat', /RECETA YA ENVIADA/.test(cx) && /primera receta por este chat/.test(cx));
 R(`nuevo({ts:Date.now()-5*60000,primera:false,lista:LISTA});`);

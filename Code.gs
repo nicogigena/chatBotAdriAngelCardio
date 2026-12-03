@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.377';
+const BOT_VERSION = '1.9.378';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -148,6 +148,7 @@ const TXT = {
   pregunta_direccion: '¿Cuál es su dirección? Indíqueme calle, número, y piso o departamento, o si es una casa. Cuénteme también con quién vive, o si vive en una residencia. Si tiene otro teléfono de contacto, agréguelo.',
   pregunta_direccion_familiar: '¿Cuál es la dirección donde vive {persona}? Indíqueme calle, número, y piso o departamento, o si es una casa. Cuénteme también con quién vive, o si está en una residencia. Si hay otro teléfono de contacto, agréguelo.',
   orden_recibida: 'Gracias, recibí la orden. Ya se la pasé a Natalia.',
+  receta_post_envio: 'Gracias, ya se lo pasé a Natalia junto con su pedido. No hace falta que mande nada más: le escribimos por este chat cuando estén las recetas.',
   fecha_turno: 'Por último, para darle el turno Pablo necesita su fecha de nacimiento. ¿Me la escribe? Por ejemplo: 15/03/1950.',
   fecha_turno_familiar: 'Por último, para darle el turno Pablo necesita la fecha de nacimiento de la persona que se va a atender. ¿Me la escribe? Por ejemplo: 15/03/1950.',
   pablo_toma: 'Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
@@ -1418,6 +1419,17 @@ function onInbound_(ctx, m, p) {
       }
       else { botText_(ctx, txt_('afiliado_foto_no')); return; }
     } else {
+      // Receta ya mandada hoy y llega otra foto: se le pasa a Natalia y no se arranca otra lista. Una paciente mandó sus fotos de nuevo después
+      // de "Listo, le pasé su solicitud a Natalia" y el bot le abrió otra receta, pidiéndole otra vez las cajas
+      try {
+        if (p.tipo !== 'video' && !rcEstado_(c) && rcRecienEnviada_(c) && (c.tramite === 'receta' || (!c.tramite && c.nota === 'cerrado:receta'))) {
+          guardarAdjunto_(c, p);
+          actualizarTextoMsg_(m.id, '[envió una foto después de mandar la receta]' + (p.texto ? ' ' + p.texto : ''));
+          c.tramite = ''; c.nota = 'cerrado:receta';
+          rcDespuesDeEnviada_(ctx, 'Mandó una foto o archivo después de la solicitud de receta. Está en el chat.');
+          return;
+        }
+      } catch (e) { console.error('receta enviada foto: ' + e); }
       // Recetas por chat: la foto la lee el código para la lista (sin mail de "archivo recibido")
       try {
         if (c.tramite === 'receta' && p.tipo !== 'video' && (rcEstado_(c) || recetaChatLista_(c, catalogo_()))) { // recetaChatLista_ mira el interruptor; una lista empezada se termina
@@ -2353,7 +2365,7 @@ function contexto_(c, cat) {
   const pc = String(((d.receta || {}).primera_consulta) || '').trim();
   const enT = (c.tramite === 'primera_vez' || c.tramite === 'control') ? c.tramite : ''; // si ya está armando el turno, ya se sabe si se atendió antes
   const at = String(id.atendido_dra || '') || (/^s[ií]/i.test(pc) ? 'si' : /^no/i.test(pc) ? 'no' : '') || (enT === 'control' ? 'si' : enT === 'primera_vez' ? 'no' : '');
-  try { if (!rcEstado_(c) && rcRecienEnviada_(c)) { const ra = d._receta_ant || {}; out.push('- RECETA YA ENVIADA hace menos de 24 h (' + (ra.lista || []).map(rcNom_).join(', ') + '): Natalia ya la tiene. No arranques otra receta ni repitas la lista, salvo que pida claramente un remedio que faltó.' + (ra.primera ? ' Fue su primera receta por este chat: por eso todos los remedios se revisan en el sistema como nuevos, aunque los tome hace años. Si dice que no hay nada nuevo, decile que está bien, que es solo porque es la primera vez por este medio y no tiene que hacer nada.' : '')); } } catch (e) {}
+  try { if (!rcEstado_(c) && rcRecienEnviada_(c)) { const ra = d._receta_ant || {}; out.push('- RECETA YA ENVIADA hace menos de 24 h (' + (ra.lista || []).map(rcNom_).join(', ') + '): Natalia ya la tiene. No arranques otra receta, no repitas la lista y no le pidas fotos. Si manda algo más (fotos, un remedio que faltó, una corrección), decile en una línea que se lo pasás a Natalia junto con su pedido: el código ya le avisa.' + (ra.primera ? ' Fue su primera receta por este chat: por eso todos los remedios se revisan en el sistema como nuevos, aunque los tome hace años. Si dice que no hay nada nuevo, decile que está bien, que es solo porque es la primera vez por este medio y no tiene que hacer nada.' : '')); } } catch (e) {}
   if (presencialPausa_() && enT && !String(((d[enT] || {}).modalidad) || '').trim()) out.push('- TURNOS PRESENCIALES EN PAUSA (esto manda sobre lo que diga CONOCIMIENTO o la guía de la modalidad): por ahora no se dan turnos presenciales. Cuando toque preguntar la modalidad, usá este texto tal cual, en un solo mensaje: «' + txt_('turnos_pausa_modalidad') + '». No cuentes otras demoras. Si elige virtual, modalidad = Virtual y seguí como siempre. Si prefiere presencial o esperar, modalidad = Presencial (el sistema le contesta y cierra el pedido). Domicilio sigue como siempre.');
   if (/^si/.test(at)) out.push('- Ya se atendió con la Dra. Angel por PAMI (dato guardado): cualquier turno es de control y en la receta primera_consulta es Si. No vuelvas a preguntar si se atendió antes con la doctora.');
   else if (/^no/.test(at)) out.push('- Ya contestó que todavía no se había atendido con la Dra. Angel por PAMI' + (at.length > 3 ? ' (lo dijo el ' + at.slice(4, -1) + ')' : '') + ': el turno es de primera vez y en la receta primera_consulta es No. No lo vuelvas a preguntar, salvo que pida un turno nuevo y ya haya pasado tiempo: ahí preguntale solo si ya tuvo esa primera consulta.');
@@ -3440,6 +3452,12 @@ function pasoIA_(ctx) {
     if (/forms\.gle|docs\.google\.com\/forms/i.test(respuesta)) { // las recetas ya no van por el formulario: si la IA igual escribe el link (de una regla vieja), se saca con sus instrucciones
       respuesta = String(respuesta).split(/\s*\|\|?\s*/).filter(function (x) { return !/forms\.gle|docs\.google\.com\/forms|CONTINUAR|ENVIAR|Si necesita ayuda con eso/i.test(x); }).join(' || ');
       if (!/natalia/i.test(respuesta) && c.tramite === 'receta') respuesta = 'Bien, Natalia le va a preparar las recetas.' + (respuesta ? ' || ' + respuesta : '');
+    }
+    // Receta mandada hace menos de 24 h y el paciente sigue escribiendo del tema ("no hay ningún remedio nuevo", "le mando la de Prontal"): no se abre otra, se le avisa a Natalia una vez
+    if (!r.derivar && !rcEstado_(c) && rcRecienEnviada_(c) && (c.tramite === 'receta' || (!c.tramite && c.nota === 'cerrado:receta'))) {
+      const ultU = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).slice(-1).map(function (x) { return x.content; })[0] || '';
+      c.tramite = ''; c.nota = 'cerrado:receta';
+      if (ultU && !soloCortesia_(ultU)) rcDespuesDeEnviada_(ctx, 'Escribió después de la solicitud de receta: "' + short_(ultU, 300) + '"', true);
     }
     if (!r.derivar && c.tramite === 'receta') {
       if (c._rcRepreguntar && rcEstado_(c)) { // contestó la IA: vuelve la pregunta de la lista (en la versión corta, en el mismo mensaje que la respuesta)
@@ -8266,6 +8284,16 @@ function extraerDatos_(wa, tramite, texto, esChat) {
 }
 
 /** ¿Ya mandó su solicitud de recetas por chat en las últimas 24 h? Entonces un "Gracias" no arranca otra lista. */
+/** Algo que llega con la receta ya mandada (hasta 24 h): un solo aviso a Natalia y una sola respuesta cada 15 minutos; lo demás, con una reacción (no se cobra).
+ *  conIA = la respuesta ya la escribe la IA: solo el aviso. */
+function rcDespuesDeEnviada_(ctx, extra, conIA) {
+  const c = ctx.c; let cache = null, ya = false;
+  try { cache = CacheService.getScriptCache(); ya = !!cache.get('rcpost_' + c.wa_id); } catch (e) {}
+  if (ya) { if (!conIA) reaccionCortesia_(c); return; }
+  try { if (cache) cache.put('rcpost_' + c.wa_id, '1', 900); } catch (e) {}
+  if (!EX_SIN_ESCRIBIR) notify_(ctx, 'Mandó algo más para la receta', 'Natalia', extra);
+  if (!conIA) botText_(ctx, txt_('receta_post_envio'));
+}
 function rcRecienEnviada_(c) { const a = datos_(c)._receta_ant; return !!a && Date.now() - (Number(a.ts) || 0) < 24 * 3600 * 1000; }
 
 /** Últimos mensajes de un chat con quién los escribió (paciente, bot o equipo). */
