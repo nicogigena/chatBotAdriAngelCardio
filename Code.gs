@@ -64,7 +64,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.368';
+const BOT_VERSION = '1.9.369';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -827,6 +827,13 @@ function diferirIA_(ctx) {
   const fl = {};
   Object.keys(ctx.c).forEach(function (k) { if (/^_/.test(k) && k !== '_datos') fl[k] = ctx.c[k]; });
   ctx.pendientes.push({ wa: String(ctx.c.wa_id), mid: ctx.mid, ya: true, fl: fl });
+  try { CacheService.getScriptCache().put('iap_' + ctx.c.wa_id, String(ctx.mid), 3600); } catch (e) {} // el último mensaje con turno de IA propio (turnoViejo_)
+}
+/** ¿Llegó otro mensaje del paciente, con su propio turno de IA por delante, mientras la IA pensaba esta respuesta? Solo si ese mensaje sigue siendo
+ *  el último: si después mandó algo que no pasa por la IA (un "gracias" que se contesta con 👍), nadie más contestaría y esta respuesta sale igual. */
+function turnoViejo_(ctx) {
+  if (!ctx || !ctx._mid || ctx.c._sigueAuto) return false;
+  try { const cache = CacheService.getScriptCache(), w = String(ctx.c.wa_id), p = cache.get('iap_' + w); return !!p && p !== String(ctx._mid) && cache.get('ult_' + w) === p; } catch (e) { return false; }
 }
 
 /* Rastro de la ejecución: cada paso con el segundo en que empezó y el paciente. Queda en memoria para los registros de error y de lentitud y,
@@ -1062,6 +1069,7 @@ function iaTurno_(pd) {
   const cache = CacheService.getScriptCache();
   if (!pd.hub && cache.get('ult_' + pd.wa) !== pd.mid) return;
   const ctx = upsertChat_(pd.wa, '');
+  if (!pd.hub) ctx._mid = pd.mid; // para saber si llegó otro mensaje mientras la IA pensaba (turnoViejo_)
   if (pd.fl) Object.keys(pd.fl).forEach(function (k) { ctx.c[k] = pd.fl[k]; }); // marcas de este mensaje (por ejemplo, "Sí, sigamos" ya puso el trámite): vienen de onInbound_
   if (pd.cons) { // todavía no había aceptado: si sigue así (no tocó el botón mientras tanto), una sola respuesta
     if (ctx.c.estado === 'bot' && !ctx.c.consentimiento && ctx.c.baja !== 'si') { consRecordar_(ctx); saveChat_(ctx); bump_(); }
@@ -3087,6 +3095,9 @@ function pasoIA_(ctx) {
   if (r && r.escalar && !escalaVale) console.log('escalar ignorado en ' + c.wa_id + ': sin cambio de trámite ni de persona');
   if (escalaVale && mayor && modTurno.id === iaModelo_().id && Date.now() - tIni < TOPE_TURNO_MS) { const r2 = iaLlamar_(c.wa_id, mayor, system, tools, msgs, 'escalado'); if (r2) r = r2; }
   if (!r) { derivar_(ctx, 'la IA no respondió', txt_('ia_falla')); return; }
+  // El paciente siguió escribiendo mientras la IA pensaba (la IA o Meta lentas): esta respuesta no tiene en cuenta lo nuevo. No se manda ni se anota nada de este turno:
+  // el del mensaje nuevo, que espera este candado, contesta todo junto con el historial completo. Cuesta una llamada de IA, no un mensaje de más ni una respuesta vieja.
+  if (turnoViejo_(ctx)) { logError_(c.wa_id, 'turno', 'rehecho', 'Siguió escribiendo mientras la IA respondía: contesta el turno siguiente, con todo junto.'); return; }
   try { if (String(r.tramite || '') === 'primera_vez' && cat.control && turnoCorrecto_(c, 'primera_vez') === 'control') r.tramite = 'control'; } catch (e) {}
   // Turno sin saber si ya se atendió con la Dra. por PAMI: la IA a veces elegía primera_vez o control por su cuenta (y salía "Encontré su ficha" y la pregunta del motivo, sin el camino ni la pregunta clave). Se rehace una vez.
   try {
