@@ -314,7 +314,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.45</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.46</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -1025,6 +1025,8 @@ var AVISO_OTROS = { receta: 'su solicitud de receta', otra_orden: 'su solicitud 
 /* Plantillas fijas de recetas y órdenes emitidas ({{1}} = quién firma, {{2}} = de qué son). El texto real lo manda el servidor (hubAvisoTxt, hubProgramados). */
 var LISTO_LBL = { receta: 'De qué son las recetas: completa «Ya se emitieron sus recetas de …»', orden: 'De qué es la orden: completa «Ya se emitió su orden de …»' };
 var LISTO_PH = { receta: 'los próximos 3 meses / Levotiroxina por 3 meses', orden: 'oftalmología / cardiología y espirometría' };
+/** ¿La plantilla pide completar algo? La de recetas ya no lleva {{2}} (dice "sus recetas"): no hay que escribir nada. */
+function sinDetalle(tipo, txts) { var b = String((txts || {})[tipo] || ''); return !!tipo && !!b && b.indexOf('{{2}}') < 0; }
 /** Cómo le llega la plantilla al paciente, igual que lo arma el servidor (firmaListo_ y listoParam_). */
 function vistaListo(tipo, t, firma, txts) {
   var base = String((txts || {})[tipo] || ''); if (!base) return '<i style="color:var(--suave)">Cargando…</i>';
@@ -1064,17 +1066,17 @@ function pintarAviso24(c) { // subventana dentro del chat: no tapa la lista de l
   var tipoL = listo ? $('aviso24tipo').value : null;
   var conMsg = $('aviso24msg').checked || listo, nada = !cola && !conMsg; // sin elegir una opción no se muestra nada más: primero que vea qué puede hacer
   $('aviso24tipobox').hidden = !listo; $('aviso24sel').hidden = cola || nada || (listo && !!tipoL); // con recetas u orden el texto es fijo: no hace falta el pedido
-  $('aviso24msgbox').hidden = nada; $('aviso24warn').hidden = true; $('split').hidden = nada; $('aviso24solo').hidden = true;
+  $('aviso24msgbox').hidden = nada || (listo && sinDetalle(tipoL, (S.avisoTxt || {}).listos)); $('aviso24warn').hidden = true; $('split').hidden = nada; $('aviso24solo').hidden = true;
   $('aviso24prevlbl').hidden = nada; $('aviso24prev').hidden = nada;
   $('aviso24lbl').textContent = cola ? 'El aviso ya se mandó. Esto se suma a la cola y sale cuando el paciente responda.' : listo ? LISTO_LBL[tipoL] || 'Qué está listo (sale ahora, adentro de la plantilla, en un solo mensaje)' : 'Tu mensaje (sale cuando el paciente responda)';
   $('aviso24txt').placeholder = listo && LISTO_PH[tipoL] ? LISTO_PH[tipoL] : 'Escribí acá el mensaje';
   actualizarAviso24();
 }
-function actualizarAviso24() { $('btnEnviar').disabled = fondoOcupado('envio24:' + S.sel) || (($('aviso24msg').checked || $('aviso24listo').checked) && !$('aviso24txt').value.trim()); vista24(); }
+function actualizarAviso24() { var sd = $('aviso24listo').checked && sinDetalle($('aviso24tipo').value, (S.avisoTxt || {}).listos); $('btnEnviar').disabled = fondoOcupado('envio24:' + S.sel) || (($('aviso24msg').checked || $('aviso24listo').checked) && !sd && !$('aviso24txt').value.trim()); vista24(); }
 /** Vista previa de la subventana: el aviso con su botón, la respuesta del paciente y el mensaje que sale después. */
 function vista24() {
   var c = chatSel(), box = $('aviso24prev'); if (!c || !box || $('aviso24').hidden) return;
-  if (!S.avisoTxt) { if (!S.avisoTxtPedido) { S.avisoTxtPedido = true; run('hubAvisoTxt', [], function (r) { S.avisoTxt = r || { pedido: '', gen: '' }; vista24(); }, function () { S.avisoTxtPedido = false; }); } box.innerHTML = '<div class="nota">Cargando…</div>'; return; }
+  if (!S.avisoTxt) { if (!S.avisoTxtPedido) { S.avisoTxtPedido = true; run('hubAvisoTxt', [], function (r) { S.avisoTxt = r || { pedido: '', gen: '' }; var cs = chatSel(); if (cs) pintarAviso24(cs); else vista24(); }, function () { S.avisoTxtPedido = false; }); } box.innerHTML = '<div class="nota">Cargando…</div>'; return; }
   var conMsg = $('aviso24msg').checked, t = $('aviso24txt').value.trim();
   var msg = t ? conFirma_(prefijoFirma() + t) : '<i style="color:var(--suave)">(tu mensaje)</i>';
   if (c.cola) { box.innerHTML = '<div class="titulo">El aviso ya le llegó: esto sale cuando responda</div><div class="burb">' + msg + '</div>'; return; }
@@ -1109,7 +1111,7 @@ function enviar() {
   var cs = chatSel();
   if (cs && !(cs.ventana_ms > 0)) { // pasaron 24 h: único camino, la subventana
     if (fondoOcupado('envio24:' + cs.wa_id)) return; // todavía está saliendo el anterior
-    if ($('aviso24listo').checked && !cs.cola) { var tl = $('aviso24txt').value.trim(); if (!tl || !S.sel) return; enviarListo(tl, pedidoAviso24(), $('aviso24tipo').value); return; }
+    if ($('aviso24listo').checked && !cs.cola) { var sdl = sinDetalle($('aviso24tipo').value, (S.avisoTxt || {}).listos), tl = sdl ? '' : $('aviso24txt').value.trim(); if ((!tl && !sdl) || !S.sel) return; enviarListo(tl, pedidoAviso24(), $('aviso24tipo').value); return; }
     if (!cs.cola && !$('aviso24msg').checked) return; // todavía no eligió ninguna de las dos opciones
     var ta = $('aviso24msg').checked ? $('aviso24txt').value.trim() : ''; if ((!ta && $('aviso24msg').checked) || !S.sel) return;
     $('aviso24').hidden = true; enviarConAviso(ta, pedidoAviso24()); return;
@@ -1228,6 +1230,7 @@ function progTipoPintar() {
   $('progLbl').textContent = tipo ? LISTO_LBL[tipo] : 'Mensaje';
   $('progTxt').placeholder = tipo ? LISTO_PH[tipo] : 'Escribí el mensaje';
   $('progTxt').style.minHeight = tipo ? '2.6em' : '';
+  $('progLbl').hidden = $('progTxt').hidden = sinDetalle(tipo, S.progListos); // recetas: la plantilla dice "sus recetas", no hay nada que completar
 }
 $('progTipo').addEventListener('change', function () { progTipoPintar(); progVista(); });
 function progSobreTxt() { return $('progSobre').value === '__otro' ? $('progSobreOtro').value.replace(/\s+/g, ' ').trim() : $('progSobre').value; }
@@ -1254,7 +1257,7 @@ function cargarProg() {
   var wa = S.sel; if (S.progItemsWa !== wa) { S.progItems = []; S.progItemsWa = wa; } pintarProg();
   run('hubProgramados', [wa], function (r) {
     if (wa !== S.sel) return;
-    if (r && r.aviso) { S.progAviso = r.aviso; S.progAvisoGen = r.avisoGen; S.progListos = r.listos; progVista(); }
+    if (r && r.aviso) { S.progAviso = r.aviso; S.progAvisoGen = r.avisoGen; S.progListos = r.listos; progTipoPintar(); progVista(); }
     S.progItems = (r && r.items) || []; S.progItemsWa = wa; pintarProg();
   });
 }
@@ -1297,7 +1300,8 @@ $('progGuardar').addEventListener('click', function () {
   if (!$('progCuando').value) { progError('Elegí el día y la hora.', 'progCuando'); return; }
   if (!(cuando > Date.now() + 60000)) { progError('Esa hora ya pasó: elegí un día y hora en el futuro.', 'progCuando'); return; }
   var tipo = $('progTipo').value;
-  if (!t) { progError(tipo ? 'Completá de qué son.' : 'Escribí el mensaje.', 'progTxt'); return; }
+  if (sinDetalle(tipo, S.progListos)) t = '';
+  else if (!t) { progError(tipo ? 'Completá de qué son.' : 'Escribí el mensaje.', 'progTxt'); return; }
   if (!tipo && $('progSobre').value === '__otro' && !$('progSobreOtro').value.trim()) { progError('Escribí sobre qué es.', 'progSobreOtro'); return; }
   var sobre = tipo ? firmaVisible($('progFirma').value) : progSobreTxt(); // con plantilla, sobre guarda quién firma ({{1}})
   var tx = tipo ? t : progTextoFinal();

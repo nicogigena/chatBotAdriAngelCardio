@@ -14,7 +14,7 @@ vm.runInContext(`assertOwner_=function(){}; ss_=function(){return {getSheetByNam
 let ok=0,f=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else {f++; console.log('FALLA',m,JSON.stringify(a),'exp',JSON.stringify(b));} };
 const R=x=>vm.runInContext(x,ctx);
 // texto tal como llega
-eq(R("textoListo_('receta','los próximos 3 meses','','Natalia')"),'Hola, le escribe Natalia del consultorio de la Dra. Angel. Ya se emitieron sus recetas de los próximos 3 meses. Las puede retirar en cualquier farmacia de la red PAMI. Si tiene alguna duda, puede responder este mensaje.','receta: texto final');
+eq(R("textoListo_('receta','los próximos 3 meses','','Natalia')"),'Hola, le escribe Natalia del consultorio de la Dra. Angel. Ya se emitieron sus recetas. Las puede retirar en cualquier farmacia de la red PAMI. Si tiene alguna duda, puede responder este mensaje.','receta: texto final (1.9.370: sin decir cuáles)');
 eq(R("textoListo_('orden','oftalmología','','Natalia')").indexOf('Ya se emitió su orden de oftalmología. Para usarla, pida un turno'),R("textoListo_('orden','oftalmología','','Natalia')").indexOf('Ya se emitió'),'orden: texto final');
 eq(R("firmaListo_('Pablo (Nico)')"),'Pablo','firma: Pablo (Nico) firma Pablo');
 eq(R("firmaListo_('Sin firma')"),'el equipo','sin firma: el equipo');
@@ -22,8 +22,8 @@ eq(R("firmaListo_('*Natalia:*')"),'Natalia','firma con asteriscos');
 eq(R("paramsListo_('orden','cardiología,\\n neumonología  y espirometría','','Natalia')[1]"),'cardiología, neumonología y espirometría','sin saltos de línea en la variable');
 // envío directo desde el hub
 let r=R("hubSendListo('549','Levotiroxina por 3 meses','', 'Nico','receta','Natalia')"); eq(r.ok,true,'hub: receta sale');
-eq([api[0].template.name,api[0].template.components[0].parameters.map(p=>p.text)],['receta_emitida',['Natalia','Levotiroxina por 3 meses']],'hub: plantilla y parámetros');
-eq([log[0][0],log[0][2],/Levotiroxina por 3 meses/.test(log[0][1])],['template','Nico',true],'hub: queda registrado con quién escribió');
+eq([api[0].template.name,api[0].template.components[0].parameters.map(p=>p.text)],['receta_emitida',['Natalia']],'hub: plantilla y parámetros');
+eq([log[0][0],log[0][2],/sus recetas\. Las puede/.test(log[0][1])],['template','Nico',true],'hub: queda registrado con quién escribió');
 eq(R("hubSendListo('549','','','','orden','Natalia').ok"),false,'orden sin detalle: no');
 R("hubSendListo('549','Ya está su traslado','su solicitud de traslado','','','Pablo')"); eq([api[1].template.name,api[1].template.components[0].parameters.map(p=>p.text)],['gestion_lista',['su solicitud de traslado','Ya está su traslado']],'otra cosa: sigue con gestion_lista');
 // programados: igual con ventana abierta o cerrada
@@ -32,7 +32,7 @@ eq(R("hubProgramar('549','los próximos 3 meses','Natalia',"+(Date.now()+3600000
 eq(rows[0][10],'tipo','agrega la columna tipo a la hoja vieja');
 R("hubProgramar('549','oftalmología','Natalia',"+(Date.now()+3600000)+",'orden')");
 R("hubProgramar('549','*Natalia:*\\n\\nRecuerde traer los estudios','',"+(Date.now()+3600000)+")");
-const it=R("hubProgramados('549')"); eq([it.items.length,it.items[0].tipo,/sus recetas de los próximos 3 meses/.test(it.items[0].texto),!!it.listos.receta],[3,'receta',true,true],'lista: muestra cómo va a llegar');
+const it=R("hubProgramados('549')"); eq([it.items.length,it.items[0].tipo,/sus recetas\. Las puede/.test(it.items[0].texto),!!it.listos.receta],[3,'receta',true,true],'lista: muestra cómo va a llegar');
 rows[1][2]=rows[2][2]=rows[3][2]=Date.now()-1000;
 R("__abierta=true; enviarProgramados_()"); eq([api[0].template&&api[0].template.name,rows[1][8],rows[1][9]],['receta_emitida','enviado','plantilla receta_emitida'],'ventana abierta: igual sale la plantilla');
 eq(api[2].texto!==undefined,true,'mensaje común con ventana abierta: texto');

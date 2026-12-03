@@ -25,8 +25,8 @@
  *   PARTIR_MAX      largo máximo (letras) para juntar en un solo mensaje las partes de una respuesta separadas con || (por defecto 400)
  *   REACCION_CORTESIA  emoji con el que el bot reacciona al "gracias" u "ok" final que no contesta (por defecto 👍; no = no reacciona)
  *   PLANTILLA_LISTO plantilla de "ya está hecho" pasadas las 24 h: un solo mensaje, sin esperar respuesta (por defecto gestion_lista)
- *   PLANTILLA_RECETA  plantilla de "recetas emitidas": sale igual con la ventana abierta o cerrada (por defecto receta_emitida). {{1}} = quién firma, {{2}} = qué recetas
- *   PLANTILLA_RECETA_TXT  el texto aprobado de esa plantilla, con {{1}} y {{2}} (solo para la vista previa y el registro; por defecto AVISO_RECETA_TXT)
+ *   PLANTILLA_RECETA  plantilla de "recetas emitidas": sale igual con la ventana abierta o cerrada (por defecto receta_emitida). {{1}} = quién firma (sin {{2}}: "sus recetas", sin decir cuáles)
+ *   PLANTILLA_RECETA_TXT  el texto aprobado de esa plantilla, con {{1}} (y {{2}} si la plantilla lo tiene; solo para la vista previa y el registro; por defecto AVISO_RECETA_TXT)
  *   PLANTILLA_ORDEN   lo mismo para "orden emitida" (por defecto orden_emitida). {{1}} = quién firma, {{2}} = de qué es la orden
  *   PLANTILLA_ORDEN_TXT   el texto aprobado de esa plantilla (por defecto AVISO_ORDEN_TXT)
  *   PARTIR_BOTONES  hasta cuántas letras lo de antes de una pregunta con botones va en el mismo mensaje (por defecto 1000)
@@ -64,7 +64,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.369';
+const BOT_VERSION = '1.9.370';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -7387,7 +7387,7 @@ function listoParam_(t, max) { return String(t || '').replace(/\s*[\r\n\t]+\s*/g
  * le va a llegar. Antes, un programado con la ventana cerrada salía como aviso "Tenemos un mensaje para usted, toque el botón" y el mensaje
  * de verdad recién llegaba si lo tocaba: dos mensajes cobrados, y si no tocaba nada se quedaba sin saber que la receta estaba.
  * Con texto fijo Meta las aprueba como Utilidad (con todo el texto en una variable puede pasarlas a Marketing, que sale más del doble). */
-const AVISO_RECETA_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitieron sus recetas de {{2}}. Las puede retirar en cualquier farmacia de la red PAMI. Si tiene alguna duda, puede responder este mensaje.';
+const AVISO_RECETA_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitieron sus recetas. Las puede retirar en cualquier farmacia de la red PAMI. Si tiene alguna duda, puede responder este mensaje.';
 const AVISO_ORDEN_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitió su orden de {{2}}. Para usarla, pida un turno con el prestador que elija de su cartilla de PAMI. Si tiene alguna duda, puede responder este mensaje.';
 /** tipo: receta | orden | (otro = gestion_lista). Devuelve el nombre de la plantilla y su texto con {{1}} y {{2}}. */
 function plantillaListo_(tipo) {
@@ -7397,6 +7397,8 @@ function plantillaListo_(tipo) {
 }
 /** Quién firma, para el {{1}} de receta_emitida y orden_emitida: "*Natalia:*\n\n" o "Pablo (Nico)" quedan "Natalia" o "Pablo". Sin firma: "el equipo". */
 function firmaListo_(f) { const n = listoParam_(String(f || '').replace(/\s*\([^)]*\)\s*$/, '').replace(/[*:]/g, ''), 30); return n && !/^sin firma$/i.test(n) ? n : 'el equipo'; }
+/** ¿La plantilla lleva {{2}}? La de recetas ya no (desde la 1.9.370): a veces son 10 remedios y nadie los va a enumerar; dice "sus recetas" y listo. */
+function listoConDetalle_(tipo) { return !tipo || /\{\{2\}\}/.test(plantillaListo_(tipo).txt); }
 /** Los dos parámetros de la plantilla. receta/orden: [firma, detalle]; la otra (gestion_lista): [pedido, texto]. */
 function paramsListo_(tipo, texto, pedido, firma) {
   if (tipo === 'receta' || tipo === 'orden') return [firmaListo_(firma), listoParam_(texto, 200) || 'su solicitud'];
@@ -7411,8 +7413,8 @@ function hubSendListo(wa, texto, pedido, quien, tipo, firma) {
 /** Manda la plantilla de "ya está hecho" (la usan el hub y los programados). Con o sin ventana abierta: es una plantilla. */
 function enviarListo_(wa, tipo, texto, pedido, firma, quien) {
   tipo = tipo === 'receta' || tipo === 'orden' ? tipo : '';
-  if (!listoParam_(texto, 800)) return { ok: false, error: tipo ? 'Completá de qué son.' : 'Escribí qué está listo.' };
-  const pl = plantillaListo_(tipo), p = paramsListo_(tipo, texto, pedido, firma);
+  if (!listoParam_(texto, 800) && listoConDetalle_(tipo)) return { ok: false, error: tipo ? 'Completá de qué son.' : 'Escribí qué está listo.' };
+  const pl = plantillaListo_(tipo), p = paramsListo_(tipo, texto, pedido, firma), np = listoConDetalle_(tipo) ? 2 : 1; // Meta rechaza la plantilla si se mandan más parámetros de los que tiene
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -7421,7 +7423,7 @@ function enviarListo_(wa, tipo, texto, pedido, firma, quien) {
     const c = readChat_(f.sh, f.row);
     const ctx = { c: c, row: f.row, sh: f.sh, _quien: String(quien || '').replace(/[^\wÁÉÍÓÚáéíóúñÑ .-]/g, '').slice(0, 20) };
     const r = api_({ messaging_product: 'whatsapp', to: c.wa_id, type: 'template', template: { name: pl.nombre, language: { code: prop_('PLANTILLA_IDIOMA') || 'es_AR' },
-      components: [{ type: 'body', parameters: [{ type: 'text', text: p[0] }, { type: 'text', text: p[1] }] }] } });
+      components: [{ type: 'body', parameters: p.slice(0, np).map(function (x) { return { type: 'text', text: x }; }) }] } });
     out_(ctx, 'template', pl.txt.replace('{{1}}', p[0]).replace('{{2}}', p[1]), r, 'equipo');
     saveChat_(ctx);
     bump_();
@@ -7446,7 +7448,7 @@ function hubProgramar(wa, texto, sobre, cuandoTs, tipo) { // tipo receta u orden
   tipo = tipo === 'receta' || tipo === 'orden' ? tipo : '';
   texto = String(texto || '').trim().slice(0, tipo ? 200 : 3500); sobre = String(sobre || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const ts = Number(cuandoTs) || 0;
-  if (!texto) return { ok: false, error: 'El mensaje está vacío.' };
+  if (!texto && !(tipo && !listoConDetalle_(tipo))) return { ok: false, error: 'El mensaje está vacío.' };
   if (ts < Date.now() + 60000) return { ok: false, error: 'Elegí un día y hora a partir de dentro de un minuto.' };
   if (ts > Date.now() + 90 * 86400000) return { ok: false, error: 'Se puede programar hasta 90 días para adelante.' };
   if (!chatRow_(wa)) return { ok: false, error: 'No encontré ese chat.' };
