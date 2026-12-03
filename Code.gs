@@ -64,7 +64,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.370';
+const BOT_VERSION = '1.9.371';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2606,7 +2606,10 @@ function afiliadoEscrito_(ctx, c, msgs) {
     const nuevo = n.afiliado + (n.par ? '/' + n.par : '');
     const viejo = normAfiliado_(String(id.nro_afiliado || ''), true);
     const once = /(?<!\d)\d{11}(?!\d)/.test(tU.replace(/\s+/g, '')) || /^\D*\d{11}\D*$/.test(tU);
-    if (once && !n.padron && id._af_11 !== n.afiliado) { // le falta un número: se le pide de nuevo antes de cargarlo
+    // Los afiliados que empiezan con 0 (02 a 09…): el paciente escribe 11 números porque el 0 de adelante "no cuenta". Si empieza con 2 a 9, es eso:
+    // se carga con el 0 adelante sin preguntar de nuevo (antes salía "Ese número no parece el de afiliado", un mensaje de más). Si empieza con 1, le falta un número de verdad.
+    const ceroAdelante = once && /^0[2-9]/.test(n.afiliado);
+    if (once && !n.padron && !ceroAdelante && id._af_11 !== n.afiliado) { // le falta un número: se le pide de nuevo antes de cargarlo
       id._af_11 = n.afiliado; delete id.nro_afiliado; guardar();
       logError_(c.wa_id, 'afiliado_11', '', tU.slice(0, 60));
       botText_(ctx, txt_('afiliado_invalido'));
