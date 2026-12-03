@@ -194,7 +194,11 @@
   #aviso24 .info { position:relative; display:inline-flex; align-items:center; justify-content:center; width:1.15rem; height:1.15rem; border-radius:50%; background:var(--verde); color:#fff; font-size:.72rem; font-weight:700; cursor:help; flex:none; }
   #aviso24 .info .tip { display:none; position:absolute; left:-.6rem; top:1.6rem; width:19rem; max-width:80vw; background:#1b2626; color:#fff; font-weight:400; font-size:.8rem; line-height:1.45; padding:.6rem .75rem; border-radius:.6rem; z-index:30; text-align:left; }
   #aviso24 .info:hover .tip, #aviso24 .info.abierto .tip { display:block; }
-  #aviso24 label.chk { display:flex; align-items:center; gap:.4rem; color:var(--texto); font-size:.84rem; margin-top:.7rem; cursor:pointer; }
+  #aviso24 label.chk { display:flex; align-items:center; gap:.6rem; color:var(--texto); font-size:.9rem; line-height:1.35; margin-top:.6rem; cursor:pointer; border:1px solid var(--linea); border-radius:.6rem; padding:.6rem .7rem; }
+  #aviso24 label.chk input { width:1.4rem; height:1.4rem; flex:none; margin:0; accent-color:var(--verde); cursor:pointer; }
+  #aviso24 label.chk:has(input:checked) { border-color:var(--verde); background:#eef8f3; }
+  #aviso24 label.chk[hidden] { display:none; }
+  #aviso24 label.chk small { display:block; color:var(--suave); font-size:.78rem; }
   #aviso24warn { background:#fff4dc; border:1px solid #f0c36a; color:#6b4a00; border-radius:.5rem; padding:.45rem .6rem; font-size:.8rem; line-height:1.35; margin-top:.4rem; }
   #aviso24warn[hidden] { display:none; }
   #aviso24 label { display:block; font-size:.78rem; color:var(--suave); margin-top:.55rem; }
@@ -309,7 +313,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.43</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.44</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -367,11 +371,11 @@
       <div id="aviso24sel"><label for="aviso24ped">Pedido del que habla el aviso</label>
       <select id="aviso24ped"></select>
       <div id="aviso24otrobox" hidden><label for="aviso24otro">Completá: «Para avanzar con …»</label><input id="aviso24otro" type="text" maxlength="60" placeholder="su solicitud de receta"><div style="font-size:.74rem;color:var(--suave);margin-top:.2rem">Si lo dejás vacío, el aviso sale genérico.</div></div></div>
-      <label class="chk" id="aviso24listochk"><input type="checkbox" id="aviso24listo"> Ya está hecho: avisarle en un solo mensaje, sin esperar que responda (más barato)</label>
+      <label class="chk" id="aviso24listochk"><input type="checkbox" id="aviso24listo"><span><b>Ya está hecho</b>: avisarle ahora, en un solo mensaje <small>Recetas emitidas, orden emitida u otra cosa lista. No espera que responda (más barato).</small></span></label>
+      <label class="chk" id="aviso24chk"><input type="checkbox" id="aviso24msg"><span><b>Falta algo del paciente</b>: le llega el aviso y, cuando toque «Sí, continuar», mi mensaje <small>Para pedirle un dato, una foto o una respuesta.</small></span></label>
       <div id="aviso24tipobox" hidden><label for="aviso24tipo">Qué está listo</label>
       <select id="aviso24tipo"><option value="receta">Recetas emitidas</option><option value="orden">Orden emitida</option><option value="">Otra cosa</option></select></div>
-      <label class="chk" id="aviso24chk"><input type="checkbox" id="aviso24msg" checked> Dejar un mensaje que salga cuando el paciente responda</label>
-      <div id="aviso24warn" hidden>⚠ Sin mensaje, el paciente toca «Sí, continuar» y se queda esperando una respuesta. Conviene dejar el mensaje listo; si no, tenés que escribirle vos en cuanto responda.</div>
+      <div id="aviso24warn" hidden>Elegí una de las dos opciones. Si no tildás ninguna, sale solo el aviso y, cuando toque «Sí, continuar», no le llega nada hasta que le escribas vos.</div>
       <div id="aviso24msgbox">
       <label for="aviso24txt" id="aviso24lbl">Tu mensaje (sale cuando el paciente responda)</label>
       <textarea id="aviso24txt" placeholder="Escribí acá el mensaje"></textarea></div>
@@ -1044,7 +1048,7 @@ function pintarAviso24(c) { // subventana dentro del chat: no tapa la lista de l
     sel.innerHTML = '<option value="">Sin especificar (genérico)</option>' + AVISO_PEDIDOS.map(function (p) { return '<option value="' + esc(p[1]) + '">' + esc(p[1].replace(/^su /, '').replace(/^./, function (x) { return x.toUpperCase(); })) + '</option>'; }).join('') + '<option value="__otro">Otro…</option>';
     var m = AVISO_PEDIDOS.filter(function (p) { return p[0] === c.tramite; })[0];
     if (m) { sel.value = m[1]; otro.value = ''; } else if (AVISO_OTROS[c.tramite]) { sel.value = '__otro'; otro.value = AVISO_OTROS[c.tramite]; } else { sel.value = ''; otro.value = ''; }
-    $('aviso24msg').checked = true; $('aviso24listo').checked = false;
+    $('aviso24msg').checked = false; $('aviso24listo').checked = false; // ninguna tildada: que Natalia vea las dos opciones y elija
     $('aviso24otrobox').hidden = sel.value !== '__otro';
     $('aviso24txt').value = '';
     box.hidden = false;
@@ -1055,7 +1059,7 @@ function pintarAviso24(c) { // subventana dentro del chat: no tapa la lista de l
   if (cola) $('aviso24listo').checked = false;
   var listo = $('aviso24listo').checked;
   $('aviso24listochk').hidden = cola;
-  $('aviso24chk').hidden = cola || listo;
+  $('aviso24chk').hidden = cola; // las dos opciones siempre a la vista (son excluyentes)
   var tipoL = listo ? $('aviso24tipo').value : null;
   $('aviso24tipobox').hidden = !listo; $('aviso24sel').hidden = cola || (listo && !!tipoL); // con recetas u orden el texto es fijo: no hace falta el pedido
   var conMsg = $('aviso24msg').checked || listo;
@@ -1088,8 +1092,8 @@ function vista24() {
     (conMsg ? '<div class="burb pac">' + esc(boton) + '</div><div class="burb">' + msg + '</div><div class="nota">Si responde con otra cosa en vez de tocar el botón, igual le llega tu mensaje.</div>'
       : '<div class="nota">Sin mensaje: cuando toque el botón no le llega nada hasta que le escribas.</div>');
 }
-$('aviso24msg').addEventListener('change', function () { pintarAviso24(chatSel()); });
-$('aviso24listo').addEventListener('change', function () { pintarAviso24(chatSel()); actualizarAviso24(); });
+$('aviso24msg').addEventListener('change', function () { if (this.checked) $('aviso24listo').checked = false; pintarAviso24(chatSel()); });
+$('aviso24listo').addEventListener('change', function () { if (this.checked) $('aviso24msg').checked = false; pintarAviso24(chatSel()); actualizarAviso24(); });
 $('aviso24tipo').addEventListener('change', function () { pintarAviso24(chatSel()); actualizarAviso24(); });
 $('aviso24solo').addEventListener('click', enviar);
 $('aviso24txt').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } });
