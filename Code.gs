@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.378';
+const BOT_VERSION = '1.9.379';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2239,6 +2239,29 @@ function preguntaVerif_(id) {
 /** El nombre de quien escribe no es el del paciente. La guía de quién escribe pregunta "¿Cómo se llama usted?": si la IA anota esa respuesta en
  *  nombre_apellido, va a quien_escribe ("familiar: Nombre"). Caso real: un yerno dijo su nombre, quedó como paciente, se creó la ficha a su nombre
  *  con el afiliado de la suegra y, cuando dio el nombre de ella, el bot lo tomó como conflicto y lo derivó. */
+/** Quién escribe, para mostrar: "familiar: Mariana, sobrina" pasa a "Mariana (sobrina)"; sin nombre, "un familiar (sin nombre)". Vacío si escribe el paciente. */
+function escribeTxt_(qe) {
+  qe = String(qe || '').trim(); if (!qe || /^paciente/i.test(qe)) return '';
+  const m = qe.match(/^([^:]*):\s*(.*)$/), rol = (m ? m[1] : qe).trim().toLowerCase(), resto = m ? m[2].trim() : '';
+  if (!resto) return (!rol || rol === 'familiar' ? 'un familiar' : 'su ' + rol) + ' (sin nombre)';
+  const pp = resto.split(',').map(function (x) { return x.trim(); }).filter(String);
+  return pp[0] + (pp.length > 1 ? ' (' + pp.slice(1).join(', ') + ')' : rol && rol !== 'familiar' ? ' (' + rol + ')' : '');
+}
+/** Escribe un familiar o cuidador y no se sabe cómo se llama. Pablo le escribió a la hija como si fuera la paciente: el hub decía solo "escribe familiar". */
+function qeSinNombre_(qe) { return /\(sin nombre\)$/.test(escribeTxt_(qe)); }
+/** El referente anotado como "quien escribe" (sin nombre): se completa con el nombre de quien escribe, y al revés, si el referente trae el nombre de quien escribe, va a quien_escribe. */
+function referenteQuienEscribe_(d) {
+  const id = d[ID_TRAMITE] || {}, qe = String(id.quien_escribe || '');
+  if (!qe || /^paciente/i.test(qe)) return;
+  Object.keys(d).forEach(function (k) {
+    const o = d[k]; if (!o || typeof o !== 'object' || !String(o.referente || '').trim()) return;
+    const ref = String(o.referente), esQE = /quien (le )?escribe|\bsoy yo\b|^\s*(yo|usted|el mismo|la misma)\b/i.test(ref);
+    if (!esQE) return;
+    const resto = ref.replace(/\([^)]*\)/g, ' ').replace(/quien (le )?escribe|soy yo|\byo\b|\busted\b|el mismo|la misma|\bes\b|familiar|cuidador[a]?|[,.:;-]/gi, ' ').trim();
+    if (!resto) { if (!qeSinNombre_(qe)) o.referente = escribeTxt_(qe) + ' (quien escribe)'; return; }
+    if (qeSinNombre_(qe)) id.quien_escribe = (qe.split(':')[0].trim() || 'familiar') + ': ' + ref.replace(/\s*\(?\s*(es )?quien (le )?escribe\s*\)?/i, '').trim();
+  });
+}
 function nombreDeQuienEscribe_(d, r, msgs) {
   const rd = r && r.datos; if (!rd || !String(rd.nombre_apellido || '').trim()) return;
   const id = d[ID_TRAMITE] = d[ID_TRAMITE] || {};
@@ -2365,6 +2388,7 @@ function contexto_(c, cat) {
   const pc = String(((d.receta || {}).primera_consulta) || '').trim();
   const enT = (c.tramite === 'primera_vez' || c.tramite === 'control') ? c.tramite : ''; // si ya está armando el turno, ya se sabe si se atendió antes
   const at = String(id.atendido_dra || '') || (/^s[ií]/i.test(pc) ? 'si' : /^no/i.test(pc) ? 'no' : '') || (enT === 'control' ? 'si' : enT === 'primera_vez' ? 'no' : '');
+  if (id.quien_escribe && qeSinNombre_(id.quien_escribe) && !id._qeNomPedido) out.push('- QUIEN ESCRIBE SIN NOMBRE: escribe un familiar o cuidador y no sabemos cómo se llama (el equipo le tiene que poder escribir por su nombre). Al final de tu próxima pregunta, en el mismo mensaje y no en uno aparte, sumá: «¿Y cómo se llama usted?». Si en este mensaje no vas a preguntar nada, no lo agregues. Anotá la respuesta en quien_escribe como «familiar: Nombre, vínculo». Se pregunta una sola vez.');
   try { if (!rcEstado_(c) && rcRecienEnviada_(c)) { const ra = d._receta_ant || {}; out.push('- RECETA YA ENVIADA hace menos de 24 h (' + (ra.lista || []).map(rcNom_).join(', ') + '): Natalia ya la tiene. No arranques otra receta, no repitas la lista y no le pidas fotos. Si manda algo más (fotos, un remedio que faltó, una corrección), decile en una línea que se lo pasás a Natalia junto con su pedido: el código ya le avisa.' + (ra.primera ? ' Fue su primera receta por este chat: por eso todos los remedios se revisan en el sistema como nuevos, aunque los tome hace años. Si dice que no hay nada nuevo, decile que está bien, que es solo porque es la primera vez por este medio y no tiene que hacer nada.' : '')); } } catch (e) {}
   if (presencialPausa_() && enT && !String(((d[enT] || {}).modalidad) || '').trim()) out.push('- TURNOS PRESENCIALES EN PAUSA (esto manda sobre lo que diga CONOCIMIENTO o la guía de la modalidad): por ahora no se dan turnos presenciales. Cuando toque preguntar la modalidad, usá este texto tal cual, en un solo mensaje: «' + txt_('turnos_pausa_modalidad') + '». No cuentes otras demoras. Si elige virtual, modalidad = Virtual y seguí como siempre. Si prefiere presencial o esperar, modalidad = Presencial (el sistema le contesta y cierra el pedido). Domicilio sigue como siempre.');
   if (/^si/.test(at)) out.push('- Ya se atendió con la Dra. Angel por PAMI (dato guardado): cualquier turno es de control y en la receta primera_consulta es Si. No vuelvas a preguntar si se atendió antes con la doctora.');
@@ -3340,9 +3364,12 @@ function pasoIA_(ctx) {
   }
   // "Este mismo número": se anota el número real del chat, no la frase
   Object.keys(d).forEach(function (k) { const o = d[k]; if (o && typeof o === 'object' && /\beste\b.*\bn[uú]mero\b|^\s*el mismo\b|\bmismo n[uú]mero\b/i.test(String(o.referente_tel || ''))) o.referente_tel = telChat_(c.wa_id) + ' (WhatsApp de este chat)'; });
+  // Referente = quien escribe: con su nombre, no "quien escribe" (Pablo no sabía cómo se llamaba la hija)
+  try { referenteQuienEscribe_(d); } catch (e) { console.error('referente: ' + e); }
   let respuesta = String(r.respuesta || '').trim()
     .replace(/\b([Ll])[ao] (ayudo|puedo ayudar|ayudamos)\b/g, '$1e $2')
     .replace(/\s*\[[^\[\]]*\|[^\[\]]*\]\s*$/, ''); // saca "[Sí | No | No recuerdo]" si la IA lo copia del historial (los botones los agrega el sistema)
+  try { const iQ = d[ID_TRAMITE]; if (iQ && qeSinNombre_(iQ.quien_escribe) && /c[oó]mo se llama usted/i.test(respuesta)) iQ._qeNomPedido = 'si'; } catch (e) {} // se pregunta una sola vez
   if (r.pregunta_campo) respuesta = respuesta.replace(/\s*(?:Puede\s+(?:responder|contestar)(?:me|nos)?\s+[^.?!]*?no\s+recuerd[oa][^.?!]*[.?!]?|S[ií],?\s+No,?\s+o\s+No\s+recuerd[oa][.?!]?)\s*$/i, ''); // los botones ya traen las opciones: no se repiten en el texto
   // trato neutro: "le ayudo" (examen: los dos modelos decían "la ayudo")
   // Si ya se atendió con la Dra.: dato fijo de la ficha. Antes solo quedaba en el trámite elegido (primera vez o control) y se perdía al cerrarlo.
@@ -7317,7 +7344,8 @@ function hubChats() {
       etiqueta: etiquetaChat_(o.revisar_dra),
       revisar_dra: etiquetaChat_(o.revisar_dra) === 'Revisar Dra.',
       consentimiento: !!String(o.consentimiento || '').trim(),
-      ficha: [id.nro_afiliado ? 'afiliado ' + id.nro_afiliado + (id.par ? '/' + id.par : '') : '', id.quien_escribe && id.quien_escribe !== 'paciente' ? 'escribe ' + id.quien_escribe : '', o.pendientes ? 'pendiente: ' + String(o.pendientes).replace(/[\[\]"]/g, '') : '', /^si/.test(String(id.atendido_dra || '')) ? 'ya se atendió con la Dra.' : /^no/.test(String(id.atendido_dra || '')) ? 'sin primera consulta' + String(id.atendido_dra).slice(2) : '', hubFichaTxt_(fx, String(o.wa_id), id), id.control || ''].filter(Boolean).join(' | ')
+      escribe: escribeTxt_(id.quien_escribe), // va aparte, como etiqueta al lado del teléfono (antes "escribe familiar" se perdía en la línea gris)
+      ficha: [id.nro_afiliado ? 'afiliado ' + id.nro_afiliado + (id.par ? '/' + id.par : '') : '', o.pendientes ? 'pendiente: ' + String(o.pendientes).replace(/[\[\]"]/g, '') : '', /^si/.test(String(id.atendido_dra || '')) ? 'ya se atendió con la Dra.' : /^no/.test(String(id.atendido_dra || '')) ? 'sin primera consulta' + String(id.atendido_dra).slice(2) : '', hubFichaTxt_(fx, String(o.wa_id), id), id.control || ''].filter(Boolean).join(' | ')
     };
   }).sort(function (a, b) { return b.ultimo_ts - a.ultimo_ts; });
 }

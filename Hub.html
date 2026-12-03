@@ -67,6 +67,7 @@
   .conv-top .ci .nom { font-size:1rem; }
   .conv-top .det { font-size:.78rem; color:var(--suave); }
   .conv-top .det .tel { color:var(--verde); text-decoration:underline; }
+  .conv-top .det .escribe { display:inline-block; margin-right:6px; padding:0 7px; border-radius:9px; background:#fdf0d5; color:#7a4b00; font-weight:600; } /* quien escribe, si no es el paciente: primero, para que se vea aun cortado en el celular */
   .volver { display:none; border:none; background:none; font-size:1.3rem; padding:0 .3rem; }
   .acciones { display:flex; gap:.4rem; flex:none; }
   .btn { border:1px solid var(--linea); background:#fff; border-radius:.5rem; padding:.35rem .7rem; font-size:.85rem; color:inherit; text-decoration:none; }
@@ -314,7 +315,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.46</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.47</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -650,7 +651,7 @@ function pintarChats() {
     if (S.filtro === 'noleidos' && !c.no_leidos) return false;
     if (S.filtroEt && c.etiqueta !== S.filtroEt) return false;
     if (!q) return true;
-    return (c.nombre + ' ' + c.wa_id + ' ' + c.zona + ' ' + c.ficha).toLowerCase().indexOf(q) >= 0;
+    return (c.nombre + ' ' + c.wa_id + ' ' + c.zona + ' ' + c.ficha + ' ' + (c.escribe || '')).toLowerCase().indexOf(q) >= 0;
   });
   if (!lista.length) { $('chats').innerHTML = '<div class="vacio" style="padding:2rem">Sin chats.</div>'; return; }
   $('chats').innerHTML = lista.map(function (c) {
@@ -716,12 +717,13 @@ function pintarCabecera() {
   var c = chatSel(); if (!c) return;
   $('convAv').textContent = iniciales(c.nombre || c.wa_id);
   $('convNom').textContent = c.nombre || '+' + c.wa_id;
-  $('convDet').innerHTML = '<a class="tel" href="https://wa.me/' + esc(c.wa_id) + '" target="_blank" rel="noopener" title="Abrir en WhatsApp">+' + esc(c.wa_id) + '</a>' +
+  $('convDet').innerHTML = (c.escribe ? '<span class="escribe" title="Quien escribe en este chat no es el paciente">👤 Escribe ' + esc(c.escribe) + '</span>' : '') + '<a class="tel" href="https://wa.me/' + esc(c.wa_id) + '" target="_blank" rel="noopener" title="Abrir en WhatsApp">+' + esc(c.wa_id) + '</a>' +
     [c.zona, c.ficha, c.origen].filter(Boolean).map(function (x) { return ' · ' + esc(x); }).join('');
   $('btnEstado').textContent = c.estado === 'humano' ? 'Devolver al bot' : 'Tomar el chat';
   trabar($('btnEstado'), 'estado:' + c.wa_id);
   pintarEtBoton(c);
   $('btnSeguirFicha').hidden = !/ficha incompleta|sin ficha en la hoja/.test(c.ficha || '');
+  try { $('texto').placeholder = phTexto(); } catch (e) {}
   $('btnPriv').hidden = c.consentimiento !== false; avisoBot();
   pintarResponder();
   ['btnResponder', 'btnPriv', 'btnSeguirFicha'].forEach(function (id) { trabar($(id), 'bot:' + c.wa_id); });
@@ -1998,9 +2000,15 @@ function mimeGrabacion() {
   for (var i = 0; i < ops.length; i++) { try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(ops[i])) return ops[i]; } catch (e) {} }
   return '';
 }
-function avisoDictado(t, mal) { if (REC.destino === $('promptDatos')) estadoPanel(t, mal); else mostrarError(mal ? t : ''); if (!mal && REC.destino !== $('promptDatos')) $('texto').placeholder = t || PH_TEXTO; }
+function avisoDictado(t, mal) { if (REC.destino === $('promptDatos')) estadoPanel(t, mal); else mostrarError(mal ? t : ''); if (!mal && REC.destino !== $('promptDatos')) $('texto').placeholder = t || phTexto(); }
 const PH_TEXTO = window.matchMedia && window.matchMedia('(max-width: 760px)').matches ? 'Escribí o dictá' : 'Escribí o dictá (Enter envía, Shift+Enter baja de línea)'; // en el celular, corto
 try { $('texto').placeholder = PH_TEXTO; } catch (e) {}
+/** El texto gris de la caja de escribir: si escribe un familiar, a quién le escribís (Pablo le escribió a la hija como si fuera la paciente) */
+function phTexto() {
+  var c = chatSel(), ph = 'Escribí o dictá'; try { ph = PH_TEXTO; } catch (e) {}
+  if (!c || !c.escribe) return ph;
+  var a = c.escribe.replace(' (sin nombre)', ''); return 'Le escribís a ' + a + (ph.length > 20 ? ', no al paciente' : ''); // en el celular, corto
+}
 function transcribirBlob(blob, destino) {
   avisoDictado('Transcribiendo…');
   var fr = new FileReader();
