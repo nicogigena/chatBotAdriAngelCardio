@@ -51,6 +51,8 @@ eq(ctx.__roles.slice(-1)[0],'receta_corta:'+R('IA_MODELOS.sonnet.id'),'la respue
 eq([ST().dias, ST().lista[1].indico],['10','Dra. Angel'],'días y quién lo indicó');
 x=cuenta(P('Sí, enviar')); total++; // + el cierre
 let cz=ctx.__cerrado; eq(cz&&cz.t,'receta','cerró receta');
+eq(/primera vez que pide recetas por este chat/.test(cz.resp)&&!/remedios nuevos/.test(cz.resp),true,'primera receta por el chat: no le dice "remedios nuevos o cambios"');
+eq(R('datos_(__C.c)._receta_ant.primera'),true,'queda anotado que fue la primera');
 eq(cz.mail.alertas[0],'REVISAR EN EL SISTEMA antes de hacer la receta. Si no se puede, consultar a la Dra.\nMotivos:\n- Es su primera receta por el bot, así que todos los remedios cuentan como nuevos: Losacor (losartán), indicado por el Dr. A. Fernández; Amlodipina, indicado por la Dra. Angel.\n- La indicación del médico dice suspender: Lisinopril.','aprobación igual que antes');
 eq(cz.mail.adjuntos.length,3,'las 3 fotos adjuntas');
 eq(total,5,'primera vez con fotos: 5 mensajes (antes 9 con 2 remedios)');
@@ -118,6 +120,7 @@ x=P('','m9'); eq(x.env[0],'Recibí la indicación de Losartán.\n\nSi tiene a ma
 x=P('No las tengo'); eq(/^No hay problema, le aviso a Natalia que faltan las fotos\.\n\n¿Para cuántos días/.test(x.env[0]),true,'sin la caja: días');
 x=P('20 días'); eq(/^Esta es su solicitud de recetas:\n1\. Losartán/.test(x.env[0]),true,'con cambios: resumen');
 x=P('Sí, enviar'); cz=ctx.__cerrado;
+eq(/remedios nuevos o cambios/.test(cz.resp),true,'con receta anterior y cambios: sí lo dice'); eq(R('datos_(__C.c)._receta_ant.primera'),false,'no es la primera');
 eq(cz.mail.aprobar,true,'cambio: aprobación'); eq(/dejó de tomar: Amlodipina/.test(cz.mail.alertas[0]),true,'avisa lo que dejó'); eq(/indicado por cardiólogo/.test(cz.mail.alertas[0]),true,'quién lo indicó');
 
 // ===== 7) tres remedios: "De cada uno" y el ejemplo; dos vueltas sin respuesta -> "no sabe", no se traba =====
@@ -204,7 +207,7 @@ nuevoChat({receta:{primera_consulta:'Si'}});
 R(`rcGuardar_(__C.c,{paso:'dias',modo:'junto',actual:null,cola:[],lista:${JSON.stringify(seis)},fotos:[],dias:''})`);
 x=P('un mes'); eq(/^Esta es su solicitud/.test(x.env[0]),true,'con seguimiento: los 6, sin aviso');
 // cambios: los revisa Natalia; el mail a la Dra. solo con RECETA_MAIL_DRA
-x=P('Sí, enviar'); eq(/los revisa y, si hace falta, los consulta con la Dra\./.test(ctx.__cerrado.resp),true,'el paciente sabe que Natalia lo revisa');
+x=P('Sí, enviar'); eq(/revisa cada remedio en el sistema antes de hacerlas/.test(ctx.__cerrado.resp),true,'el paciente sabe que Natalia lo revisa');
 eq(/^REVISAR EN EL SISTEMA antes de hacer la receta\. Si no se puede, consultar a la Dra\./.test(ctx.__cerrado.mail.alertas[0]),true,'Natalia revisa en el sistema');
 // psicotrópico nuevo: lo receta el psiquiatra
 nuevoChat();

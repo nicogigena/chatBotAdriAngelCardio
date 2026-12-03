@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.376';
+const BOT_VERSION = '1.9.377';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2353,6 +2353,7 @@ function contexto_(c, cat) {
   const pc = String(((d.receta || {}).primera_consulta) || '').trim();
   const enT = (c.tramite === 'primera_vez' || c.tramite === 'control') ? c.tramite : ''; // si ya está armando el turno, ya se sabe si se atendió antes
   const at = String(id.atendido_dra || '') || (/^s[ií]/i.test(pc) ? 'si' : /^no/i.test(pc) ? 'no' : '') || (enT === 'control' ? 'si' : enT === 'primera_vez' ? 'no' : '');
+  try { if (!rcEstado_(c) && rcRecienEnviada_(c)) { const ra = d._receta_ant || {}; out.push('- RECETA YA ENVIADA hace menos de 24 h (' + (ra.lista || []).map(rcNom_).join(', ') + '): Natalia ya la tiene. No arranques otra receta ni repitas la lista, salvo que pida claramente un remedio que faltó.' + (ra.primera ? ' Fue su primera receta por este chat: por eso todos los remedios se revisan en el sistema como nuevos, aunque los tome hace años. Si dice que no hay nada nuevo, decile que está bien, que es solo porque es la primera vez por este medio y no tiene que hacer nada.' : '')); } } catch (e) {}
   if (presencialPausa_() && enT && !String(((d[enT] || {}).modalidad) || '').trim()) out.push('- TURNOS PRESENCIALES EN PAUSA (esto manda sobre lo que diga CONOCIMIENTO o la guía de la modalidad): por ahora no se dan turnos presenciales. Cuando toque preguntar la modalidad, usá este texto tal cual, en un solo mensaje: «' + txt_('turnos_pausa_modalidad') + '». No cuentes otras demoras. Si elige virtual, modalidad = Virtual y seguí como siempre. Si prefiere presencial o esperar, modalidad = Presencial (el sistema le contesta y cierra el pedido). Domicilio sigue como siempre.');
   if (/^si/.test(at)) out.push('- Ya se atendió con la Dra. Angel por PAMI (dato guardado): cualquier turno es de control y en la receta primera_consulta es Si. No vuelvas a preguntar si se atendió antes con la doctora.');
   else if (/^no/.test(at)) out.push('- Ya contestó que todavía no se había atendido con la Dra. Angel por PAMI' + (at.length > 3 ? ' (lo dijo el ' + at.slice(4, -1) + ')' : '') + ': el turno es de primera vez y en la receta primera_consulta es No. No lo vuelvas a preguntar, salvo que pida un turno nuevo y ya haya pasado tiempo: ahí preguntale solo si ya tuvo esa primera consulta.');
@@ -3445,7 +3446,7 @@ function pasoIA_(ctx) {
         if (rcCorto_()) { rcSeguir_(ctx, rcEstado_(c), String(respuesta || '').replace(/\s*\|\|?\s*/g, '\n\n').trim(), true); return; }
         if (respuesta) botText_(ctx, respuesta); rcSeguir_(ctx, rcEstado_(c)); return;
       }
-      if (!rcEstado_(c) && recetaChatLista_(c, cat)) { // ya se sabe lo de la primera consulta: arranca la lista
+      if (!rcEstado_(c) && !rcRecienEnviada_(c) && recetaChatLista_(c, cat)) { // ya se sabe lo de la primera consulta: arranca la lista. Con la solicitud recién mandada, no: una paciente comentó "no hay ningún remedio nuevo" y le arrancó otra receta
         const charlaR = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).slice(-4).map(function (x) { return x.content; }).join('\n');
         recetaChatInicio_(ctx, ['Bien, Natalia le va a preparar las recetas.', recetaPlazoTxt_(ctx, datos_(c))].filter(String).join('\n\n'), charlaR); return; // el plazo, en el mismo mensaje
       }
@@ -5288,7 +5289,8 @@ function rcEnviar_(ctx, st, pre) {
   const nuevos = st.lista.filter(function (it) { return it.nuevo === true; }), quitados = (st.quitados || []).concat(st.suspendidos || []);
   const aprobar = nuevos.length > 0 || quitados.length > 0;
   if (aprobar) d.receta.aprobacion_dra = 'pendiente: ' + nuevos.map(rcNom_).concat(quitados.map(function (q) { return 'dejó ' + q; })).join(', ');
-  d._receta_ant = { ts: Date.now(), lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
+  // Primera receta por el chat: todos cuentan como nuevos, pero no hay que decirle "remedios nuevos o cambios" (una paciente con la medicación de siempre contestó "no hay ningún remedio nuevo")
+  d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
   delete d._receta;
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];
@@ -5317,7 +5319,7 @@ function rcEnviar_(ctx, st, pre) {
     alertas: alertas,
     filas: st.lista.map(function (it, i) { return [String(i + 1), [rcNom_(it), it.mg && it.mg !== 'no sabe' ? it.mg : ''].filter(String).join(' '), (it.presentacion && !RC_PASTILLA.test(String(it.forma || '')) ? it.presentacion : [it.forma, it.x_caja && it.x_caja !== 'no sabe' ? (RC_PASTILLA.test(it.forma) ? 'x' + it.x_caja : it.x_caja) : ''].filter(String).join(' ')), it.cajas && it.cajas !== 'no sabe' ? it.cajas + ' ' + rcUnidad_(it, it.cajas) : (it.cajas || ''), it.por_dia && it.por_dia !== 'no sabe' ? it.por_dia : '', it.foto === 'si' ? 'sí' : 'falta', it.nuevo === true ? 'nuevo' + (it.indico ? ' (' + (it.indico === 'no sabe' ? 'no dijo quién lo indicó' : it.indico) + (it.indico !== 'Dra. Angel' ? (it.foto_ind === 'si' ? ', con indicación' : ', sin indicación') : '') + ')' : '') : 'igual que antes']; })
   };
-  cerrarTramite_(ctx, 'receta', (pre ? pre + '\n\n' : '') + (aprobar ? 'Listo, le pasé su solicitud a Natalia. Como hay remedios nuevos o cambios, los revisa y, si hace falta, los consulta con la Dra. Le escribimos por este chat cuando estén las recetas.' : 'Listo, le pasé su solicitud a Natalia. Le escribimos por este chat cuando estén las recetas.'));
+  cerrarTramite_(ctx, 'receta', (pre ? pre + '\n\n' : '') + (aprobar && !(st.ant || []).length ? 'Listo, le pasé su solicitud a Natalia. Como es la primera vez que pide recetas por este chat, revisa cada remedio en el sistema antes de hacerlas. Le escribimos por este chat cuando estén las recetas.' : aprobar ? 'Listo, le pasé su solicitud a Natalia. Como hay remedios nuevos o cambios, los revisa y, si hace falta, los consulta con la Dra. Le escribimos por este chat cuando estén las recetas.' : 'Listo, le pasé su solicitud a Natalia. Le escribimos por este chat cuando estén las recetas.'));
 }
 
 function cerrarTramite_(ctx, t, respuesta) {
