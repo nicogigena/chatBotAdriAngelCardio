@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.375';
+const BOT_VERSION = '1.9.376';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5301,12 +5301,12 @@ function rcEnviar_(ctx, st, pre) {
   if (aprobar) alertas.unshift(rcMotivoAprobacion_(nuevos, st.quitados || [], st.suspendidos || [], !!st.ant));
   st.lista.forEach(function (it) {
     if (RC_PSICO.test(it.droga)) alertas.push(it.droga + ': psicotrópico (receta especial).' + (it.nuevo === true ? ' Es nuevo o cambió: en general lo receta el psiquiatra; la Dra. solo si hace falta o es urgente.' : ''));
-    if (it.foto === 'no sabe') alertas.push(it.droga + ': no mandó la foto de la caja.');
     if (it.mgPami && it.foto !== 'si' && it.mg !== 'única') alertas.push(it.droga + ': la concentración (' + it.mg + ') salió del listado de PAMI (es la única que cubre), el paciente no la dijo. Revisar.');
     if (it.mgIA && it.foto !== 'si') alertas.push(it.droga + ': la concentración (' + it.mg + ') la propuso la IA, el paciente no la dijo. Revisar (y confirmarla en la hoja Medicamentos).');
-    if (it.nuevo === true && it.indico === 'no sabe') alertas.push(it.droga + ': no dijo quién se lo indicó.');
-    if (it.nuevo === true && it.foto_ind === 'no sabe') alertas.push(it.droga + ': no mandó la indicación del médico' + (it.indico && it.indico !== 'no sabe' ? ' (' + it.indico + ')' : '') + '.' + (RC_PSICO.test(it.droga) ? ' Se le recomendó sacar turno con su psiquiatra.' : ''));
-    ['forma', 'mg', 'x_caja', 'por_dia', 'cajas'].forEach(function (k) { if (it[k] === 'no sabe') alertas.push(it.droga + ': no sabe ' + (k === 'forma' ? 'si son pastillas, gotas u otra cosa' : k === 'mg' ? 'los miligramos' : k === 'x_caja' ? 'cuántas trae la caja' : k === 'cajas' ? 'cuántas cajas necesita por mes' : 'cuántas toma por día') + '.'); });
+    // Foto de la caja, quién lo indicó y la indicación del médico ya se ven en la tabla (columnas Foto y Cambio, en rojo si faltan): no van como aviso, que con 7 remedios eran 12 cartelitos amarillos (Nico, 3 de diciembre)
+    if (it.nuevo === true && it.foto_ind === 'no sabe' && RC_PSICO.test(it.droga)) alertas.push(it.droga + ': no mandó la indicación del médico. Se le recomendó sacar turno con su psiquiatra.');
+    const noSabe = ['forma', 'mg', 'x_caja', 'por_dia', 'cajas'].filter(function (k) { return it[k] === 'no sabe'; }).map(function (k) { return k === 'forma' ? 'si son pastillas, gotas u otra cosa' : k === 'mg' ? 'los miligramos' : k === 'x_caja' ? 'cuántas trae la caja' : k === 'cajas' ? 'cuántas cajas necesita por mes' : 'cuántas toma por día'; });
+    if (noSabe.length) alertas.push(it.droga + ': no sabe ' + (noSabe.length > 1 ? noSabe.slice(0, -1).join(', ') + ' ni ' + noSabe[noSabe.length - 1] : noSabe[0]) + '.'); // un aviso por remedio, no uno por dato
     if (Number(it.cajas) > 3) alertas.push(it.droga + ': ' + it.cajas + ' ' + rcUnidad_(it, it.cajas) + ' por mes.');
   });
   c._mailReceta = {
@@ -5315,7 +5315,7 @@ function rcEnviar_(ctx, st, pre) {
     aprobar: aprobar,
     urgente: prioridad === 'sin medicación',
     alertas: alertas,
-    filas: st.lista.map(function (it, i) { return [String(i + 1), [rcNom_(it), it.mg && it.mg !== 'no sabe' ? it.mg : ''].filter(String).join(' '), (it.presentacion && !RC_PASTILLA.test(String(it.forma || '')) ? it.presentacion : [it.forma, it.x_caja && it.x_caja !== 'no sabe' ? (RC_PASTILLA.test(it.forma) ? 'x' + it.x_caja : it.x_caja) : ''].filter(String).join(' ')), it.cajas && it.cajas !== 'no sabe' ? it.cajas + ' ' + rcUnidad_(it, it.cajas) : (it.cajas || ''), it.por_dia && it.por_dia !== 'no sabe' ? it.por_dia : '', it.foto === 'si' ? 'sí' : 'falta', it.nuevo === true ? 'nuevo' + (it.indico ? ' (' + it.indico + (it.indico !== 'Dra. Angel' ? (it.foto_ind === 'si' ? ', con indicación' : ', sin indicación') : '') + ')' : '') : 'igual que antes']; })
+    filas: st.lista.map(function (it, i) { return [String(i + 1), [rcNom_(it), it.mg && it.mg !== 'no sabe' ? it.mg : ''].filter(String).join(' '), (it.presentacion && !RC_PASTILLA.test(String(it.forma || '')) ? it.presentacion : [it.forma, it.x_caja && it.x_caja !== 'no sabe' ? (RC_PASTILLA.test(it.forma) ? 'x' + it.x_caja : it.x_caja) : ''].filter(String).join(' ')), it.cajas && it.cajas !== 'no sabe' ? it.cajas + ' ' + rcUnidad_(it, it.cajas) : (it.cajas || ''), it.por_dia && it.por_dia !== 'no sabe' ? it.por_dia : '', it.foto === 'si' ? 'sí' : 'falta', it.nuevo === true ? 'nuevo' + (it.indico ? ' (' + (it.indico === 'no sabe' ? 'no dijo quién lo indicó' : it.indico) + (it.indico !== 'Dra. Angel' ? (it.foto_ind === 'si' ? ', con indicación' : ', sin indicación') : '') + ')' : '') : 'igual que antes']; })
   };
   cerrarTramite_(ctx, 'receta', (pre ? pre + '\n\n' : '') + (aprobar ? 'Listo, le pasé su solicitud a Natalia. Como hay remedios nuevos o cambios, los revisa y, si hace falta, los consulta con la Dra. Le escribimos por este chat cuando estén las recetas.' : 'Listo, le pasé su solicitud a Natalia. Le escribimos por este chat cuando estén las recetas.'));
 }
@@ -5562,7 +5562,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
       pedido += extrasR.map(function (k) { const kk = k.replace(/_/g, ' '); return fila(kk.charAt(0).toUpperCase() + kk.slice(1), val[k]); }).join('');
       if (mr && (mr.filas || []).length) {
         const th = function (x) { return '<td style="padding:4px 10px 4px 0;color:#6b7280;font-size:12px;border-bottom:1px solid #e5e7eb">' + E(x) + '</td>'; };
-        const td = function (x) { return '<td style="padding:5px 10px 5px 0;color:#111827;vertical-align:top;border-bottom:1px solid #f3f4f6">' + E(x) + '</td>'; };
+        const td = function (x) { const falta = /^falta$|sin indicación|no dijo quién/.test(String(x)); return '<td style="padding:5px 10px 5px 0;color:' + (falta ? '#b42318' : '#111827') + ';vertical-align:top;border-bottom:1px solid #f3f4f6">' + E(x) + '</td>'; }; // lo que falta, en rojo: reemplaza los avisos amarillos de cada remedio
         pedido = '<tr>' + ['#', 'Medicamento', 'Presentación', 'Por mes', 'Por día', 'Foto', 'Cambio'].map(th).join('') + '</tr>' + mr.filas.map(function (f) { return '<tr>' + f.map(td).join('') + '</tr>'; }).join('') +
           '</table><table style="border-collapse:collapse;font-size:14px;margin-top:10px">' + fila('Le quedan', val.dias_restantes) + fila('Prioridad', val.prioridad);
       }

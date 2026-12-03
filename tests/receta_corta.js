@@ -132,7 +132,7 @@ ctx.__ia.push({items:[{droga:'Enalapril'},{droga:'Atorvastatina'},{droga:'Omepra
 x=P('mmm'); eq(/^¿Para cuántos días/.test(x.env[0]),true,'no contestó: sigue sin trabarse');
 eq(ST().lista.map(i=>i.indico),['no sabe','no sabe','no sabe'],'queda no sabe');
 x=P('15 días'); x=P('Sí, enviar'); cz=ctx.__cerrado;
-eq(cz.mail.alertas.filter(a=>/no dijo quién se lo indicó/.test(a)).length,3,'Natalia ve que no dijo quién');
+eq(cz.mail.filas.filter(f=>/no dijo quién lo indicó/.test(f[6])).length,3,'Natalia ve en la tabla que no dijo quién'); eq(cz.mail.alertas.filter(a=>/no dijo quién/.test(a)).length,0,'sin un aviso amarillo por remedio');
 eq(/sin decir quién lo indicó/.test(cz.mail.alertas[0]),true,'motivo de aprobación sin "indicado por no sabe"');
 
 // ===== 8) una pregunta en el medio: contesta la IA y la pregunta vuelve en el mismo mensaje, sin gastar una vuelta =====
