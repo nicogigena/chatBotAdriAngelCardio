@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.374';
+const BOT_VERSION = '1.9.375';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4912,7 +4912,29 @@ const RC_DIABETES = /metformin|glibenclamid|gliclazid|glimepirid|sitagliptin|vil
 /** Antes de los días: las fotos de las cajas que faltan (una receta con la presentación ya cuenta como la caja). Se piden una vez, sin insistir:
  *  si después de pedirlas manda algunas, una sola línea por las que siguen faltando; si contesta otra cosa o vuelve a faltar, sigue sin ellas
  *  (el mail le avisa a Natalia cuáles faltan). deFotos: lo llama la respuesta a unas fotos que acaba de mandar. */
+/** Antes de pedir las fotos de las cajas: las que ya mandó en esta charla (antes de "Sí, la misma", o con la lista ya armada) valen. Un paciente mandó las cajas y el bot se las volvió a pedir: al repetir la receta la lista sale de la anterior, sin fotos, y las de la charla no se miraban. */
+function rcFotosYaMandadas_(c, st) {
+  if (!rcFaltaFoto_(st).length) return 0;
+  let mids = (st.fotos || []).slice();
+  try { rcFotosSesion_(c).forEach(function (m) { if (mids.indexOf(m) < 0) mids.push(m); }); } catch (e) {}
+  const t0 = Date.now(); let n = 0;
+  mids.slice(-10).forEach(function (mid) {
+    if (Date.now() - t0 > 60000) return; // cada lectura nueva tarda 15 a 30 s (las de la receta ya están en la caché): las que falten se le piden
+    const r = rcLeer_(c.wa_id, mid) || {};
+    if (r.tipo === 'indicacion' || r.tipo === 'analisis') return; // la indicación del médico no muestra la caja
+    (r.items || []).filter(function (x) { return !x.suspender && (r.tipo !== 'receta' || x.x_caja || x.forma); }).forEach(function (x) {
+      st.lista.filter(function (z) { return !z.foto && rcMismo_(x, z); }).forEach(function (z) {
+        z.foto = 'si'; n++;
+        ['mg', 'forma', 'x_caja'].forEach(function (k) { if ((!z[k] || z[k] === 'no sabe') && x[k]) z[k] = x[k]; });
+        if ((st.fotos || []).indexOf(mid) < 0) st.fotos = (st.fotos || []).concat([mid]);
+        st.fotosNom = st.fotosNom || {}; if (!st.fotosNom[mid]) st.fotosNom[mid] = 'Caja ' + rcNom_(z);
+      });
+    });
+  });
+  return n;
+}
 function rcPedirFotos_(ctx, st, pre, deFotos) {
+  if (!deFotos && !(Number(st.fotosN) || 0)) { try { rcFotosYaMandadas_(ctx.c, st); } catch (e) { console.error('fotos ya mandadas: ' + e); } }
   const falta = rcFaltaFoto_(st);
   if (!falta.length) { rcPedirAnalisis_(ctx, st, pre); return; }
   const n = Number(st.fotosN) || 0;
