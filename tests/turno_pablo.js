@@ -84,4 +84,7 @@ eq(/PARA DAR EL TURNO[\s\S]*- Disponibilidad: Lunes y miércoles a la mañana/.t
 R(`__mails.length=0; fichaFila_=function(){return null;}; delete C.c._datos; C.c.datos=JSON.stringify({identificacion:{nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000'},primera_vez:{modalidad:'Presencial',disponibilidad:'cualquier día'}}); mailSolicitud_({c:C.c},'primera_vez','Pablo');`);
 eq([/- DNI: 111111 \(Sin DNI - extra cápita\)/.test(R('__mails[0].body')),/- Fecha de nacimiento: \(falta\)/.test(R('__mails[0].body'))],[true,true],'sin DNI: 111111 para cargar; lo demás que falta queda marcado');
 eq(R(`turnoDatos_(C.c,'receta',{},{},{})`),null,'otros trámites: sin tarjeta');
+// 1.9.408: Pablo también carga el correo del paciente y el del referente
+eq(R(`turnoDatos_(C.c,'primera_vez',{identificacion:{mail:'ana@ejemplo.com'},primera_vez:{referente:'Juan Prueba (hijo)',referente_tel:'1100000000',referente_mail:'juan@ejemplo.com'}},{mail:'ana@ejemplo.com'},{}).filter(function(r){return /Correo|Referente/.test(r[0]);})`),
+  [['Correo','ana@ejemplo.com'],['Referente','Juan Prueba (hijo), 1100000000'],['Correo del referente','juan@ejemplo.com']],'correo del paciente y referente con su correo');
 console.log(ok+' ok, '+fail+' fallas');

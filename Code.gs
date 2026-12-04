@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.407';
+const BOT_VERSION = '1.9.408';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5860,12 +5860,14 @@ function turnoDatos_(c, t, d, id, val) {
     ['Sexo', deFicha('sexo')], ['Estado civil', deFicha('estado_civil')], ['Escolaridad', deFicha('escolaridad')],
     ['Teléfono', tel && tel.replace(/\D/g, '').slice(-8) !== String(c.wa_id).slice(-8) ? tel + ' (WhatsApp: ' + wa + ')' : wa],
     ['Domicilio', deFicha('direccion')], ['Afiliado PAMI', afil],
+    // Pablo carga el correo del paciente y, por las dudas, el del referente (Nico, 4 de diciembre). Ya se piden: el del paciente al identificarse y el del referente en la ficha
+    ['Correo', String(id.mail || '').trim() || deFicha('mail')], ['Referente', [deFicha('referente'), deFicha('referente_tel')].filter(String).join(', ')], ['Correo del referente', deFicha('referente_mail')],
     ['Modalidad', String(val.modalidad || '').trim(), true], ['Disponibilidad', String(val.disponibilidad || '').trim(), true]
   ];
 }
 /** Datos de la tarjeta del turno que salen de la ficha. Si al mandar el turno faltaban, se anotan: un caso real (control con dos derivaciones en cola)
  *  mandó el mail a Pablo con sexo, estado civil, escolaridad y domicilio en "falta", y la ficha se completó después, para las derivaciones. */
-const TURNO_DE_FICHA = [['sexo', 'Sexo'], ['estado_civil', 'Estado civil'], ['escolaridad', 'Escolaridad'], ['direccion', 'Domicilio']];
+const TURNO_DE_FICHA = [['sexo', 'Sexo'], ['estado_civil', 'Estado civil'], ['escolaridad', 'Escolaridad'], ['direccion', 'Domicilio'], ['referente_mail', 'Correo del referente']];
 function turnoFaltaMarcar_(c, t, d, id) {
   if (t !== 'primera_vez' && t !== 'control') return;
   const val = d[t] || {}, filas = turnoDatos_(c, t, d, id, val) || [];
