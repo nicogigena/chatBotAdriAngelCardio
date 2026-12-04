@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.405';
+const BOT_VERSION = '1.9.406';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3749,6 +3749,17 @@ function pasoIA_(ctx) {
         r.pregunta_campo = 'modalidad'; r.listo = false;
       }
     }
+    // Presenciales en pausa: la pregunta de la modalidad va siempre con el texto de la pausa, también en control. La regla está en el prompt, pero la IA
+    // a veces armaba la suya ("¿prefiere virtual o presencial? ... el presencial hoy tarda más de un mes") y el paciente elegía un presencial que no hay.
+    if (respuesta && !r.listo && !r.derivar && !pv && presencialPausa_() && esTurno_(c.tramite) && respuesta.indexOf(txt_('turnos_pausa_modalidad')) < 0) {
+      const fP = faltantes_(cat, datos_(c), c.tramite)[0];
+      if (fP && fP.f.campo === 'modalidad' && (r.pregunta_campo === 'modalidad' || /\b(presencial|virtual|consultorio|en persona)\b/i.test(respuesta))) {
+        const antes = String(respuesta).split(/\s*\|\|\s*|(?<=[.!?])\s+/).filter(function (o) { return o && !/\?/.test(o) && !/presencial|virtual|consultorio|en persona|demora|semana|\bmes\b/i.test(o); }).join(' ').trim();
+        logError_(c.wa_id, 'modalidad_pausa', c.tramite, respuesta.slice(0, 300));
+        respuesta = (antes ? antes + ' ' : '') + txt_('turnos_pausa_modalidad');
+        r.pregunta_campo = 'modalidad';
+      }
+    }
     // Alimentación y antecedentes familiares: la pregunta la arma el código, no la IA. La guía de Tramites pide una sola pregunta con la lista
     // (y el ejemplo de respuesta en alimentación) y, en antecedentes, una sola pregunta más por lo que falte. La IA a veces la partía en una por
     // enfermedad ("¿familiar con cáncer?", después "¿demencia?") o sacaba el ejemplo ("cuénteme cómo come en una semana común"): más mensajes y
@@ -4168,6 +4179,7 @@ function enviarConOpciones_(ctx, campo, texto) {
   const qeB = String(((datos_(ctx.c)[ID_TRAMITE]) || {}).quien_escribe || '');
   const TERCERA = { 'domicilio': 'No puede movilizarse', 'Tomo': 'Toma', 'No tomo': 'No toma', 'Tomo y tengo recetas': 'Toma, tiene recetas', 'Necesito recetas': 'Necesita recetas' }; // escribe un familiar: el botón habla de la persona atendida
   const sinCaso = function (m, o) { if (m[o]) return m[o]; const k = Object.keys(m).filter(function (x) { return x.toLowerCase() === String(o).toLowerCase(); })[0]; return k ? m[k] : ''; }; // "Domicilio" o "domicilio" en la hoja: mismo botón
+  if (campo === 'modalidad' && presencialPausa_()) ETIQ_BOTON.presencial = 'Prefiero esperar'; // la pregunta de la pausa ofrece virtual o escribir a fin de diciembre: "En el consultorio" no se entendía
   const lindo = function (o) { return (qeB && !/^paciente/i.test(qeB) && sinCaso(TERCERA, o)) || sinCaso(ETIQ_BOTON, o) || (/^[A-ZÁÉÍÓÚ0-9 ]+$/.test(o) ? cap(o) : o); };
   const recordar = function (ok) { // para entender "la primera" / "la segunda" escrito a mano después de los botones
     if (ok) { try { CacheService.getScriptCache().put('opc_' + ctx.c.wa_id, JSON.stringify({ campo: campo, n: ops.length, uts: ctx.c.ultimo_ts }), 21600); } catch (e) {} }

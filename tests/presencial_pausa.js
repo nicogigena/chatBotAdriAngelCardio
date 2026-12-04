@@ -37,4 +37,15 @@ eq([o.et,o.tramite],[[],'primera_vez'],'primera vez con la ficha a medias: sigue
 R(`__P.TURNOS_PRESENCIALES='no'; C.c.tramite='control'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:id,control:{motivo_control:'x'}}))}; delete C.c._datos; instruccionActiva_=function(){return null;}; pabloEnHorario_=function(){return true;};`);
 let cx=''; try{cx=R('contexto_(C.c,__CAT)');}catch(e){cx=String(e);}
 eq(/TURNOS PRESENCIALES EN PAUSA[\s\S]*agenda 2027/.test(cx),true,'contexto: usa el texto de la pausa al preguntar la modalidad');
+// 1.9.406, caso real (anonimizado): en control, con la pausa, la IA armó su propia pregunta ("¿prefiere virtual o presencial? ... el presencial hoy
+// tarda más de un mes") en vez del texto de la pausa. Ahora el código la cambia por el texto de la pausa, y el botón dice "Prefiero esperar".
+const pregunta=(pausa,resp)=>{ R(`__P.TURNOS_PRESENCIALES=${JSON.stringify(pausa)}; __env.length=0;
+  C={c:{wa_id:'5491100000011',estado:'bot',consentimiento:'si',tramite:'control',datos:${JSON.stringify(JSON.stringify({identificacion:id,control:{motivo_control:'control de rutina'}}))},pendientes:'',ia_turnos:3,sesion_ts:1}};
+  __resp.push(${JSON.stringify({respuesta:resp,tramite:'control',datos:{},listo:false,derivar:false,pedidos:[],notas_ficha:'',pregunta_campo:'modalidad'})}); pasoIA_(C);`);
+  return R(`__env.map(function(p){return p.text?p.text.body:(p.interactive?p.interactive.body.text+' ['+(p.interactive.action.buttons||[]).map(function(b){return b.reply.title}).join('|')+']':'');}).join(' || ')`); };
+o=pregunta('no','Perfecto, gracias. Ahora, para el turno de control, ¿prefiere que la atención sea virtual o presencial? El turno virtual suele salir en 1 o 2 semanas, y el presencial hoy tarda más de un mes.');
+eq(/^Perfecto, gracias\. Le cuento que en este momento la agenda[\s\S]*última semana de diciembre[\s\S]*\[Virtual\|Prefiero esperar\]$/.test(o),true,'el caso real: el texto de la pausa, con los botones de la pausa');
+eq(/más de un mes|1 o 2 semanas/.test(o),false,'sin las demoras que inventó');
+o=pregunta('','¿Prefiere que la atención sea virtual o presencial?');
+eq(/\[Virtual\|En el consultorio\]/.test(o) && !/agenda 2027/.test(o),true,'sin la pausa: como siempre');
 console.log(ok+' ok, '+f+' fallas');
