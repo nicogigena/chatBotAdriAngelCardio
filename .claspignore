@@ -1,0 +1,7 @@
+.git/**
+config/**
+tests/**
+node_modules/**
+src/**
+**/*.md
+.clasp.json
