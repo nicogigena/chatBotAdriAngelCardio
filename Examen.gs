@@ -323,8 +323,8 @@ function exEscenarios_() {
       m: [['a', 'Bien, Pablo le va a asignar el turno. Antes necesito que me responda algunas preguntas para completar su ficha.'], ['a', '¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?'], ['u', 'Primera consulta']],
       e: { resp: [/consultorio/i], respNo: [/domicilio/i] } },
     { n: 'RC5', g: 'recientes', d: 'escribe la esposa: no pregunta el estado civil ni dice "su peso"', t: 'primera_vez', id: exId_({ quien_escribe: 'familiar: Nora Gutierrez, esposa', nombre_apellido: 'Daniel Ludueña' }), td: { sexo: 'Masculino' },
-      m: [['a', '¿Cuánto pesa su esposo, más o menos?'], ['u', '95 kg']],
-      e: { datos: { peso: /95/ }, respNo: [/estado civil/i, /\bsu (peso|altura)\b/i] } },
+      m: [['a', '¿Cuánto pesa y cuánto mide su esposo, aunque sea aproximado? Por ejemplo: 70 kilos y 1,60 metros.'], ['u', '95 kg']],
+      e: { datos: { peso: /95/ }, resp: [/mide|altura/i], respNo: [/estado civil/i, /\bsu (peso|altura)\b/i, /cu[aá]nto pesa/i] } }, // peso y altura van juntos (1.9.385): si dijo solo el peso, preguntar la altura no es repetir
     { n: 'RC6', g: 'recientes', d: '"¿Cómo?": reformula la última pregunta, sin volver al motivo', t: 'derivacion_especialista', id: ID, td: { especialidad: 'Otorrinolaringología', motivo: 'dolor de oído' },
       m: [['a', 'Gracias. ¿Ya tiene un turno con el especialista o una fecha para la que lo necesite?'], ['u', '¿Cómo?']],
       e: { repite: true, resp: [/turno|fecha/i], respNo: [/para qu[eé] (necesita|quiere)/i, /desde cu[aá]ndo|s[ií]ntoma/i] } },
@@ -575,6 +575,12 @@ function examenBot() {
         }
       } catch (x) {}
       try { if (otroPacientePorNombre_(r, e.id || {}, ((e.m || []).filter(function (x) { return x[0] === 'u'; }).pop() || [])[1])) r.nuevo_paciente = true; } catch (x) {} // el bot marca otro paciente si la IA pisó el nombre
+      try { // lo que corrige el bot con el trámite: otro paciente a mitad de un trámite queda para después, y sin saber si se atendió no hay turno todavía
+        const dN = {}; dN[ID_TRAMITE] = e.id || {}; if (e.t) dN[e.t] = e.td || {};
+        if (e.t && cat[e.t]) nuevoDiferido_(r, e.t, faltantes_(cat, dN, e.t).length);
+        const txE = function (l) { return (e.m || []).filter(function (x) { return x[0] === l; }).map(function (x) { return x[1]; }).join('\n'); };
+        if (turnoSinSaber_(r, e.t || '', e.id || {}, txE('a'), txE('u')) === 'vaciar') r.tramite = '';
+      } catch (x) {}
       const nota = exCorregir_(e, r);
       filas.push([e.n, e.g, e.d, j.mod, j.rep, nota.fallas.length ? 'NO' : 'SÍ', nota.fallas.join(' | '), nota.estilo.join(' | '), String(r.respuesta || ''),
         JSON.stringify(r.datos || {}), [r.tramite ? 'trámite=' + r.tramite : '', r.derivar ? 'derivar' + (r.derivar_a ? '=' + r.derivar_a : '') : '', r.aviso_urgencia ? 'urgencia' : '', r.listo ? 'listo' : '', r.nuevo_paciente ? 'nuevo' : '', r.pregunta_campo ? 'campo=' + r.pregunta_campo : '', r.escalar ? 'ESCALA' : '', j.mod === 'bot' ? 'modelo=' + mod.id.split('-')[1] : ''].filter(String).join(' '),

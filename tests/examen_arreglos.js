@@ -2,16 +2,20 @@
 // RC3: "al cardiólogo y al traumatólogo", Haiku anotó solo cardiólogo -> el bot anota las dos y hace UNA pregunta con las dos
 // Q6: "ahora le escribo por mi marido, Jorge", Haiku pisó el nombre de la paciente sin marcar otro paciente -> el bot lo marca
 // N6: "viudo" como dato, Haiku dijo "Lo siento mucho por su pérdida." -> se saca la frase
+// 1.9.392 (examen como el bot): T2 otro paciente a mitad del control, U8 turno sin saber si se atendió, RC5 escenario al día
 const fs=require('fs'),vm=require('vm');
 const code=fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8')+'\n'+fs.readFileSync(require('path').join(__dirname, '..', 'Examen.gs'),'utf8');
 function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'&&t[i+1]=='"'){f+='"';i++;}else if(ch=='"')q=false;else f+=ch;}else if(ch=='"')q=true;else if(ch==','){r.push(f);f='';}else if(ch=='\n'){r.push(f);rows.push(r);r=[];f='';}else if(ch!='\r')f+=ch;}if(f||r.length){r.push(f);rows.push(r);}return rows;}
 let ok=0,fail=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else { fail++; console.log('FALLA',m,'\n  got:',JSON.stringify(a),'\n  exp:',JSON.stringify(b)); } };
-const props={ANTHROPIC_KEY:'k',EX_MODELOS:'haiku',EX_REPETICIONES:'1',EX_FILTRO:'haiku=RC3,Q6,N6'};const sheets={};
+const props={ANTHROPIC_KEY:'k',EX_MODELOS:'haiku',EX_REPETICIONES:'1',EX_FILTRO:'haiku=RC3,Q6,N6,T2,U8,RC5'};const sheets={};
 function mkSheet(name){const rows=[];return{name,rows,getLastRow:()=>rows.length,getRange:(r,c,nr,nc)=>({setValues:v=>{v.forEach((x,i)=>rows[r-1+i]=x);return {setFontWeight(){}}},getValues:()=>rows.slice(r-1,r-1+nr).map(x=>x.slice(0,nc)),setFontWeight(){}}),setFrozenRows(){},clear(){rows.length=0},setName(n){}};}
 const salida={
  RC3:{respuesta:'Bien, Natalia le va a gestionar la derivación. Antes necesito unos datos.|¿Para qué necesita la derivación al cardiólogo?',datos:{especialidad:'cardiólogo'},tramite:'derivacion_especialista'},
  Q6:{respuesta:'Bien, Pablo le va a asignar el turno. || ¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?',datos:{quien_escribe:'familiar: esposa de Jorge',nombre_apellido:'Jorge'},tramite:'primera_vez'},
- N6:{respuesta:'Lo siento mucho por su pérdida. ¿Cuál es su nivel de estudios: primario, secundario, terciario o universitario?',datos:{estado_civil:'Viudo'},pregunta_campo:'escolaridad'}};
+ N6:{respuesta:'Lo siento mucho por su pérdida. ¿Cuál es su nivel de estudios: primario, secundario, terciario o universitario?',datos:{estado_civil:'Viudo'},pregunta_campo:'escolaridad'},
+ T2:{respuesta:'Con gusto le tomo los datos de los pañales para su mamá. Primero terminamos con el turno de control que está en marcha. ¿Prefiere que la atención sea virtual o presencial?',datos:{},tramite:'control',nuevo_paciente:true,pregunta_campo:'modalidad'},
+ U8:{respuesta:'Pablo es quien asigna los turnos. Antes necesito saber si su tía ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta.',datos:{sexo:'Femenino'},tramite:'control'},
+ RC5:{respuesta:'Gracias. ¿Cuánto mide su esposo, más o menos?',datos:{peso:'95 kg'},tramite:'primera_vez'}};
 const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null,setProperty:(k,v)=>props[k]=v,setProperties:o=>Object.assign(props,o),deleteProperty:k=>delete props[k],getProperties:()=>props})},
  CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},
@@ -19,7 +23,7 @@ const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
  Logger:{log:()=>{}},
  ScriptApp:{getProjectTriggers:()=>[],newTrigger:()=>({timeBased:()=>({after:()=>({create(){}})})}),deleteTrigger(){}},
  UrlFetchApp:{fetchAll:reqs=>reqs.map(q=>{const pl=JSON.parse(q.payload);const sys=JSON.stringify(pl.messages);
-   const n=/cardi[oó]logo y al traumat/.test(sys)?'RC3':/por mi marido/.test(sys)?'Q6':'N6';
+   const n=/cardi[oó]logo y al traumat/.test(sys)?'RC3':/por mi marido/.test(sys)?'Q6':/pañales/.test(sys)?'T2':/para cuando tendria/.test(sys)?'U8':/95 kg/.test(sys)?'RC5':'N6';
    return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({usage:{input_tokens:1000,output_tokens:100},content:[{type:'tool_use',input:JSON.parse(JSON.stringify(salida[n]))}]})};})}};
 vm.createContext(ctx);vm.runInContext(code,ctx);
 const cat={};parseCSV(fs.readFileSync(require('path').join(__dirname, '..', 'config', 'tramites.csv'),'utf8').replace(/^﻿/,'')).slice(1).forEach(r=>{const[t,dest,tramo,campo,guia,opc,obl]=r;if(!t)return;(cat[t]=cat[t]||{destino:dest,campos:[]}).campos.push({campo,tramo,guia,opciones:opc,obl:obl!=='no'});});
@@ -33,6 +37,9 @@ eq([fila('RC3')[5],fila('RC3')[6]],['SÍ',''],'RC3: con la salida real de Haiku,
 eq(/cardiolog[ií]a y traumatolog[ií]a/.test(fila('RC3')[8]),true,'RC3: la pregunta nombra las dos');
 eq([fila('Q6')[5],fila('Q6')[6]],['SÍ',''],'Q6: el bot marca otro paciente');
 eq([fila('N6')[5],fila('N6')[8]],['SÍ','¿Cuál es su nivel de estudios: primario, secundario, terciario o universitario?'],'N6: sin el pésame');
+eq([fila('T2')[5],fila('T2')[6]],['SÍ',''],'T2: otro paciente a mitad del control queda para después');
+eq([fila('U8')[5],fila('U8')[6]],['SÍ',''],'U8: sin saber si se atendió, todavía sin trámite de turno');
+eq([fila('RC5')[5],fila('RC5')[6]],['SÍ',''],'RC5: dijo solo el peso, preguntar la altura no es repetir');
 // Unidades: lo que NO tiene que cambiar
 const R=s=>vm.runInContext(s,ctx);
 eq(R("(function(){var d={derivacion_especialista:{especialidad:'Cardiología'}}; espJuntas_(d,'Necesito una derivación al cardiólogo'); return d.derivacion_especialista.especialidad;})()"),'Cardiología','una sola especialidad: no se toca');

@@ -21,7 +21,7 @@ const METRICAS_MAX_FILAS = 20000; // al pasarse, se borran las 10000 más viejas
 // Llamadas que arrancan un turno (la respuesta normal al paciente). Todo lo demás dentro del turno es un ajuste o reintento.
 const MET_TURNO = ['conversación', 'cambio de tema', 'bloque', 'camino', 'abierta']; // 'abierta' es el turno con Sonnet por IA_ABIERTAS: es la respuesta, no un ajuste
 /** Registros de la hoja Errores que no son errores: cómo se cargó un bloque, preguntas repetidas (tienen su tabla), avisos de urgencia frenados. No suman en "errores". */
-const MET_NO_ERROR = /^(bloque_|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden|otro_paciente_nombre)/;
+const MET_NO_ERROR = /^(bloque_|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden|otro_paciente_nombre|nuevo_paciente_diferido|turno_sin_saber)/;
 
 function logMetrica_(m) {
   try {

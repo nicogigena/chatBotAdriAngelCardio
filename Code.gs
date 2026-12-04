@@ -67,7 +67,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.391';
+const BOT_VERSION = '1.9.392';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3208,9 +3208,9 @@ function pasoIA_(ctx) {
   try {
     const nTt = String(r.tramite || '').trim(), idTt = datos_(c)[ID_TRAMITE] || {};
     const txtT = function (rol) { return msgs.filter(function (x) { return x.role === rol; }).map(function (x) { return typeof x.content === 'string' ? x.content : ''; }).join('\n'); };
-    const yaPregunto = /se atendi[oó][^?]*Dra\.? Angel/i.test(txtT('assistant'));
-    const loDijo = /primera (vez|consulta)|nunca me atend|ya me atend|ya se atendi|me atiendo con|control/i.test(txtT('user'));
-    if ((nTt === 'primera_vez' || nTt === 'control') && nTt !== c.tramite && !/^(si|no)/.test(String(idTt.atendido_dra || '')) && !yaPregunto && !loDijo) {
+    const qTt = turnoSinSaber_(r, c.tramite, idTt, txtT('assistant'), txtT('user'));
+    if (qTt === 'vaciar') { logError_(c.wa_id, 'turno_sin_saber', nTt, short_(String(r.respuesta || ''), 200)); r.tramite = ''; } // ya se lo preguntó (antes o en esta respuesta): sin otra llamada
+    if (qTt === 'rehacer') {
       const rTt = iaLlamar_(c.wa_id, modTurno, sysMas_(system, 'IMPORTANTE: todavía no se sabe si ya se atendió con la Dra. Angel por PAMI. No pongas tramite primera_vez ni control (dejalo vacío) y no preguntes el motivo todavía: mandá el mensaje del turno de CAMINO A LA SOLUCIÓN y después, separado con ||, la pregunta de si ya se atendió con la Dra. Angel por PAMI o sería su primera consulta (si escribe otra persona, preguntalo por la persona atendida).'), tools, msgs, 'turno sin saber');
       if (rTt && String(rTt.respuesta || '').trim()) { rTt.datos = Object.assign({}, r.datos || {}, rTt.datos || {}); rTt.tramite = ''; r = rTt; }
       else r.tramite = '';
@@ -3314,6 +3314,7 @@ function pasoIA_(ctx) {
   // La IA cambió el nombre del paciente identificado por el de otra persona que nombró ("ahora le escribo por mi marido, Jorge") sin marcar otro paciente:
   // se marca (examen del 4 de diciembre: Haiku 4 de 5 pisaba el nombre de la paciente con el del marido y seguía con el turno en su ficha)
   try { const uN = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(); if (otroPacientePorNombre_(r, d[ID_TRAMITE], uN ? uN.content : '')) { r.nuevo_paciente = true; logError_(c.wa_id, 'otro_paciente_nombre', String((r.datos || {}).nombre_apellido || ''), short_(uN.content, 200)); } } catch (e) {}
+  try { if (r.nuevo_paciente && c.tramite && cat[c.tramite] && nuevoDiferido_(r, c.tramite, faltantes_(cat, d, c.tramite).length)) logError_(c.wa_id, 'nuevo_paciente_diferido', c.tramite, short_(String(r.respuesta || ''), 200)); } catch (e) {}
   // Otro paciente en el mismo número: lo anterior ya está en la hoja Pacientes, se arranca de cero
   // Solo se acepta si en el mensaje dice claramente que es para otra persona: un "Hola" o un "Ya te dije" no borra la ficha (antes la borraba y el bot volvía a preguntar todo)
   if (r.nuevo_paciente) {
@@ -3715,7 +3716,7 @@ function pasoIA_(ctx) {
       if (fM && fM.f.campo === 'modalidad' && !/consultorio|presencial|virtual|en persona/i.test(respuesta)) {
         // Sin otra llamada a la IA: en los exámenes la rehecha también fallaba la mitad de las veces, y la pregunta es siempre la misma
         logError_(c.wa_id, 'modalidad', '', respuesta.slice(0, 300));
-        respuesta = 'La doctora prefiere que la primera consulta sea en persona, en el consultorio. ¿Puede venir, o la prefiere virtual?';
+        respuesta = presencialPausa_() ? txt_('turnos_pausa_modalidad') : 'La doctora prefiere que la primera consulta sea en persona, en el consultorio. ¿Puede venir, o la prefiere virtual?'; // con la pausa, el texto de la pausa (antes ofrecía venir al consultorio)
         r.pregunta_campo = 'modalidad'; r.listo = false;
       }
     }
@@ -3914,6 +3915,29 @@ function otroPacientePorNombre_(r, idAntes, texto) {
   const t = String(texto || '');
   return /\b(?:por|para)\s+(?:mi|su)\s+(?:mam[aá]|pap[aá]|madre|padre|esposo|esposa|marido|mujer|hij[oa]|abuel[oa]|t[ií][oa]|herman[oa]|suegr[oa]|pareja|vecin[oa]|amig[oa]|cu[ñn]ad[oa]|prim[oa]|sobrin[oa])\b/i.test(t) &&
     /\b(?:ahora|tambi[eé]n|otr[ao]s?)\b/i.test(t);
+}
+
+/** Turno sin saber si ya se atendió con la Dra. por PAMI: la IA puso primera_vez o control por su cuenta. 'rehacer' si todavía no se le preguntó;
+ *  'vaciar' si ya se le preguntó o lo pregunta en esta misma respuesta (examen del 4 de diciembre, U8: "¿para cuándo tendría turno?" después de la
+ *  pregunta y Haiku ponía control: el turno siguiente decía "ya se atendió" y no podía pasar a primera vez). '' si no hay nada que hacer. */
+function turnoSinSaber_(r, tramActual, id, txtAsist, txtUser) {
+  const n = String((r && r.tramite) || '').trim();
+  if (!(n === 'primera_vez' || n === 'control') || n === tramActual || /^(si|no)/.test(String((id || {}).atendido_dra || ''))) return '';
+  if (/primera (vez|consulta)|nunca me atend|ya me atend|ya se atendi|me atiendo con|control/i.test(String(txtUser || ''))) return '';
+  const preg = /se atendi[oó][^?]*Dra\.? Angel/i;
+  return preg.test(String(txtAsist || '')) || preg.test(String(r.respuesta || '')) ? 'vaciar' : 'rehacer';
+}
+
+/** Otro paciente en medio de un trámite que sigue ("Y también pañales para mi mamá" en medio del turno): la IA dice que primero termina este
+ *  (se queda en el mismo trámite) pero marca otro paciente, y el código borraba los datos del turno a medio hacer (examen del 4 de diciembre, T2: 3 de 5).
+ *  Se deja para cuando termine: no se marca ahora y no se pisan los datos del paciente actual. */
+function nuevoDiferido_(r, tramActual, faltan) {
+  if (!r || !r.nuevo_paciente || !tramActual || !faltan) return false;
+  const n = String(r.tramite || '').trim();
+  if (n && n !== tramActual) return false; // se pasa a otro trámite: puede ser de verdad otro paciente
+  r.nuevo_paciente = false;
+  if (r.datos) ['nombre_apellido', 'fecha_nacimiento', 'nro_afiliado', 'dni', 'quien_escribe'].forEach(function (k) { delete r.datos[k]; });
+  return true;
 }
 
 /** Especialidades que nombra un texto, con el nombre de la lista de Tramites ("el cardiólogo y el traumatólogo" -> Cardiología, Traumatología). */
