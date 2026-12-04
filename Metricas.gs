@@ -19,7 +19,9 @@ const METRICAS_HOJA = 'Metricas';
 const METRICAS_HEADERS = ['ts', 'fecha', 'wa_id', 'evento', 'dur_ms', 'lock_ms', 'ia_calls', 'encolado', 'estado', 'detalle', 'tramite', 'roles', 'usd'];
 const METRICAS_MAX_FILAS = 20000; // al pasarse, se borran las 10000 más viejas
 // Llamadas que arrancan un turno (la respuesta normal al paciente). Todo lo demás dentro del turno es un ajuste o reintento.
-const MET_TURNO = ['conversación', 'cambio de tema', 'bloque', 'camino'];
+const MET_TURNO = ['conversación', 'cambio de tema', 'bloque', 'camino', 'abierta']; // 'abierta' es el turno con Sonnet por IA_ABIERTAS: es la respuesta, no un ajuste
+/** Registros de la hoja Errores que no son errores: cómo se cargó un bloque, preguntas repetidas (tienen su tabla), avisos de urgencia frenados. No suman en "errores". */
+const MET_NO_ERROR = /^(bloque_|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden)/;
 
 function logMetrica_(m) {
   try {
@@ -128,8 +130,8 @@ function metricasInforme() {
   Object.keys(T).sort(function (a, b) { return T[b].n - T[a].n; }).forEach(function (k) { const o = T[k]; filasTurnos.push([k, o.n, metPct_(o.aj, o.n), metUsd_(o.usd / o.n), metSeg_(o.dur / o.n), Math.round(o.calls / o.n * 10) / 10]); });
 
   // ---------- errores ----------
-  const ER = {};
-  err.forEach(function (r) { const k = String(r[2] || '') + ' / ' + String(r[3] || ''); ER[k] = (ER[k] || 0) + 1; });
+  const ER = {}, errReal = err.filter(function (r) { return !MET_NO_ERROR.test(String(r[2] || '')); });
+  errReal.forEach(function (r) { const k = String(r[2] || '') + ' / ' + String(r[3] || ''); ER[k] = (ER[k] || 0) + 1; });
 
   // ---------- resumen y señales ----------
   const ajustes = L.filter(function (x) { return tipoRol(x.rol) === 'ajuste o reintento' || tipoRol(x.rol) === 'escalada a modelo mayor' || /^respaldo/.test(x.rol); });
@@ -138,13 +140,17 @@ function metricasInforme() {
   const res = [['Métricas del bot', ''], ['Período', 'últimos ' + dias + ' días (desde ' + metFecha_(desde) + ')'], ['Versión', typeof BOT_VERSION !== 'undefined' ? BOT_VERSION : ''], ['', ''],
     ['Chats con IA', Object.keys(C).length], ['Turnos (respuestas al paciente)', turnos], ['Llamadas a la IA', L.length], ['Llamadas por turno', turnos ? Math.round(L.length / turnos * 100) / 100 : ''],
     ['Gasto total US$', metUsd_(usdTot)], ['Gasto por turno US$', turnos ? metUsd_(usdTot / turnos) : ''], ['Proyección mensual US$', metUsd_(usdTot / dias * 30)],
-    ['% del gasto en ajustes, reintentos y escaladas', metPct_(usdAj, usdTot)], ['% del gasto en sonnet/opus', metPct_(usdMayor, usdTot)], ['Errores registrados', err.length], ['', ''], ['SEÑALES (qué mirar para podar)', '']];
+    ['% del gasto en ajustes, reintentos y escaladas', metPct_(usdAj, usdTot)], ['% del gasto en sonnet/opus', metPct_(usdMayor, usdTot)], ['Errores registrados', errReal.length + (err.length > errReal.length ? ' (más ' + (err.length - errReal.length) + ' registros que no son errores: bloques de la ficha, preguntas repetidas, avisos frenados)' : '')], ['', ''], ['SEÑALES (qué mirar para podar)', '']];
   const senales = [];
   roles.forEach(function (k) {
     const o = R[k], cada = turnos ? o.n / turnos * 100 : 0;
     if (tipoRol(k) === 'ajuste o reintento' && (cada >= 8 || o.usd / Math.max(usdTot, 1e-9) >= 0.08)) senales.push('"' + k + '" pasa en ' + Math.round(cada) + ' de cada 100 turnos y se lleva el ' + metPct_(o.usd, usdTot) + ' del gasto: el modelo no está haciendo bien eso a la primera. Revisar la regla o la instrucción que lo causa.');
     if (/^respaldo/.test(k) && o.n >= 3) senales.push('"' + k + '": el modelo principal falló ' + o.n + ' veces. Mirar en la hoja IA el detalle de los errores.');
   });
+  if (R['abierta'] && usdTot && R['abierta'].usd / usdTot >= 0.3) { // no es un ajuste: es Sonnet contestando a propósito (IA_ABIERTAS). Antes salía como "el modelo no lo hace bien a la primera"
+    const modoAb = String(prop_('IA_ABIERTAS') || '').trim() || '(sin valor)';
+    senales.push('"abierta" (respuestas sin botones contestadas con Sonnet, IA_ABIERTAS = ' + modoAb + ') se lleva el ' + metPct_(R['abierta'].usd, usdTot) + ' del gasto de IA. Es por configuración, no una falla. Para bajarlo: MODELO_ABIERTA = haiku, solo después de que examenHaiku10 apruebe la charla.');
+  }
   if (R['escalado'] && turnos && R['escalado'].n / turnos > 0.05) senales.push('Escaladas a Sonnet en el ' + metPct_(R['escalado'].n, turnos) + ' de los turnos: revisar si son cambios de tema reales (hoja Metricas_chats).');
   if (usdTot && usdMayor / usdTot > 0.6) senales.push('Más del 60% del gasto se va en Sonnet/Opus: ver en Metricas_rol qué roles los usan.');
   const doP = M.filter(function (x) { return x.ev === 'doPost'; }).map(function (x) { return x.dur; });
@@ -155,6 +161,7 @@ function metricasInforme() {
   if (!M.length) senales.push('La hoja Metricas no tiene datos del período: poné la propiedad METRICAS = si para ver tiempos y combinaciones de llamadas por turno.');
   if (!senales.length) senales.push('Nada llamativo en el período.');
   senales.forEach(function (x) { res.push(['•', x]); });
+  try { const rep = metRepetidas_(err, true); if (rep.length) { res.push(['', '']); rep.forEach(function (x) { res.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
   res.push(['', '']); res.push(['ERRORES POR ORIGEN', 'cantidad']);
   Object.keys(ER).sort(function (a, b) { return ER[b] - ER[a]; }).forEach(function (k) { res.push([k, ER[k]]); });
 
@@ -506,18 +513,69 @@ function metricasHoy() {
   const err = metLeer_(ss, 'Errores', 5, function (r) { return metDia_(r[0]) === f; }, desde - 3600000).filter(function (r) { return excl.indexOf(String(r[1]).replace(/\D/g, '')) < 0; });
   // bloque_global / bloque_lista no son errores: anotan cómo se cargaron las respuestas en bloque de la ficha. Se cuentan aparte, sin el detalle.
   const cod = {}; let bloques = 0;
-  err.forEach(function (r) { if (/^bloque_/.test(String(r[2]))) { bloques++; return; } const k = String(r[2]) + (r[3] && String(r[3]).length < 40 ? ' / ' + r[3] : ''); cod[k] = (cod[k] || 0) + 1; });
+  err.forEach(function (r) { if (MET_NO_ERROR.test(String(r[2]))) { bloques++; return; } const k = String(r[2]) + (r[3] && String(r[3]).length < 40 ? ' / ' + r[3] : ''); cod[k] = (cod[k] || 0) + 1; });
+  try { const rep = metRepetidas_(err, true); if (rep.length) { filas.push([]); rep.forEach(function (x) { filas.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
   filas.push([]);
-  filas.push(['Avisos y errores del día (hoja Errores)', 'veces', bloques ? '(aparte: ' + bloques + ' registros de respuestas en bloque de la ficha, no son errores)' : '']);
+  const iAv = filas.length; // las cantidades de esta tabla salían como "0:00": la columna quedaba con formato de hora (ver abajo)
+  filas.push(['Avisos y errores del día (hoja Errores)', 'veces', bloques ? '(aparte: ' + bloques + ' registros que no son errores: bloques de la ficha, preguntas repetidas, avisos frenados)' : '']);
   Object.keys(cod).sort(function (a, b) { return cod[b] - cod[a]; }).slice(0, 25).forEach(function (k) { filas.push([k, cod[k]]); });
-  if (!err.length) filas.push(['(ninguno)']);
+  if (!Object.keys(cod).length) filas.push(['(ninguno)']);
+  const nAv = filas.length - iAv;
   // 6. Detalle
   filas.push([]);
   filas.push(['Detalle de solicitudes', 'hora', 'paciente', 'trámite', 'cómo salió', 'mensajes', 'del paciente', 'del bot', 'del equipo', 'minutos', 'motivo o quién']);
   lista.forEach(function (x) {
-    filas.push(['', Utilities.formatDate(new Date(x.s.ts), TZ, 'HH:mm'), x.s.nombre || ('+' + x.s.wa), etiquetaTramite_(x.s.t), x.cat, x.msgs, x.deP, x.deBot, x.deEq + (x.instr ? ' + ' + x.instr + ' instr.' : ''), x.min,
+    filas.push(['', "'" + Utilities.formatDate(new Date(x.s.ts), TZ, 'HH:mm'), x.s.nombre || ('+' + x.s.wa), etiquetaTramite_(x.s.t), x.cat, x.msgs, x.deP, x.deBot, x.deEq + (x.instr ? ' + ' + x.instr + ' instr.' : ''), x.min,
       x.cat === 'Derivada' ? x.s.motivo : Object.keys(x.quienes).join(', ')]);
   });
   metEscribir_(ss, 'Metricas_hoy', filas);
+  try { const shH = ss.getSheetByName('Metricas_hoy'); shH.getRange(iAv + 1, 2, nAv, 1).setNumberFormat('0'); } catch (e) {}
   Logger.log('Listo: hoja Metricas_hoy (' + f + ', ' + lista.length + ' solicitudes).');
+}
+
+/* ===================== Preguntas repetidas (1.9.387) ===================== */
+/** Qué se le volvió a preguntar al paciente, por dato de la ficha o de un trámite y por dato de cada remedio, con la cantidad, cuántas se frenaron,
+ *  cuántas le llegaron y a cuántos pacientes. Sale de los registros de la hoja Errores (pregunta_anotado, pregunta_anotado_frenada/_salio,
+ *  pide_dato_cargado, receta_repregunta, receta_no_dijo). Con conIA, Haiku dice en una línea la causa probable de las 4 más frecuentes
+ *  (propiedad METRICAS_IA = no para apagarlo). err: filas de la hoja Errores [fecha, wa, origen, código, detalle]. */
+const MET_RC_DATO = { por_dia: 'cuántas toma por día', indico: 'quién lo indicó', mg: 'los miligramos', forma: 'la forma (pastillas, gotas...)', x_caja: 'cuántas trae la caja', cajas: 'cuántas cajas por mes' };
+function metRepetidas_(err, conIA) {
+  const G = {};
+  const g = function (k) { return G[k] = G[k] || { det: 0, fren: 0, salio: 0, pac: {}, ej: [], rem: {} }; };
+  err.forEach(function (r) {
+    const o = String(r[2] || ''), cod = String(r[3] || ''), wa = String(r[1] || ''), det = String(r[4] || '');
+    let x = null;
+    if (o === 'pregunta_anotado') { x = g('ficha / trámite: ' + (cod.split(' = ')[0] || '?')); x.det++; if (x.ej.length < 5) x.ej.push(det); }
+    else if (o === 'pregunta_anotado_frenada') { x = g('ficha / trámite: ' + (cod || '?')); x.fren++; }
+    else if (o === 'pregunta_anotado_salio') { x = g('ficha / trámite: ' + (cod || '?')); x.salio++; }
+    else if (o === 'pide_dato_cargado') { x = g('dato ya cargado: ' + (cod || '(versión vieja, sin el dato)')); x.det++; if (x.ej.length < 5) x.ej.push(det); }
+    else if (o === 'receta_repregunta' || o === 'receta_no_dijo') {
+      const m = cod.match(/^(.*): ([a-z_]+)$/) || [null, cod, '?'];
+      x = g('receta: ' + (MET_RC_DATO[m[2]] || m[2])); x.rc = true;
+      if (o === 'receta_repregunta') { x.salio++; x.det++; } else x.fren++;
+      x.rem[m[1]] = (x.rem[m[1]] || 0) + 1;
+    }
+    if (x) x.pac[wa] = 1;
+  });
+  const ks = Object.keys(G).sort(function (a, b) { return (G[b].det + G[b].fren) - (G[a].det + G[a].fren); });
+  if (!ks.length) return [];
+  const causas = {};
+  if (conIA && !/^no/i.test(String(prop_('METRICAS_IA') || ''))) {
+    ks.filter(function (k) { return G[k].ej.length || Object.keys(G[k].rem).length; }).slice(0, 4).forEach(function (k) {
+      try {
+        const o = G[k], herr = { name: 'causa', description: 'Causa probable y qué cambiar.', input_schema: { type: 'object', properties: { causa: { type: 'string' } }, required: ['causa'] } };
+        const u = 'Dato que el bot de WhatsApp de un consultorio le volvió a preguntar al paciente: ' + k + '. Veces: ' + (o.det + o.fren) + '.' +
+          (o.ej.length ? ' Mensajes del bot que lo repetían:\n- ' + o.ej.join('\n- ') : '') + (Object.keys(o.rem).length ? '\nRemedios: ' + Object.keys(o.rem).join(', ') : '');
+        const r = iaLlamar_('metricas', IA_MODELOS.haiku, 'Sos analista de un bot de WhatsApp para pacientes mayores. En UNA línea (máximo 25 palabras), en español rioplatense: la causa más probable de que se repita esa pregunta y qué cambiar (la regla, la guía del dato o el código). Sin rayas largas.', [herr], [{ role: 'user', content: u }], 'metricas');
+        if (r && r.causa) causas[k] = String(r.causa).replace(/\u2014/g, ',').slice(0, 300);
+      } catch (e) { console.error('causa ' + k + ': ' + e); }
+    });
+  }
+  const filas = [['PREGUNTAS REPETIDAS (qué se le volvió a preguntar)', 'veces', 'se frenaron', 'le llegaron al paciente', 'pacientes', 'remedios o ejemplo', 'causa probable (IA)']];
+  ks.forEach(function (k) {
+    const o = G[k], rem = Object.keys(o.rem).sort(function (a, b) { return o.rem[b] - o.rem[a]; });
+    filas.push([k, o.rc ? o.det + o.fren : Math.max(o.det, o.fren + o.salio), o.fren, o.salio, Object.keys(o.pac).length, rem.length ? rem.slice(0, 6).map(function (x) { return x + (o.rem[x] > 1 ? ' (' + o.rem[x] + ')' : ''); }).join(', ') : String(o.ej[0] || '').slice(0, 120), causas[k] || '']);
+  });
+  filas.push(['  se frenaron: la pregunta no le llegó (se rehízo, o en recetas quedó "no sabe" para Natalia). Le llegaron: salió igual.', '', '', '', '', '', '']);
+  return filas;
 }

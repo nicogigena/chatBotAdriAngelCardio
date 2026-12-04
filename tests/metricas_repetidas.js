@@ -1,0 +1,36 @@
+// 1.9.387: tabla de preguntas repetidas en las métricas (por dato y por remedio), causa con Haiku, y "abierta" ya no es un ajuste
+const fs=require('fs'),vm=require('vm'),path=require('path');
+let ok=0,fail=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else { fail++; console.log('FALLA',m,'\n  got:',JSON.stringify(a),'\n  exp:',JSON.stringify(b)); } };
+const props={};
+const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null,getProperties:()=>props})},
+ CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})}, Utilities:{formatDate:()=>'2026-12-04'}};
+vm.createContext(ctx);
+['Code.gs','Metricas.gs'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),ctx));
+const R=s=>vm.runInContext(s,ctx);
+R(`var __ia=[]; iaLlamar_=function(w,m,sis,t,ms,rol){ __ia.push({m:m.id,rol:rol,u:ms[0].content}); return {causa:'La guía no dice que ya está anotado.'}; };`);
+const err=[
+ [0,'5491100000001','pregunta_anotado','motivo = dolor de oído','¿Para qué necesita ver al otorrino?'],
+ [0,'5491100000001','pregunta_anotado_frenada','motivo','¿Quién le indicó la derivación?'],
+ [0,'5491100000002','pregunta_anotado','motivo = control','¿Para qué es la derivación?'],
+ [0,'5491100000002','pregunta_anotado_salio','motivo','no se pudo rehacer'],
+ [0,'5491100000003','pide_dato_cargado','dni','¿Me indica su DNI?'],
+ [0,'5491100000003','receta_repregunta','Losartán: por_dia','se vuelve a preguntar (vez 2)'],
+ [0,'5491100000004','receta_no_dijo','Losartán: indico','contestó otros datos'],
+ [0,'5491100000004','receta_no_dijo','Enalapril: indico','contestó otros datos'],
+ [0,'5491100000004','bloque_global','x','y'],
+];
+ctx.__err=err;
+const t=JSON.parse(R('JSON.stringify(metRepetidas_(__err, true))'));
+const fila=k=>t.find(r=>r[0]===k)||null;
+eq(fila('ficha / trámite: motivo').slice(1,5),[2,1,1,2],'motivo: 2 veces, 1 frenada, 1 llegó, 2 pacientes');
+eq(fila('receta: quién lo indicó').slice(1,6),[2,2,0,1,'Losartán, Enalapril'],'recetas: por dato, con los remedios');
+eq(fila('receta: cuántas toma por día').slice(1,4),[1,0,1],'repreguntó la dosis: le llegó');
+eq(fila('dato ya cargado: dni')[1],1,'pide_dato_cargado por campo');
+eq(t.some(r=>/bloque/.test(r[0])),false,'los bloques no entran');
+eq(R('__ia.length'),4,'causa con IA para las 4 primeras'); eq(R('__ia.every(function(x){return /haiku/.test(x.m) && x.rol==="metricas";})'),true,'con Haiku');
+eq(fila('ficha / trámite: motivo')[6],'La guía no dice que ya está anotado.','la causa queda en la tabla');
+props.METRICAS_IA='no'; R('__ia.length=0; metRepetidas_(__err, true)'); eq(R('__ia.length'),0,'METRICAS_IA=no la apaga');
+eq(R('MET_TURNO.indexOf("abierta")>=0'),true,'"abierta" es turno, no ajuste');
+eq([R('MET_NO_ERROR.test("pregunta_anotado_frenada")'),R('MET_NO_ERROR.test("receta_ia_falla")')],[true,false],'qué no cuenta como error');
+console.log(ok+' ok, '+fail+' fallas');
