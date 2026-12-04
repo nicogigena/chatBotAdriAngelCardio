@@ -2,7 +2,7 @@ const { JSDOM } = require('jsdom');
 const fs = require('fs');
 const html = fs.readFileSync(require('path').join(__dirname, '..', 'Hub.html'), 'utf8');
 function correr(semilla, escenario) {
-  let seed = semilla; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let seed = semilla; const rnd = () => (seed = (seed * 16807) % 7142438942) / 7142438942;
   const WA = '5491111111111';
   const server = []; let wid = 0, version = 1, fallarProx = 0, colgarProx = 0;
   const now = () => Date.now();

@@ -14,7 +14,7 @@ function mkSheet(rows){return{
   setFrozenRows(){}
 }}
 const hd=['nro_afiliado','par','nombre_apellido','dni','fecha_nacimiento','fecha_ficha','faltan','revisar','cobertura','info','peso','altura','estado_civil','sexo'];
-const sh=mkSheet([hd,['147730211774','00','Silvia Benitez','','','','peso, altura','','cápita','','','','Soltera','Femenino']]);
+const sh=mkSheet([hd,['142280711224','00','Silvia Benitez','','','','peso, altura','','cápita','','','','Soltera','Femenino']]);
 const sheets={Fichas:sh};
 const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
  Utilities:{formatDate:()=>'2026-11-23 22:00'},
@@ -30,7 +30,7 @@ cat.ficha_clinica={destino:'Natalia',ficha:true,campos:cat.primera_vez.campos.fi
 ctx.__cat=cat;
 const run=(c,d,id)=>{ctx.__c=c;ctx.__d=d;ctx.__id=id;return vm.runInContext('fichaSync_(__c,__cat,__d,__id)',ctx);};
 // 1) paciente con ficha parcial: precarga sexo y estado civil, avisa, y no pide lo que ya está
-let c={wa_id:'549',tramite:'primera_vez'},d={primera_vez:{}},id={nro_afiliado:'147730211774',par:'00',nombre_apellido:'Silvia Benitez',en_padron:'si'};
+let c={wa_id:'549',tramite:'primera_vez'},d={primera_vez:{}},id={nro_afiliado:'142280711224',par:'00',nombre_apellido:'Silvia Benitez',en_padron:'si'};
 let r=run(c,d,id);
 eq(r.nuevos.sort(),['estado_civil','sexo'],'precarga lo que está');
 eq(r.aviso.indexOf('Me faltan')>0,true,'avisa que faltan datos');
@@ -58,7 +58,7 @@ d.primera_vez.peso='80 kg';run(c,d,id);
 eq(sh.rows.length,3,'sigue siendo la misma fila');
 eq(sh.rows[2][hd.indexOf('peso')],'80 kg','peso en la fila nueva');
 // 4b) vuelve en una charla nueva con datos conservados (_fprecarga de la charla anterior): se vuelve a leer su ficha y no se la repregunta
-{ const c2={wa_id:'549',tramite:'primera_vez',sesion_ts:222},d2={primera_vez:{},_fprecarga:'111|primera_vez'},id2={nro_afiliado:'147730211774',par:'00',nombre_apellido:'Silvia Benitez',en_padron:'si'};
+{ const c2={wa_id:'549',tramite:'primera_vez',sesion_ts:222},d2={primera_vez:{},_fprecarga:'111|primera_vez'},id2={nro_afiliado:'142280711224',par:'00',nombre_apellido:'Silvia Benitez',en_padron:'si'};
 const r2=run(c2,d2,id2);
 eq(d2.primera_vez.sexo,'Femenino','charla nueva: sexo precargado de la ficha');
 eq(d2.primera_vez.peso,'52 kg','charla nueva: peso precargado de la ficha');
@@ -67,7 +67,7 @@ eq(r2.aviso.indexOf('ficha')>=0,true,'charla nueva: avisa que ya tiene la ficha'
 d.primera_vez.peso='82 kg';run(c,d,id);
 eq(sh.rows[2][hd.indexOf('peso')],'82 kg','corrige lo que escribió el bot');
 // 6) pareja con otro nombre y mismo número: fila propia
-c={wa_id:'549',tramite:'primera_vez'};d={primera_vez:{sexo:'Masculino'}};id={nro_afiliado:'147730211774',par:'01',nombre_apellido:'Roberto Gimenez',en_padron:'si'};
+c={wa_id:'549',tramite:'primera_vez'};d={primera_vez:{sexo:'Masculino'}};id={nro_afiliado:'142280711224',par:'01',nombre_apellido:'Roberto Gimenez',en_padron:'si'};
 r=run(c,d,id);
 eq(sh.rows.length,4,'otra persona con el mismo número: fila nueva');
 eq(sh.rows[1][hd.indexOf('sexo')],'Femenino','no toca la ficha de la otra persona');
@@ -94,7 +94,7 @@ cat.insumos={campos:[]};
 const sinF=AV('insumos',{nro_afiliado:'150000000888',nombre_apellido:'Nicolas Perez'});
 eq(sinF.indexOf('ficha clínica completa')>0&&sinF.indexOf('pañales o apósitos')>0,true,'sin ficha: avisa antes de empezar');
 eq(AV('insumos',{nro_afiliado:'140099999999',nombre_apellido:'Rosa Diaz'}),'','ficha completa: no avisa');
-const parc=AV('receta',{nro_afiliado:'147730211774',nombre_apellido:'Silvia Benitez'});
+const parc=AV('receta',{nro_afiliado:'142280711224',nombre_apellido:'Silvia Benitez'});
 eq(parc.indexOf('Ya tenemos parte')>0||parc==='',true,'ficha parcial o completa segun la fila');
 eq(AV('control',{nro_afiliado:'150000000888',nombre_apellido:'Nicolas Perez'}),'','un turno de control no necesita ficha');
 eq(AV('insumos',{nro_afiliado:'150000000888'}),'','sin nombre todavía: no avisa');
@@ -136,11 +136,11 @@ eq(RP({receta:{primera_consulta:'No'},identificacion:{atendido_dra:'si'}}),0,'si
 { const dq={receta:{primera_consulta:'No'}}; eq(RP(dq),1,'primera vez en la charla'); eq(RP(dq),0,'una sola vez por charla'); eq(RP(dq,[],2),1,'otra charla: de nuevo'); }
 eq(RP({receta:{primera_consulta:'No'}},[{role:'assistant',content:'Las recetas se hacen los primeros tres meses, le recomiendo sacar turno.'}]),0,'la IA ya lo dijo en la charla');
 // turno de control (no es ficha ni pedido): con la identificación completa, el teléfono queda anotado en su ficha
-{ const hT=sh.rows[0]; const nT=sh.rows.length; sh.rows.push(['147733959879','00','Dal Ruben','','','','peso','','','']);
-  let cT={wa_id:'5491109474288',tramite:'control',sesion_ts:3},dT={control:{}},idT={nro_afiliado:'147733959879',par:'00',nombre_apellido:'Ruben Dal'};
+{ const hT=sh.rows[0]; const nT=sh.rows.length; sh.rows.push(['142288656326','00','Dal Ruben','','','','peso','','','']);
+  let cT={wa_id:'5491106424733',tramite:'control',sesion_ts:3},dT={control:{}},idT={nro_afiliado:'142288656326',par:'00',nombre_apellido:'Ruben Dal'};
   run(cT,dT,idT); const iTel=sh.rows[0].indexOf('telefonos');
-  eq(iTel>=0 && String(sh.rows[nT][iTel]),'5491109474288','control: teléfono en la ficha');
-  run(cT,dT,idT); eq(String(sh.rows[nT][iTel]),'5491109474288','no se repite');
-  let cU={wa_id:'549000',tramite:'',sesion_ts:3},dU={},idU={nro_afiliado:'147733959879',par:'00',nombre_apellido:'Ruben Dal'};
-  run(cU,dU,idU); eq(String(sh.rows[nT][iTel]),'5491109474288, 549000','otro teléfono sin trámite: se suma'); }
+  eq(iTel>=0 && String(sh.rows[nT][iTel]),'5491106424733','control: teléfono en la ficha');
+  run(cT,dT,idT); eq(String(sh.rows[nT][iTel]),'5491106424733','no se repite');
+  let cU={wa_id:'549000',tramite:'',sesion_ts:3},dU={},idU={nro_afiliado:'142288656326',par:'00',nombre_apellido:'Ruben Dal'};
+  run(cU,dU,idU); eq(String(sh.rows[nT][iTel]),'5491106424733, 549000','otro teléfono sin trámite: se suma'); }
 console.log(ok+' ok, '+ff+' fallas');

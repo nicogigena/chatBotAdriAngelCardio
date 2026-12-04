@@ -5,7 +5,7 @@ let ok=0,f=0;
 const casos=[
  ['¿Cuánto pesa?','70 kilos',false],['¿Cuánto mide?','1,65',false],['¿Tuvo alguna enfermedad?','No, nada',false],
  ['¿Tuvo alguna enfermedad?','No tuve ninguna enfermedad',false],['¿Cuál es su dirección?','Arribeños 2490 4 B CABA',false],
- ['¿Quién es su familiar de referencia?','Gonzalo Prueba, hijo',false],['¿Un teléfono de contacto?','Su cel.1138137464',false],
+ ['¿Quién es su familiar de referencia?','Gonzalo Prueba, hijo',false],['¿Un teléfono de contacto?','Su cel.1183182494',false],
  ['¿Cuál es su estado civil?','Viudo',false],
  ['¿Tuvo alguna enfermedad?','Noster D, Colmibe 20/10',true],['¿Tuvo alguna enfermedad?','presión alta y diabetes',true],
  ['¿Cuáles de estas vacunas tiene? Antigripal, neumococo, COVID','Para la gripe, comida, neumococo.',true],

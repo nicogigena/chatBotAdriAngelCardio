@@ -19,7 +19,7 @@ const correr=()=>{ const ps=pend.splice(0); ps.forEach(pd=>vm.runInContext('iaDi
 msg('Hola'); msg('buenas tardes'); msg('doctora');
 eq(sent,[],'nada mientras escribe'); correr(); eq(sent,['bienvenida'],'una sola bienvenida al final'); eq(slept,20000,'espera 20 s');
 // Caso Nico: ya tiene la bienvenida y manda sus datos en dos mensajes
-sent.length=0; msg('Buenas tardes\nPrueba Ruiz Hugo\nDNI 4197970\nNecesito derivación'); msg('Aguardo vtra. respuesta'); correr();
+sent.length=0; msg('Buenas tardes\nPrueba Ruiz Hugo\nDNI 4162620\nNecesito derivación'); msg('Aguardo vtra. respuesta'); correr();
 eq(sent,['consentimiento_pendiente'],'un solo recordatorio');
 // Toca el botón mientras se espera: no se le recuerda nada
 sent.length=0; msg('otra cosa más'); const p1=pend.splice(0); C.c.consentimiento='x'; store['ult_549']='m'+n; p1.forEach(pd=>vm.runInContext('iaDiferida_('+JSON.stringify(pd)+',{tryLock:function(){return true;},releaseLock:function(){}})',ctx));

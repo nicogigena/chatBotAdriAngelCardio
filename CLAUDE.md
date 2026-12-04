@@ -39,6 +39,7 @@ Los pacientes escriben como escriben: audios, fotos de cajas, "1/2 a la noche", 
 - **Nunca al repo:** datos de pacientes (nombres, teléfonos, DNI, números de afiliado) ni filas de las hojas Chats, Mensajes, Pacientes, Fichas, Padron o las `S_*`. En ejemplos, tests y commits usá datos inventados.
 - **Secretos solo en Propiedades del script:** `WA_TOKEN`, `ANTHROPIC_KEY`, `GEMINI_KEY`, `BREVO_KEY`, `VERIFY_TOKEN`, `CLAVE_*` (incluida `CLAVE_WEBHOOK`, la clave que trae la URL del webhook desde la 1.9.396). **Nunca en la hoja Config:** esa la ve cualquiera que abra la planilla. `propiedadesOrdenar` respeta esto (ver la sección 6).
 - **Nunca escribas un token, una clave o un teléfono real** en código, tests o respuestas.
+- **El repo es público.** El 4 de diciembre se anonimizaron en las pruebas y en los comentarios unos 80 números de afiliado, teléfonos y DNI con forma de reales (se cambiaron los dígitos 2, 3, 6, 7, 8 y 9 entre sí, para que sigan valiendo las variantes con errores de tipeo). Siguen en el historial de git.
 
 ---
 
@@ -64,6 +65,12 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 **Nombres:** en el repo van con mayúscula y `.gs` (`ExamenRecetas.gs`, `Importar.gs`), porque las pruebas los cargan así. Si Nico sube un archivo a mano desde GitHub con otro nombre, se renombra.
 
 **Git:** se trabaja directo en `main` (Nico, 4 de diciembre): cada cambio va con su commit y se sube a `main`, sin ramas ni pull requests.
+
+**Publicar con clasp (desde el 4 de diciembre):** el repo es la fuente de la verdad y Nico publica desde su PC (`C:\Users\Nico\OneDrive\Documentos\bot`), no copiando y pegando. Claude no puede correr clasp: sube a `main` y Nico hace `git pull`, `clasp status`, `clasp push` y `clasp deploy -i <ID>` para cada implementación (sin `-i` se crea otra URL y Meta queda apuntando a la vieja).
+- `.clasp.json` usa `rootDir "."`: sube los `.gs`, `.html` y `appsscript.json` de la raíz. `.claspignore` deja afuera `config`, `tests`, los `.md` y `node_modules`. **Un archivo `.gs` o `.html` nuevo en la raíz se sube solo**: lo que no tenga que ir a Apps Script va en otra carpeta.
+- **`clasp push` cambia el código guardado y los disparadores lo usan al instante**, antes del deploy: mejor en un momento sin pacientes.
+- **`appsscript.json` trae la configuración de la web app** (`executeAs`, `access`) y es la del webhook (anónima, ejecuta como el dueño). El hub necesita otra (lo usa el que entra, con su cuenta): si un `clasp deploy` le pisa eso, `autorizado_()` no ve a nadie y el hub muestra "Sesión anónima". Revisar el hub después de cada deploy; si pasa, actualizarlo desde el editor (Implementar, Administrar implementaciones).
+- Sin rayas: los `.gs` se comparan en cmd, no en PowerShell (cambia los acentos al redirigir).
 
 **Versiones**
 - `BOT_VERSION` en `Code.gs` se sube **en cada cambio**: el tercer número (1.9.344 pasa a 1.9.345).
@@ -302,6 +309,5 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
 
 **A confirmar con Nico**
-- Si publica copiando y pegando o con `clasp`, y si el repo es la fuente de la verdad o a veces cambia algo directo en el editor.
 - Qué plantillas de Meta están aprobadas y con qué texto.
 - Reglas de la Dra. que estén solo en su cabeza.

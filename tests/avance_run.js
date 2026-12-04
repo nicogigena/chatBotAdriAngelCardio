@@ -11,7 +11,7 @@ fichasIndice_=function(){return [];}; fichaFila_=function(){return null;}; ficha
 var __cola=[], __roles=[]; iaLlamar_=function(wa,m,sys,t,msgs,rol){ __roles.push(rol); if(rol==='resumen') return {resumen:'R'}; return __cola.shift()||null; };
 var __sinLlenar=['alcohol','actividad_fisica','alim_verdura'];
 function fichaC(){ var f={sexo:'Femenino'}; __cat.ficha_clinica.campos.forEach(function(x){ if(x.obl && __sinLlenar.indexOf(x.campo)<0) f[x.campo]='x'; });
-  return {c:{wa_id:'5493531745146',estado:'bot',tramite:'ficha_clinica',datos:JSON.stringify({_espera:'receta',identificacion:{quien_escribe:'paciente',nombre_apellido:'Maria R',nro_afiliado:'157817805172',par:'00',atendido_dra:'si'},receta:{},ficha_clinica:f}),pendientes:'',ia_turnos:3,sesion_ts:1},row:2,sh:null}; }
+  return {c:{wa_id:'5493581245149',estado:'bot',tramite:'ficha_clinica',datos:JSON.stringify({_espera:'receta',identificacion:{quien_escribe:'paciente',nombre_apellido:'Maria R',nro_afiliado:'152312305127',par:'00',atendido_dra:'si'},receta:{},ficha_clinica:f}),pendientes:'',ia_turnos:3,sesion_ts:1},row:2,sh:null}; }
 \`, ctxObj);
 const run=c=>vm.runInContext(c,ctxObj);
 // ficha vacía de salud en adelante: arranca en datos básicos sin aviso
@@ -31,7 +31,7 @@ run("llenar(11)");
 eq2(run("avanceFicha_(C.c,__cat)"),'','terminada: nada');
 eq2([run("temaFicha_('1 Datos personales')"),run("temaFicha_('5 Antecedentes familiares')"),run("temaFicha_('8 Alimentación')"),run("temaFicha_('11 Cómo vive')"),run("temaFicha_('12 Turno')")],[0,1,2,3,4],'temas por tramo');
 // va antes de la pregunta de la IA
-run("C={c:{wa_id:'2',estado:'bot',tramite:'ficha_clinica',datos:JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'A',nro_afiliado:'157817805172',par:'00'},ficha_clinica:{},_av:{t:'ficha_clinica',tema:0,mitad:false}})}}; llenar(2); __s=[]; __ult='Mi hijo, 1155555555'; __cola=[{respuesta:'¿Qué enfermedades tiene o tuvo?',listo:false,derivar:false,tramite:'ficha_clinica',datos:{}}]; pasoIA_(C);");
+run("C={c:{wa_id:'2',estado:'bot',tramite:'ficha_clinica',datos:JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'A',nro_afiliado:'152312305127',par:'00'},ficha_clinica:{},_av:{t:'ficha_clinica',tema:0,mitad:false}})}}; llenar(2); __s=[]; __ult='Mi hijo, 1155555555'; __cola=[{respuesta:'¿Qué enfermedades tiene o tuvo?',listo:false,derivar:false,tramite:'ficha_clinica',datos:{}}]; pasoIA_(C);");
 eq2(run("/^Listo con los datos básicos\\. Quedan 3 temas[^|]*¿Qué enfermedades/.test(__s.join('|'))"),true,'el aviso sale antes de la pregunta');
 // ficha con más de la mitad cargada de antes: al empezar no dice "vamos por la mitad" (caso Mirian)
 run("C={c:{wa_id:'3',estado:'bot',tramite:'ficha_clinica',datos:JSON.stringify({identificacion:{quien_escribe:'paciente'},ficha_clinica:{}})}}; llenar(8); var d3=datos_(C.c); delete d3.ficha_clinica.convivencia; C.c.datos=JSON.stringify(d3); delete C.c._datos;");

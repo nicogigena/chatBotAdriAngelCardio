@@ -8,7 +8,7 @@ var __s=[]; botText_=function(x,t){__s.push(t);}; botButtons_=function(x,t){__s.
 iaHistorial_=function(){return [{role:'assistant',content:'¿Puede venir, o la prefiere virtual?'},{role:'user',content:'Virtual'}];};
 fichasIndice_=function(){return [];}; fichaFila_=function(){return null;}; fichaSync_=function(){};
 var __cola=[], __roles=[]; iaLlamar_=function(wa,m,sys,t,msgs,rol){ __roles.push(rol); if(rol==='resumen') return {resumen:'R'}; return __cola.shift()||null; };
-var C={c:{wa_id:'5491183198480',estado:'bot',tramite:'primera_vez',datos:JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Sara T',nro_afiliado:'147470802076',par:'00',ficha_clinica:'si (planilla)'},primera_vez:{sexo:'Femenino'}}),pendientes:'',ia_turnos:3,sesion_ts:1,consentimiento:'si'},row:2,sh:null};
+var C={c:{wa_id:'5491138163430',estado:'bot',tramite:'primera_vez',datos:JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Sara T',nro_afiliado:'142420307029',par:'00',ficha_clinica:'si (planilla)'},primera_vez:{sexo:'Femenino'}}),pendientes:'',ia_turnos:3,sesion_ts:1,consentimiento:'si'},row:2,sh:null};
 \`, ctxObj);
 vm.runInContext("__cola=[{respuesta:'Entiendo, por ser virtual la doctora le pide que la consulta siguiente sea en el consultorio. Ahora, ¿qué días y horarios le quedan más cómodos en general?',listo:false,derivar:false,tramite:'primera_vez',datos:{modalidad:'Virtual'}}]; pasoIA_(C);", ctxObj);
 eq2(vm.runInContext("__s.join(' / ')",ctxObj),'¿Qué días y horarios le quedan más cómodos en general?','saca lo de la consulta siguiente');

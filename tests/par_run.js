@@ -1,10 +1,10 @@
 const fs=require('fs'),vm=require('vm');
 const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},CacheService:{getScriptCache:()=>({get:()=>null,put(){}})}};
 vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
-vm.runInContext("logError_=function(){}; padron_=function(){return {'147983322872':[{par:'',dni:'20646658',nombre:'IBARRA LENZ TOMAS',nac:'25/10/1973'}],'150000000001':[{par:'01',dni:'1',nombre:'PEREZ ANA',nac:''}],'160000000001':[{par:'00',dni:'2',nombre:'GOMEZ LUIS',nac:''},{par:'01',dni:'3',nombre:'GOMEZ ANA',nac:''}]};}",ctx);
+vm.runInContext("logError_=function(){}; padron_=function(){return {'142638877327':[{par:'',dni:'70949953',nombre:'IBARRA LENZ TOMAS',nac:'25/10/1973'}],'150000000001':[{par:'01',dni:'1',nombre:'PEREZ ANA',nac:''}],'160000000001':[{par:'00',dni:'2',nombre:'GOMEZ LUIS',nac:''},{par:'01',dni:'3',nombre:'GOMEZ ANA',nac:''}]};}",ctx);
 let ok=0,f=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else {f++; console.log('FALLA',m,JSON.stringify(a),'exp',JSON.stringify(b));} };
 const V=id=>{ctx.__id=id; vm.runInContext('validarAfiliado_(__id)',ctx); return ctx.__id;};
-let id=V({nro_afiliado:'147983322872',par:'00',nombre_apellido:'Tomas Ibarra Lenz'}); eq([id.en_padron,id.verif_afiliado,id.dni],['si','OK','20646658'],'padrón sin PAR: dentro de cápita');
+let id=V({nro_afiliado:'142638877327',par:'00',nombre_apellido:'Tomas Ibarra Lenz'}); eq([id.en_padron,id.verif_afiliado,id.dni],['si','OK','70949953'],'padrón sin PAR: dentro de cápita');
 id=V({nro_afiliado:'150000000001',par:'00',nombre_apellido:'Ana Perez'}); eq([id.en_padron,id.par],['si','01'],'dijo 00 y es 01: vale el del padrón');
 id=V({nro_afiliado:'160000000001',par:'01',nombre_apellido:'Luis Gomez'}); eq([id.en_padron,id.dni],['si','3'],'titular y familiar: manda el PAR');
 id=V({nro_afiliado:'160000000001',par:'',nombre_apellido:'Ana Gomez'}); eq([id.en_padron,id.dni],['si','3'],'sin PAR: desempata el nombre');

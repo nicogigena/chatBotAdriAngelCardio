@@ -9,7 +9,7 @@ var __s=[]; botText_=function(x,t){__s.push(t);}; guardarSolicitud_=function(){}
 iaHistorial_=function(){return [{role:'user',content:'x'}];};
 var __fichas=[]; fichasIndice_=function(){return __fichas;};
 var __cola=[]; iaLlamar_=function(wa,m,sys,t,msgs,rol){ if(rol==='resumen') return {resumen:'R'}; return __cola.shift()||null; };
-function nuevoC(){ return {c:{wa_id:'5491122631462',estado:'bot',tramite:'derivacion_especialista',datos:JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Mateo G',nro_afiliado:'157042690471',par:'00'},derivacion_especialista:{especialidad:'Cardiología',motivo:'Control anual'}}),pendientes:'',ia_turnos:3,sesion_ts:1},row:2,sh:null}; }
+function nuevoC(){ return {c:{wa_id:'5491177981497',estado:'bot',tramite:'derivacion_especialista',datos:JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Mateo G',nro_afiliado:'152047960421',par:'00'},derivacion_especialista:{especialidad:'Cardiología',motivo:'Control anual'}}),pendientes:'',ia_turnos:3,sesion_ts:1},row:2,sh:null}; }
 \`, ctxObj);
 // 1) sin ficha: no cierra, pasa a la ficha
 vm.runInContext("__s=[];__m=[]; var C=nuevoC(); __cola=[{respuesta:'Listo',listo:true,derivar:false,tramite:'derivacion_especialista',datos:{}},{respuesta:'¿Cuánto pesa?',listo:false,derivar:false,tramite:'ficha_clinica',datos:{}}]; pasoIA_(C);", ctxObj);
@@ -26,7 +26,7 @@ eq2(vm.runInContext("__s[__s.length-1]",ctxObj), '[cierre_derivacion]', 'cierre 
 vm.runInContext("delete C.c._fichaNueva; __s=[];__m=[]; var dd2=JSON.parse(C.c.datos); dd2.estudios={tipo_estudio:'Control periódico'}; C.c.datos=JSON.stringify(dd2); delete C.c._datos; C.c.tramite='estudios'; __cola=[{respuesta:'Listo, Natalia le arma la orden.',listo:true,derivar:false,tramite:'estudios',datos:{}}]; pasoIA_(C);", ctxObj);
 eq2(vm.runInContext("[C.c.tramite, __m.length, /Ficha clínica: completada por el bot/.test(__m[0]||'')]",ctxObj), ['',1,true], 'con ficha: cierra directo');
 // 5) figura en la hoja Fichas
-vm.runInContext("__s=[];__m=[]; __fichas=[['157042690471',norm_('Castro Mateo')]]; var C2=nuevoC(); __cola=[{respuesta:'Listo',listo:true,derivar:false,tramite:'derivacion_especialista',datos:{}}]; pasoIA_(C2);", ctxObj);
+vm.runInContext("__s=[];__m=[]; __fichas=[['152047960421',norm_('Castro Mateo')]]; var C2=nuevoC(); __cola=[{respuesta:'Listo',listo:true,derivar:false,tramite:'derivacion_especialista',datos:{}}]; pasoIA_(C2);", ctxObj);
 eq2(vm.runInContext("[C2.c.tramite, __m.length, /ya la tenemos \\\\(hoja Fichas\\\\)/.test(__m[0]||'')]",ctxObj), ['',1,true], 'en la hoja Fichas: cierra directo');
 // 6) primera_vez con ficha: solo pide el turno
 eq2(vm.runInContext("faltantes_(__cat,{identificacion:{quien_escribe:'p',nombre_apellido:'A',nro_afiliado:'1',ficha_clinica:'si (bot)'}},'primera_vez').map(function(x){return x.f.campo;})",ctxObj), ['modalidad','disponibilidad'], 'primera vez con ficha pide solo el turno');

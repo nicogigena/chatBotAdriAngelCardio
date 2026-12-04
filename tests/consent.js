@@ -19,7 +19,7 @@ delete store['cons_549']; sent.length=0; hola(); console.log('4) pasados 2 min, 
 const msg=(t)=>vm.runInContext(`onInbound_(__C,{timestamp:'${Math.floor(Date.now()/1000)}',id:'x'+Math.random()},{tipo:'text',texto:${JSON.stringify(t)},btn:'',media_id:''})`,Object.assign(ctx,{__C:C}));
 // caso Nico: bienvenida recién mandada y responde con todos sus datos
 for (const k in store) delete store[k]; store['cons_549']='1'; sent.length=0;
-msg('Buenas tardes\nPrueba Ruiz Hugo\nDNI 4197970\nNecesito derivación para Dermatología.');
+msg('Buenas tardes\nPrueba Ruiz Hugo\nDNI 4162620\nNecesito derivación para Dermatología.');
 console.log('5) mensaje con datos enseguida, contesta:', sent);
 sent.length=0; msg('Aguardo vtra. respuesta gracias'); console.log('6) otro seguido (<20 s), silencio:', sent);
 sent.length=0; msg('hola'); console.log('7) un hola, silencio:', sent);

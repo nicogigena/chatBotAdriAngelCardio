@@ -126,16 +126,16 @@ sal=salida(); const ultD=sal[sal.length-1]; const sigC=R(`__cat.derivacion_espec
 eq(sigC==='indicado_por'?/indic/.test(ultD):/turno|fecha/.test(ultD),true,'pregunta el próximo dato de la hoja ('+sigC+')'); eq(/hace poco/.test(sal.join(' ')),false,'sin la pregunta médica');
 // pidió turno antes de dar sus datos: con la identificación completa se avisa que empiece eso; si el camino ya se dio, no
 R(`delete C.c._datos; C.c.tramite=''; C.c.nota=''; C.c.pendientes=''; C.c.datos=JSON.stringify({identificacion:Object.assign({mail:'a@b.com'},`+JSON.stringify(ID)+`)});`);
-eq(R(`ctxCharla_(C.c,__cat,[{role:'user',content:'Hola, quería sacar un turno'},{role:'assistant',content:'¿Me indica su número de afiliado?'},{role:'user',content:'157971321177/00'}]).length`),1,'avisa que ya pidió un turno');
+eq(R(`ctxCharla_(C.c,__cat,[{role:'user',content:'Hola, quería sacar un turno'},{role:'assistant',content:'¿Me indica su número de afiliado?'},{role:'user',content:'152621871122/00'}]).length`),1,'avisa que ya pidió un turno');
 eq(R(`ctxCharla_(C.c,__cat,[{role:'user',content:'Hola, quería sacar un turno'},{role:'assistant',content:'Bien, Pablo le va a asignar el turno.\\n¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?'},{role:'user',content:'Sí'}]).join(' ')`).indexOf('es control')>=0,true,'"sí" es control, sin repetir el camino');
 eq(R(`ctxCharla_(C.c,__cat,[{role:'user',content:'Hola, quería sacar un turno'},{role:'assistant',content:'Bien, Pablo le va a asignar el turno.\\n¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?'},{role:'user',content:'Sí'}]).join(' ')`).indexOf('ya dijo qué necesita')<0,true,'camino ya dado: no lo pide de nuevo');
 // modelo: pidió antes de identificarse -> el camino lo arranca Sonnet; si lo pide en este mensaje, Haiku
 R(`delete C.c._datos; C.c.tramite=''; C.c.nota=''; C.c.pendientes=''; C.c.datos=JSON.stringify({identificacion:Object.assign({mail:'a@b.com'},`+JSON.stringify(ID)+`)});`);
-eq(R(`iaModeloTurno_(C.c,__cat,[{role:'user',content:'Hola, quería sacar un turno'},{role:'assistant',content:'¿Me indica su número de afiliado?'},{role:'user',content:'157971321177/00'}]).id===IA_MODELOS.sonnet.id`),true,'camino pendiente: Sonnet');
+eq(R(`iaModeloTurno_(C.c,__cat,[{role:'user',content:'Hola, quería sacar un turno'},{role:'assistant',content:'¿Me indica su número de afiliado?'},{role:'user',content:'152621871122/00'}]).id===IA_MODELOS.sonnet.id`),true,'camino pendiente: Sonnet');
 eq(R(`C.c._rolModelo`),'camino','rol camino');
 eq(R(`iaModeloTurno_(C.c,__cat,[{role:'user',content:'Hola, quería sacar un turno'}]).id===iaModelo_().id`),true,'pedido en este mensaje: Haiku');
 eq(R(`datoDescartado_('nro_afiliado','confirmado por el paciente')`),true,'afiliado sin números no se guarda');
-eq(R(`datoDescartado_('nro_afiliado','157971321173')`),false,'afiliado bueno se guarda');
+eq(R(`datoDescartado_('nro_afiliado','152621871128')`),false,'afiliado bueno se guarda');
 eq(R(`ctxCharla_(C.c,__cat,[{role:'user',content:'Quiero una consulta particular de cardiología con la doctora, la pago yo'}]).join(' ').indexOf('derivá a Pablo')>=0`),true,'particular: a Pablo');
 eq(R(`ctxCharla_(C.c,__cat,[{role:'user',content:'¿Algo en particular que tenga que llevar?'}]).join(' ').indexOf('particular, fuera')<0`),true,'"en particular" no es particular');
 // receta publicada con la ficha incompleta: contestó la primera consulta y la IA pide remedios -> pasa a la ficha; el link no sale

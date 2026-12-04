@@ -11,7 +11,7 @@ var __llam=[];
 iaHistorial_=function(){return [{role:'assistant',content:'Gracias por confirmarlo. ¿En qué le puedo ayudar con su tía?'},{role:'user',content:'Primera consulta'}];};
 iaLlamar_=function(wa,mod,system,tools,msgs,rol){ __llam.push(rol); if (rol==='sexo') return {sexo:'desconocido'}; __ctx = system[1].text; return __respuestas.shift(); };
 iaModelo_=function(){return {id:'claude-haiku'};}; iaModeloTurno_=function(){return {id:'claude-haiku'};}
-var C2 = {c:{wa_id:'549', estado:'bot', tramite:'', datos: JSON.stringify({identificacion:{quien_escribe:'familiar: Nico, sobrino', nro_afiliado:'157042690471/00'}}), pendientes:'', ia_turnos:1, sesion_ts:1}};
+var C2 = {c:{wa_id:'549', estado:'bot', tramite:'', datos: JSON.stringify({identificacion:{quien_escribe:'familiar: Nico, sobrino', nro_afiliado:'152047960421/00'}}), pendientes:'', ia_turnos:1, sesion_ts:1}};
 \`, ctxObj);
 ctxObj.__respuestas.push({ respuesta: 'Entendido. ¿Cuál es el sexo de su tía?', listo: false, derivar: false, tramite: 'primera_vez', pregunta_campo: 'sexo', datos: {} });
 ctxObj.__respuestas.push({ respuesta: '¿Cuánto pesa su tía, aunque sea aproximado?', listo: false, derivar: false, tramite: 'primera_vez', datos: {} });

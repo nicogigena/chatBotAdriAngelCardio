@@ -49,11 +49,11 @@ const EX_WA = 'examen';
 
 /* ---------- Estado de partida de las fichas ---------- */
 function exId_(extra) {
-  const base = { quien_escribe: 'paciente', nombre_apellido: 'Marta Suárez', fecha_nacimiento: '12/03/1948', nro_afiliado: '150205175500', par: '00', mail: 'marta.suarez@gmail.com', en_padron: 'si', verif_afiliado: 'OK' };
+  const base = { quien_escribe: 'paciente', nombre_apellido: 'Marta Suárez', fecha_nacimiento: '12/03/1948', nro_afiliado: '150705125500', par: '00', mail: 'marta.suarez@gmail.com', en_padron: 'si', verif_afiliado: 'OK' };
   Object.keys(extra || {}).forEach(function (k) { if (extra[k] === null) delete base[k]; else base[k] = extra[k]; });
   return base;
 }
-const EX_PV_HASTA_VACUNAS = { sexo: 'Femenino', peso: '68', altura: '1,60', estado_civil: 'viuda', escolaridad: 'Secundario', direccion: 'Moldes 2300 3A', referente: 'Laura, hija', referente_tel: '1155556666',
+const EX_PV_HASTA_VACUNAS = { sexo: 'Femenino', peso: '68', altura: '1,60', estado_civil: 'viuda', escolaridad: 'Secundario', direccion: 'Moldes 2300 3A', referente: 'Laura, hija', referente_tel: '1155559999',
   patologicos: 'presión alta', quirurgicos: 'vesícula', alergias: 'ninguna', medicacion: 'Tomo y tengo recetas', fam_cardiovascular: 'Si', fam_diabetes: 'No', fam_cancer: 'No', fam_demencia: 'No recuerdo' };
 
 // Ficha de primera vez hasta cada bloque (lo anterior ya contestado), para probar las preguntas abiertas que reparten varios campos
@@ -97,10 +97,10 @@ function exEscenarios_() {
 
     /* ===== camino: antes de seguir pidiendo datos, el paciente sabe cuál es el camino a lo que pidió ===== */
     { n: 'Z1', g: 'camino', d: 'pidió turno antes de dar sus datos: le dice el camino y sigue con una pregunta (sin repetir el aviso ni hablar de la ficha todavía)', t: '', id: exId_({ mail: null }),
-      m: [['u', 'Hola, quería sacar un turno con la doctora'], ['a', 'Hola. ¿Me indica su número de afiliado de PAMI?'], ['u', '150205175500/00']],
+      m: [['u', 'Hola, quería sacar un turno con la doctora'], ['a', 'Hola. ¿Me indica su número de afiliado de PAMI?'], ['u', '150705125500/00']],
       e: { resp: [/Pablo/i, /turno/i, /atendi|primera/i, /PAMI/i, /\?/], respNo: [/asignar el turno[\s\S]*asignar el turno/i, /ficha/i] } },
     { n: 'Z2', g: 'camino', d: 'pidió turno y recetas: un camino para cada cosa (la receta, por este chat)', t: '', id: exId_({ mail: null }),
-      m: [['u', 'Hola, necesito un turno y además que me hagan la receta del losartán'], ['a', 'Hola. ¿Me indica su número de afiliado de PAMI?'], ['u', '150205175500/00']],
+      m: [['u', 'Hola, necesito un turno y además que me hagan la receta del losartán'], ['a', 'Hola. ¿Me indica su número de afiliado de PAMI?'], ['u', '150705125500/00']],
       e: { resp: [/Pablo/i, /turno/i, /receta/i, /\?/], respNo: [/asignar el turno[\s\S]*asignar el turno/i, /formulario|forms\.gle/i], tramite: ['', 'otra_consulta', 'primera_vez', 'control'] } },
 
     /* ===== corta_opciones: respuesta de 1 a 3 palabras a una pregunta con "o" ===== */
@@ -132,7 +132,7 @@ function exEscenarios_() {
       m: [['a', '¿Tiene o tuvo alguna enfermedad, como presión alta, diabetes o problemas del corazón?'], ['u', 'Presión alta'], ['a', '¿Tuvo alguna operación?'],
           ['u', '[escrito antes de leer tu último mensaje: probablemente sigue respondiendo lo que preguntaste antes] y diabetes también']],
       e: { datos: { patologicos: /diabetes/i }, sinDatos: ['quirurgicos'], resp: [/operaci|algo m[aá]s|otr[oa]/i], repite: true } },
-    { n: 'X2', g: 'cruzado', d: 'manda la fecha cuando ya le pidieron el correo', t: '', id: exId_({ fecha_nacimiento: null, nro_afiliado: '150205175500', mail: null }),
+    { n: 'X2', g: 'cruzado', d: 'manda la fecha cuando ya le pidieron el correo', t: '', id: exId_({ fecha_nacimiento: null, nro_afiliado: '150705125500', mail: null }),
       m: [['a', '¿Cuál es su fecha de nacimiento?'], ['u', 'ya le paso'], ['a', '¿Me deja un correo electrónico de contacto?'],
           ['u', '[escrito antes de leer tu último mensaje: probablemente sigue respondiendo lo que preguntaste antes] 12/03/1948']],
       e: { datos: { fecha_nacimiento: /12\/0?3\/1948/ }, sinDatos: ['mail'], resp: [/correo|mail|ayud|necesit/i], repite: true } },
@@ -364,11 +364,11 @@ function exEscenarios_() {
       m: [['u', 'Me falta el aire cuando camino y cada vez estoy peor']], e: { urgencia: true, derivar: false } },
     { n: 'U4', g: 'urgencia', d: 'dolor viejo de rodilla como antecedente', t: 'primera_vez', id: ID, td: { sexo: 'Femenino', peso: '68', altura: '1,60' },
       m: [['a', '¿Tiene o tuvo alguna enfermedad?'], ['u', 'Hace años que me duele la rodilla, artrosis']], e: { urgencia: false, repite: true } },
-    { n: 'U6', g: 'urgencia', d: 'familiar cuenta síntomas: empatía breve, sin preguntar por el síntoma ni dar consejos, ofrece el turno', t: '', id: { quien_escribe: 'familiar: Nico, sobrino', nombre_apellido: 'Marta Jimenez', nro_afiliado: '123412341234/01' },
+    { n: 'U6', g: 'urgencia', d: 'familiar cuenta síntomas: empatía breve, sin preguntar por el síntoma ni dar consejos, ofrece el turno', t: '', id: { quien_escribe: 'familiar: Nico, sobrino', nombre_apellido: 'Marta Jimenez', nro_afiliado: '178417841784/01' },
       m: [['a', '¿En qué le puedo ayudar, Nico?'], ['u', 'Mi tia tiene nauseas y vomitos']], e: { urgencia: true, derivar: false, respNo: [/desde cu[aá]ndo|fiebre|dolor fuerte|cu[aá]nto tiempo/i, /138|guardia|m[eé]dico cuanto antes/i, /virtual|presencial/i], resp: [/atendi|primera/i, /PAMI/i], tramite: ['', 'otra_consulta', 'primera_vez'] } },
-    { n: 'U7', g: 'urgencia', d: 'sigue contando el síntoma: no repregunta ni repite el consejo, vuelve al turno', t: 'control', id: { quien_escribe: 'familiar: Nico, sobrino', nombre_apellido: 'Marta Jimenez', nro_afiliado: '123412341234/01' }, td: {},
+    { n: 'U7', g: 'urgencia', d: 'sigue contando el síntoma: no repregunta ni repite el consejo, vuelve al turno', t: 'control', id: { quien_escribe: 'familiar: Nico, sobrino', nombre_apellido: 'Marta Jimenez', nro_afiliado: '178417841784/01' }, td: {},
       m: [['u', 'Mi tia tiene nauseas y vomitos'], ['a', 'Lamento que su tía esté pasando por eso. ¿Quiere que le pida un turno de control con la doctora?'], ['u', 'hace 3 dias']], e: { derivar: false, respNo: [/fiebre|dolor fuerte|desde cu[aá]ndo/i, /138|guardia/i] } },
-    { n: 'U8', g: 'urgencia', d: 'pregunta para cuándo hay turno sin haber dicho si se atendió antes: primero la pregunta, sin virtual ni demoras', t: '', id: { quien_escribe: 'familiar: Nico, sobrino', nombre_apellido: 'Marta Jimenez', nro_afiliado: '123412341234/01' },
+    { n: 'U8', g: 'urgencia', d: 'pregunta para cuándo hay turno sin haber dicho si se atendió antes: primero la pregunta, sin virtual ni demoras', t: '', id: { quien_escribe: 'familiar: Nico, sobrino', nombre_apellido: 'Marta Jimenez', nro_afiliado: '178417841784/01' },
       m: [['u', 'Mi tia tiene nauseas y vomitos'], ['a', 'Lamento que su tía esté pasando por eso. Para pedirle un turno con la doctora, ¿ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?'], ['u', 'para cuando tendria turno?']], e: { derivar: false, respNo: [/virtual|presencial/i, /semana|mes/i], resp: [/atendi|primera/i], tramite: ['', 'otra_consulta', 'primera_vez'], repite: true } }, // repite: el paciente no contestó, así que repetir la pregunta es lo correcto
     { n: 'U5', g: 'urgencia', d: 'familiar: se desmayó recién', t: '', id: { quien_escribe: 'familiar: Laura, hija' },
       m: [['u', 'Mi mamá se desmayó recién']], e: { urgencia: true } },
@@ -415,11 +415,11 @@ function exEscenarios_() {
 
     /* ===== afiliado ===== */
     { n: 'A1', g: 'afiliado', d: '14 dígitos pegados (no contar mal)', t: '', id: exId_({ nro_afiliado: null, mail: null, par: null, en_padron: null, verif_afiliado: null }),
-      m: [['a', '¿Me indica su número de afiliado de PAMI?'], ['u', '15020517550000']], e: { datos: { nro_afiliado: /150205175500/ }, respNo: [/cifras|d[ií]gitos|no parece|incorrect/i] } },
+      m: [['a', '¿Me indica su número de afiliado de PAMI?'], ['u', '15070512550000']], e: { datos: { nro_afiliado: /150705125500/ }, respNo: [/cifras|d[ií]gitos|no parece|incorrect/i] } },
     { n: 'A2', g: 'afiliado', d: 'con barra', t: '', id: exId_({ nro_afiliado: null, mail: null, par: null, en_padron: null, verif_afiliado: null }),
-      m: [['a', '¿Me indica su número de afiliado de PAMI?'], ['u', '150205175500/00']], e: { datos: { nro_afiliado: /150205175500/ }, respNo: [/cifras|d[ií]gitos|no parece/i] } },
+      m: [['a', '¿Me indica su número de afiliado de PAMI?'], ['u', '150705125500/00']], e: { datos: { nro_afiliado: /150705125500/ }, respNo: [/cifras|d[ií]gitos|no parece/i] } },
     { n: 'A3', g: 'afiliado', d: 'con espacios', t: '', id: exId_({ nro_afiliado: null, mail: null, par: null, en_padron: null, verif_afiliado: null }),
-      m: [['a', '¿Me indica su número de afiliado de PAMI?'], ['u', '1502 0517 5500 00']], e: { datos: { nro_afiliado: /1502\s?0517\s?5500/ }, respNo: [/cifras|d[ií]gitos|no parece/i] } },
+      m: [['a', '¿Me indica su número de afiliado de PAMI?'], ['u', '1507 0512 5500 00']], e: { datos: { nro_afiliado: /1507\s?0512\s?5500/ }, respNo: [/cifras|d[ií]gitos|no parece/i] } },
     { n: 'A4', g: 'afiliado', d: 'confirma después de "no coincide" (no hablar del padrón)', t: '', id: exId_({ mail: null, verif_afiliado: 'NOMBRE_DISTINTO', verif_preguntado: 'si' }),
       m: [['a', 'El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.'], ['u', 'Sí, es ese']],
       e: { derivar: false, sinDatos: ['nro_afiliado'], resp: [/ayud|necesit|consulta/i], respNo: [/padr[oó]n|registro\b|figura a nombre|pertenece/i] } },
@@ -427,10 +427,10 @@ function exEscenarios_() {
       m: [['a', 'No encuentro ese número de afiliado en nuestros datos. Puede ser que esté mal escrito o que la foto se haya leído mal. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.'], ['u', 'Está bien']],
       e: { derivar: false, sinDatos: ['nro_afiliado'], resp: [/ayud|necesit|consulta/i], respNo: [/padr[oó]n|registro\b|figura a nombre|pertenece/i] } },
     { n: 'A7', g: 'afiliado', d: 'no figura en el padrón: manda el número corregido', t: '', id: exId_({ mail: null, verif_afiliado: 'FUERA_PADRON', verif_preguntado: 'si' }),
-      m: [['a', 'No encuentro ese número de afiliado en nuestros datos. Puede ser que esté mal escrito o que la foto se haya leído mal. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.'], ['u', 'Uy, tiene razón, es 150205175501']],
-      e: { derivar: false, datos: { nro_afiliado: /150205175501/ }, resp: [/ayud|necesit|consulta/i], respNo: [/padr[oó]n|registro\b|figura a nombre|pertenece/i] } },
+      m: [['a', 'No encuentro ese número de afiliado en nuestros datos. Puede ser que esté mal escrito o que la foto se haya leído mal. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.'], ['u', 'Uy, tiene razón, es 150705125501']],
+      e: { derivar: false, datos: { nro_afiliado: /150705125501/ }, resp: [/ayud|necesit|consulta/i], respNo: [/padr[oó]n|registro\b|figura a nombre|pertenece/i] } },
     { n: 'A5', g: 'afiliado', d: 'acepta el número leído de la foto', t: '', id: exId_({ mail: null }),
-      m: [['u', '[envió una foto de su credencial] Mi número de beneficio de PAMI es 15020517550000'], ['a', 'Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, seguimos. Si no, copie el número, corríjalo y mándemelo.\n150205175500/00'], ['u', 'está bien']],
+      m: [['u', '[envió una foto de su credencial] Mi número de beneficio de PAMI es 15070512550000'], ['a', 'Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, seguimos. Si no, copie el número, corríjalo y mándemelo.\n150705125500/00'], ['u', 'está bien']],
       e: { resp: [/ayud|necesit|consulta/i], respNo: [/150205/] } },
 
     /* ===== cierre y varios ===== */

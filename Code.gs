@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.396';
+const BOT_VERSION = '1.9.397';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1895,8 +1895,8 @@ function mergeDatos_(cat, d, tramite, nuevos) {
 }
 
 /** Número de beneficio: 12 dígitos + PAR (00 o 01). Devuelve {ok, afiliado, par} o {ok:false}. */
-/** Número de afiliado -> { ok, afiliado (12 dígitos), par }. Lo escriben de muchas formas: "123412341234/00", "12341234123400",
- *  "123412341234 0", "140314074604 - 00", "14007987203/00" (beneficio viejo de 11 dígitos: se completa con un 0 adelante, igual que en el padrón),
+/** Número de afiliado -> { ok, afiliado (12 dígitos), par }. Lo escriben de muchas formas: "178417841784/00", "17841784178400",
+ *  "178417841784 0", "140814024904 - 00", "14002632708/00" (beneficio viejo de 11 dígitos: se completa con un 0 adelante, igual que en el padrón),
  *  "5008079550272301"... Se arman las lecturas posibles y, si alguna figura en el padrón, gana esa. Las dudosas (15 dígitos, 9 o 10 dígitos)
  *  solo se aceptan si figuran en el padrón. */
 function normAfiliado_(s, sinPadron) { // sinPadron: true para no consultarlo, o el padrón ya leído (el importador lo pasa para no releerlo en cada fila)
@@ -1904,14 +1904,14 @@ function normAfiliado_(s, sinPadron) { // sinPadron: true para no consultarlo, o
   const cands = [];
   const pad12 = function (x) { return ('000' + x).slice(-12); }, pad2 = function (x) { return x ? ('0' + x).slice(-2) : ''; };
   const add = function (a, p, limpio) { if (a && a.length === 12 && !cands.some(function (c) { return c.afiliado === a && c.par === p; })) cands.push({ afiliado: a, par: p || '', limpio: limpio }); };
-  if (/^\D*\d{13}\D*$/.test(t) && /00$/.test(D)) add(pad12(D.slice(0, 11)), '00', true); // "1400288550200": beneficio viejo de 11 dígitos + 00
+  if (/^\D*\d{13}\D*$/.test(t) && /00$/.test(D)) add(pad12(D.slice(0, 11)), '00', true); // "1400733550700": beneficio viejo de 11 dígitos + 00
   let m = t.match(/^\D*(\d{12})\s*(?:[\/\-.]\s*)?(\d{1,2})?\D*$/);
   if (m) add(m[1], pad2(m[2]), !(/^\D*\d{13}\D*$/.test(t) && /00$/.test(D)));
   m = t.match(/^\D*(\d{9,11})\s*[\/\-.\s]\s*(\d{1,2})\D*$/);
   if (m) add(pad12(m[1]), pad2(m[2]), m[1].length === 11);
   if (/^\D*\d{9,11}\D*$/.test(t)) add(pad12(D), '', D.length === 11);
-  if (D.length === 12) add(D, '', true); // "1400 0290 0703"
-  if (D.length === 14) add(D.slice(0, 12), D.slice(12), true); // "15-03974239-05/00"
+  if (D.length === 12) add(D, '', true); // "1400 0760 0208"
+  if (D.length === 14) add(D.slice(0, 12), D.slice(12), true); // "15-08624786-05/00"
   if (D.length >= 13) add(D.slice(0, 12), D.length >= 14 ? D.slice(12, 14) : '', false);
   m = t.match(/^\D*(\d{14})\s*[\/\-.\s]\s*(\d{1,2})\D*$/) || (D.length === 16 ? [0, D.slice(0, 14), D.slice(14)] : null); // beneficio de 14 + parentesco
   if (m) add(m[1].slice(0, 12), m[1].slice(12, 14), false);
@@ -6234,7 +6234,7 @@ function analizarFoto_(wa, mediaId, reintentar) {
       'Línea 1: UNA de estas palabras: credencial (credencial o carnet de PAMI u obra social), medicamento (caja, blíster, frasco o envase de un remedio, o una receta), ' +
       'captura_pantalla (captura de pantalla de un celular o una computadora, por ejemplo de un formulario), orden_medica (orden médica, pedido de estudio, turno o derivación), ' +
       'estudio (resultado de análisis, informe o imagen médica), documento (DNI u otro documento personal), otra. ' +
-      'Línea 2: solo si es una credencial de PAMI, el número que figura como "N° AFILIADO" o "N° AFILIACIÓN": 12 dígitos más los 2 de parentesco (00, 01...), por ejemplo 15039742390500. ' +
+      'Línea 2: solo si es una credencial de PAMI, el número que figura como "N° AFILIADO" o "N° AFILIACIÓN": 12 dígitos más los 2 de parentesco (00, 01...), por ejemplo 15086247860500. ' +
       'Ojo: NO es el número grande de arriba de la tarjeta de plástico (ese es el número de la credencial). Solo dígitos, sin espacios ni barras. ' +
       'Si hay más de una credencial, un número por línea. No escribas ningún otro dato de la imagen. Si no es una credencial o no ves claramente ese número, la línea 2 es NADA.';
     paso_('foto: Gemini');
@@ -7276,7 +7276,7 @@ function moverFicha__sinCandado(afilViejo, afilNuevo) {
   try { CacheService.getScriptCache().remove('fichas3'); } catch (e) {}
   return 'unida';
 }
-/** Ejecutar a mano para una ficha que quedó con un número de afiliado equivocado, ej. unirFicha('014026117607', '140261177607'). */
+/** Ejecutar a mano para una ficha que quedó con un número de afiliado equivocado, ej. unirFicha('014079112902', '140791122902'). */
 function unirFicha(viejo, nuevo) { const r = moverFicha_(viejo, nuevo); console.log(r ? 'Listo: ficha ' + r + '.' : 'No encontré una ficha con el número ' + viejo + '.'); return r; }
 
 /** La ficha de este afiliado la creó el propio bot en esta charla con un nombre que después se corrigió (d._nomPrevio): se le pone el nombre

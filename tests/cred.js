@@ -7,5 +7,5 @@ const ctx={console:{log(){},error(){}},JSON,Date,Math,Number,String,Object,Array
 vm.createContext(ctx);vm.runInContext(code,ctx);
 vm.runInContext(`bajarMedia_=function(){return{ok:true,bytes:[1],mime:'image/jpeg'}};registrarGemini_=function(){};`,ctx);
 const L=t=>{resp=t;return vm.runInContext(`leerAfiliadoFoto_('1','m')`,ctx);};
-const r=[L('credencial\n15797132117700\n15781051267300'),L('credencial\n157971321177 00'),L('credencial\nNADA'),L('credencial\n500807671392760115020517550000'),L('medicamento\nNADA'),L('15797132117700')];
+const r=[L('credencial\n15262187112200\n15231051792800'),L('credencial\n152621871122 00'),L('credencial\nNADA'),L('credencial\n500807671392760115020512550000'),L('medicamento\nNADA'),L('15262187112200')];
 console.log(JSON.stringify(r), JSON.stringify(sentCfg));

@@ -13,7 +13,7 @@ const caso = (encontrado, sexoIA) => {
   iaLlamar_=function(wa,mod,system,tools,msgs,rol){ __llam.push(rol); if (rol==='sexo') return {sexo: \${sexoIA ? "'Femenino'" : "'desconocido'"}}; if (rol==='ya dijo') return \${encontrado} ? {encontrado:true, valor:'Femenino'} : {encontrado:false}; __ctxs.push(system[1].text); return __respuestas.shift(); };
   var __cache={}; CacheService={getScriptCache:function(){return {get:function(k){return __cache[k]||null;},put:function(k,v){__cache[k]=v;},remove:function(k){delete __cache[k];}};}};
   CacheService.getScriptCache().put('opc_549', JSON.stringify({campo:'sexo', n:3}));
-  var C3 = {c:{wa_id:'549', estado:'bot', tramite:'primera_vez', datos: JSON.stringify({identificacion:{quien_escribe:'paciente', nombre_apellido:'María Pérez', fecha_nacimiento:'01/01/1950', nro_afiliado:'157042690471', dni:'5340462', telefono:'1', mail:'a@b.c'}}), pendientes:'', ia_turnos:3, sesion_ts:1}};
+  var C3 = {c:{wa_id:'549', estado:'bot', tramite:'primera_vez', datos: JSON.stringify({identificacion:{quien_escribe:'paciente', nombre_apellido:'María Pérez', fecha_nacimiento:'01/01/1950', nro_afiliado:'152047960421', dni:'5840497', telefono:'1', mail:'a@b.c'}}), pendientes:'', ia_turnos:3, sesion_ts:1}};
   \`, ctxObj);
   ctxObj.__respuestas.push({ respuesta: 'Disculpe, tiene razón. ¿Cuánto pesa, aunque sea aproximado?', listo: false, derivar: false, tramite: 'primera_vez', datos: {} });
   vm.runInContext('pasoIA_(C3)', ctxObj);

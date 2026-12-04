@@ -17,15 +17,15 @@ var C={c:{wa_id:'549',estado:'bot',consentimiento:'si',tramite:'primera_vez',dat
 `,ctx);
 const R=s=>vm.runInContext(s,ctx); let ok=0,fail=0; const eq=(a,b,m)=>{const A=JSON.stringify(a),B=JSON.stringify(b);if(A===B)ok++;else{fail++;console.log('FALLA',m,'\n got',A,'\n exp',B);}};
 
-R(`hubFichasIdx_=function(){return [{afil:'123412341234',nombre:'IRMA CASTRO',tels:['549']},{afil:'147768570679',nombre:'FUNES, ERNESTO RAUL',tels:['549']},{afil:'150000000001',nombre:'JUAN PEREZ',tels:['549']}];}; fichaFila_=function(){return {o:{par:'01'}};}; hoja_=function(){return {getLastRow:function(){return 1;},appendRow:function(){},getRange:function(){return {setValues:function(){return {setFontWeight:function(){}};}};}};}; ss_=function(){return {};};`);
-const base=()=>R(`C.c.wa_id='549'; C.c.datos=JSON.stringify({identificacion:{quien_escribe:'familiar: Irma Castro, esposa',nombre_apellido:'Ernesto Raul Funes',nro_afiliado:'147768570679'}});`);
-base(); R(`quienHoy_(C,{btn:'quien:123412341234'})`);
+R(`hubFichasIdx_=function(){return [{afil:'178417841784',nombre:'IRMA CASTRO',tels:['549']},{afil:'142293520926',nombre:'FUNES, ERNESTO RAUL',tels:['549']},{afil:'150000000001',nombre:'JUAN PEREZ',tels:['549']}];}; fichaFila_=function(){return {o:{par:'01'}};}; hoja_=function(){return {getLastRow:function(){return 1;},appendRow:function(){},getRange:function(){return {setValues:function(){return {setFontWeight:function(){}};}};}};}; ss_=function(){return {};};`);
+const base=()=>R(`C.c.wa_id='549'; C.c.datos=JSON.stringify({identificacion:{quien_escribe:'familiar: Irma Castro, esposa',nombre_apellido:'Ernesto Raul Funes',nro_afiliado:'142293520926'}});`);
+base(); R(`quienHoy_(C,{btn:'quien:178417841784'})`);
 eq(R(`JSON.parse(C.c.datos).identificacion.quien_escribe`),'paciente','elige a quien escribía: paciente');
 base(); R(`quienHoy_(C,{btn:'quien:150000000001'})`);
 eq(R(`JSON.parse(C.c.datos).identificacion.quien_escribe`),'familiar: Irma Castro','otra persona: queda quien escribe sin vínculo');
-R(`C.c.datos=JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Irma Castro',nro_afiliado:'123412341234'}}); quienHoy_(C,{btn:'quien:147768570679'})`);
+R(`C.c.datos=JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Irma Castro',nro_afiliado:'178417841784'}}); quienHoy_(C,{btn:'quien:142293520926'})`);
 eq(R(`JSON.parse(C.c.datos).identificacion.quien_escribe`),'familiar: Irma Castro','Irma pasa a escribir por el esposo');
 
-R(`C.c.datos=JSON.stringify({identificacion:{quien_escribe:'familiar: Irma Castro, esposa',nombre_apellido:'Irma Castro',nro_afiliado:'123412341234'}}); quienHoy_(C,{btn:'quien:123412341234'})`);
+R(`C.c.datos=JSON.stringify({identificacion:{quien_escribe:'familiar: Irma Castro, esposa',nombre_apellido:'Irma Castro',nro_afiliado:'178417841784'}}); quienHoy_(C,{btn:'quien:178417841784'})`);
 eq(R(`JSON.parse(C.c.datos).identificacion.quien_escribe`),'paciente','misma persona con quién escribe mal: se corrige');
 console.log(ok+' ok, '+fail+' fallas');

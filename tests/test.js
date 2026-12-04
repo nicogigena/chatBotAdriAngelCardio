@@ -27,24 +27,24 @@ ctxObj.__rows = rows.map(r => r.slice(0, 8));
 vm.runInContext("sheet_ = function(){ return { getLastRow: function(){ return __rows.length + 1; }, getRange: function(){ return { getValues: function(){ return __rows; } }; } }; }; var __cat = catalogo_();", ctxObj);
 vm.runInContext(`
 catalogo_ = function(){ return __cat; };
-padron_ = function(){ return { '157042690471': [{par:'00', dni:'5340462', cuit:'27-05193947-1', nombre:'FERREYRA OLGA BEATRIZ'}],
-                               '140002900703': [{par:'00', dni:'1', cuit:'', nombre:'PEREZ JUAN'},{par:'01', dni:'2', cuit:'', nombre:'PEREZ ANA'}] }; };
+padron_ = function(){ return { '152047960421': [{par:'00', dni:'5840497', cuit:'72-05168642-1', nombre:'FERREYRA OLGA BEATRIZ'}],
+                               '140007600208': [{par:'00', dni:'1', cuit:'', nombre:'PEREZ JUAN'},{par:'01', dni:'2', cuit:'', nombre:'PEREZ ANA'}] }; };
 `, ctxObj);
 let ok = 0, fail = 0;
 const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); if (A === B) ok++; else { fail++; console.log('FALLA', msg, '\n  got', A, '\n  exp', B); } };
 const R = s => vm.runInContext(s, ctxObj);
 
 // normAfiliado_
-eq(R(`(function(r){delete r.padron; return r;})(normAfiliado_('15704269047100'))`), { ok: true, afiliado: '157042690471', par: '00' }, '14 dígitos');
-eq(R(`(function(r){delete r.padron; return r;})(normAfiliado_('140002900703/00'))`), { ok: true, afiliado: '140002900703', par: '00' }, 'con barra');
-eq(R(`(function(r){delete r.padron; return r;})(normAfiliado_('1400 0290 0703'))`), { ok: true, afiliado: '140002900703', par: '' }, '12 con espacios');
+eq(R(`(function(r){delete r.padron; return r;})(normAfiliado_('15204796042100'))`), { ok: true, afiliado: '152047960421', par: '00' }, '14 dígitos');
+eq(R(`(function(r){delete r.padron; return r;})(normAfiliado_('140007600208/00'))`), { ok: true, afiliado: '140007600208', par: '00' }, 'con barra');
+eq(R(`(function(r){delete r.padron; return r;})(normAfiliado_('1400 0760 0208'))`), { ok: true, afiliado: '140007600208', par: '' }, '12 con espacios');
 eq(R(`normAfiliado_('12345').ok`), false, 'corto');
 // validarAfiliado_
-eq(R(`(function(){var id={nro_afiliado:'15704269047100', nombre_apellido:'Olga Ferreyra'}; var r=validarAfiliado_(id); return [r,id.en_padron,id.dni,id.control||''];})()`), ['ok','si','5340462',''], 'en padrón');
-eq(R(`(function(){var id={nro_afiliado:'15704269047100', nombre_apellido:'Juan Gomez'}; validarAfiliado_(id); return !!id.control;})()`), true, 'nombre distinto');
+eq(R(`(function(){var id={nro_afiliado:'15204796042100', nombre_apellido:'Olga Ferreyra'}; var r=validarAfiliado_(id); return [r,id.en_padron,id.dni,id.control||''];})()`), ['ok','si','5840497',''], 'en padrón');
+eq(R(`(function(){var id={nro_afiliado:'15204796042100', nombre_apellido:'Juan Gomez'}; validarAfiliado_(id); return !!id.control;})()`), true, 'nombre distinto');
 eq(R(`(function(){var id={nro_afiliado:'999999999999'}; return [validarAfiliado_(id), id.en_padron];})()`), ['ok','no'], 'fuera de cápita');
-eq(R(`(function(){var id={nro_afiliado:'140002900703'}; validarAfiliado_(id); return [id.en_padron, !!id.control, id.dni||''];})()`), ['si', true, ''], 'titular+familiar sin PAR');
-eq(R(`(function(){var id={nro_afiliado:'14000290070301'}; validarAfiliado_(id); return [id.dni];})()`), ['2'], 'familiar con PAR');
+eq(R(`(function(){var id={nro_afiliado:'140007600208'}; validarAfiliado_(id); return [id.en_padron, !!id.control, id.dni||''];})()`), ['si', true, ''], 'titular+familiar sin PAR');
+eq(R(`(function(){var id={nro_afiliado:'14000760020801'}; validarAfiliado_(id); return [id.dni];})()`), ['2'], 'familiar con PAR');
 eq(R(`(function(){var id={nro_afiliado:'123'}; return [validarAfiliado_(id), id.nro_afiliado===undefined];})()`), ['invalido', true], 'inválido se borra');
 // mergeDatos_
 eq(R(`(function(){var d={}; var g=mergeDatos_(__cat,d,'primera_vez',{nombre_apellido:'Ana',peso:'60',inventado:'x',modalidad:'presencial'}); return [g,d];})()`),
@@ -85,9 +85,9 @@ R(`var C = {c:{wa_id:'54911', estado:'bot', tramite:'', datos:'{"identificacion"
 sim([{ respuesta: '¿Para quién es la consulta?', listo: false, derivar: false, tramite: 'primera_vez', datos: { quien_escribe: 'familiar (hija Carolina)' } }]);
 R(`pasoIA_(C)`);
 eq(R(`C.c.tramite`), 'primera_vez', 'arranca primera vez');
-sim([{ respuesta: 'Ok', listo: false, derivar: false, datos: { nombre_apellido: 'Olga Ferreyra', fecha_nacimiento: '23/08/1945', nro_afiliado: '157042690471/00', peso: '65' } }]);
+sim([{ respuesta: 'Ok', listo: false, derivar: false, datos: { nombre_apellido: 'Olga Ferreyra', fecha_nacimiento: '23/08/1945', nro_afiliado: '152047960421/00', peso: '65' } }]);
 R(`pasoIA_(C)`);
-eq(R(`JSON.parse(C.c.datos).identificacion.dni`), '5340462', 'DNI desde padrón');
+eq(R(`JSON.parse(C.c.datos).identificacion.dni`), '5840497', 'DNI desde padrón');
 eq(R(`JSON.parse(C.c.datos).primera_vez.peso`), '65 kg', 'peso en primera vez');
 // cambio de tema a insumos
 sim([{ respuesta: '¿Qué insumo necesita?', listo: false, derivar: false, tramite: 'insumos', datos: { tipo_insumo: 'pañales' } }]);

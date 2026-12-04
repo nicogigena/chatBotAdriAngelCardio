@@ -53,6 +53,6 @@ t('9) vigilante: avisa si algo lleva >2 min con el candado', get('__err').indexO
 const f=s=>vm.runInContext(`fechaNorm_('${s}')`,ctx);
 t('10) fecha 09041955 -> 09/04/1955', f('09041955')==='09/04/1955');
 t('10b) 9/4/1955 sigue igual', f('9/4/1955')==='09/04/1955');
-t('10c) 99991955 no es fecha', f('99991955')==='');
+t('10c) 66661655 no es fecha', f('66661655')==='');
 t('10d) 14113991 (año primero)', f('1955-12-25')==='25/12/1955');
 console.log(`\n${ok} ok, ${fa} fallas`);

@@ -11,7 +11,7 @@ fichasIndice_=function(){return [];}; fichaFila_=function(){return null;}; ficha
 var __cola=[], __roles=[]; iaLlamar_=function(wa,m,sys,t,msgs,rol){ __roles.push(rol); if(rol==='resumen') return {resumen:'R'}; return __cola.shift()||null; };
 var __sinLlenar=['alcohol','actividad_fisica','alim_verdura'];
 function fichaC(){ var f={sexo:'Femenino'}; __cat.ficha_clinica.campos.forEach(function(x){ if(x.obl && __sinLlenar.indexOf(x.campo)<0) f[x.campo]='x'; });
-  return {c:{wa_id:'5493531745146',estado:'bot',tramite:'ficha_clinica',datos:JSON.stringify({_espera:'receta',identificacion:{quien_escribe:'paciente',nombre_apellido:'Maria R',nro_afiliado:'157817805172',par:'00',atendido_dra:'si'},receta:{},ficha_clinica:f}),pendientes:'',ia_turnos:3,sesion_ts:1},row:2,sh:null}; }
+  return {c:{wa_id:'5493581245149',estado:'bot',tramite:'ficha_clinica',datos:JSON.stringify({_espera:'receta',identificacion:{quien_escribe:'paciente',nombre_apellido:'Maria R',nro_afiliado:'152312305127',par:'00',atendido_dra:'si'},receta:{},ficha_clinica:f}),pendientes:'',ia_turnos:3,sesion_ts:1},row:2,sh:null}; }
 \`, ctxObj);
 const run=c=>vm.runInContext(c,ctxObj);
 const falt=()=>run("faltantes_(__cat, datos_(C.c), 'ficha_clinica').map(function(x){return x.f.campo;})");
