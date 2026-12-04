@@ -18,7 +18,7 @@ R(`pon('familiar: hija',${JSON.stringify(pv1)})`);
 eq(R(`faltantes_(CAT,datos_(C.c),'primera_vez')[0].f.campo`),'direccion','falta la dirección');
 eq(R(`preguntaBloque_(C.c,CAT,'Gracias. ¿Cuál es la dirección donde vive Ines? Indíqueme calle, número, y piso o departamento, o si es una casa.')`),'Gracias. pregunta_direccion_familiar'.replace('pregunta_direccion_familiar',R(`txt_('pregunta_direccion_familiar')`).replace('{persona}','Ines')),'familiar: dirección, con quién vive y teléfono en una sola pregunta');
 eq(R(`preguntaBloque_(C.c,CAT,'¿Cuál es la dirección donde vive Ines?')`),'','una sola vez');
-eq(R(`pideDatoCargado_('Gracias. ¿Me indica un teléfono de contacto para Ines, si es distinto de este?',datos_(C.c),CAT,C.c)`),true,'si después la IA pide el teléfono aparte, se rehace');
+eq(R(`pideDatoCargado_('Gracias. ¿Me indica un teléfono de contacto para Ines, si es distinto de este?',datos_(C.c),CAT,C.c)`),'otro_telefono','si después la IA pide el teléfono aparte, se rehace');
 // contó con quién vive junto con la dirección: el bloque "Cómo vive" no se salta, se pregunta lo que falta una vez
 let pv2=R('hasta(11)'); delete pv2.convivencia; delete pv2.tipo_domicilio; delete pv2.actividades_sociales; delete pv2.usa_panales; delete pv2.internacion_domiciliaria;
 pv2.convivencia='Con familia'; pv2.tipo_domicilio='En domicilio con familia';

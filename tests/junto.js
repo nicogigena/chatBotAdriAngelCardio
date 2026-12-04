@@ -25,10 +25,10 @@ const ID={quien_escribe:'paciente',nombre_apellido:'Ana Perez',nro_afiliado:'150
 const salida=()=>R(`__env.map(function(p){return p.type==='text'?p.text.body:(p.interactive?p.interactive.body.text:'')})`);
 // pideDatoCargado_
 const D={identificacion:ID}; R(`var __D=`+JSON.stringify(D)+`;`);
-eq(R(`pideDatoCargado_('¿Me podría decir su nombre completo y su número de documento?', __D, __cat, C.c)`),true,'pide nombre y dni');
-eq(R(`pideDatoCargado_('¿Cuál es su número de documento?', __D, __cat, C.c)`),true,'pide dni');
+eq(R(`pideDatoCargado_('¿Me podría decir su nombre completo y su número de documento?', __D, __cat, C.c)`),'dni','pide nombre y dni (dice cuál)');
+eq(R(`pideDatoCargado_('¿Cuál es su número de documento?', __D, __cat, C.c)`),'dni','pide dni');
 eq(R(`pideDatoCargado_('¿Qué tipo y talle de pañal usa?', __D, __cat, C.c)`),false,'pregunta normal');
-eq(R(`pideDatoCargado_('¿Me indica su número de afiliado?', __D, __cat, C.c)`),true,'pide afiliado ya cargado');
+eq(R(`pideDatoCargado_('¿Me indica su número de afiliado?', __D, __cat, C.c)`),'nro_afiliado','pide afiliado ya cargado');
 eq(R(`pideDatoCargado_('Bien, Ernesto. Ya tengo su número de afiliado. Ahora, ¿en qué le puedo ayudar?', __D, __cat, C.c)`),false,'dice que ya lo tiene: no lo pide');
 eq(R(`pideDatoCargado_('¿Cómo se llama usted?', __D, __cat, C.c)`),false,'cómo se llama usted no se toca');
 // todo junto

@@ -9,7 +9,7 @@ const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
 vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8'),ctx);
 ctx.__env=[]; ctx.__ia=[]; ctx.__foto=[]; ctx.__cerrado=null; ctx.__roles=[];
 vm.runInContext(`
- TEST_CHAT=true;
+ TEST_CHAT=true; __errs=[]; logError_=function(w,o,c,d){ __errs.push(o+'|'+c); };
  botText_=function(c,t){__env.push(t);return true;}; botButtons_=function(c,t,b){__env.push(t+' ['+b.map(function(x){return x.title}).join('|')+']');return true;};
  iaLlamar_=function(wa,mod,sis,herr,msgs,rol){ __roles.push(rol+':'+(mod&&mod.id)); return __ia.shift()||{}; };
  txt_=function(k){return TXT[k]||k;};
@@ -123,17 +123,15 @@ x=P('Sí, enviar'); cz=ctx.__cerrado;
 eq(/remedios nuevos o cambios/.test(cz.resp),true,'con receta anterior y cambios: sí lo dice'); eq(R('datos_(__C.c)._receta_ant.primera'),false,'no es la primera');
 eq(cz.mail.aprobar,true,'cambio: aprobación'); eq(/dejó de tomar: Amlodipina/.test(cz.mail.alertas[0]),true,'avisa lo que dejó'); eq(/indicado por cardiólogo/.test(cz.mail.alertas[0]),true,'quién lo indicó');
 
-// ===== 7) tres remedios: "De cada uno" y el ejemplo; dos vueltas sin respuesta -> "no sabe", no se traba =====
+// ===== 7) tres remedios: "De cada uno" y el ejemplo. Contestó la dosis y no quién: no se repregunta, queda "no sabe" (1.9.383, cada dato una sola vez) =====
 nuevoChat();
 R(`rcGuardar_(__C.c,{lista:[],cola:[],actual:null,paso:'juntar',modo:'junto',adjs:[{m:'f1',tipo:'caja',medico:'',items:[{droga:'Enalapril',mg:'10 mg',forma:'comprimidos',x_caja:'30',foto:'si'},{droga:'Atorvastatina',mg:'20 mg',forma:'comprimidos',x_caja:'30',foto:'si'},{droga:'Omeprazol',mg:'20 mg',forma:'cápsulas',x_caja:'28',foto:'si'}]}],dias:'',diasTxt:'',repDias:0,fotos:['f1']})`);
 x=P('listo');
 eq(/• De cada uno: cuántas toma por día y quién se los indicó \(la Dra\. Angel, su médico de cabecera anterior u otro médico\)\.\n• Para cuántos días le quedan remedios.*\n\nPor ejemplo: "el 1 y el 2, uno por día, de la Dra\.; el 3, dos por día, del cardiólogo"\.$/s.test(x.env[0]),true,'agrupa lo que falta de todos, con un ejemplo');
-ctx.__ia.push({items:[{droga:'Enalapril',por_dia:'1'},{droga:'Atorvastatina',por_dia:'1'},{droga:'Omeprazol',por_dia:'1'}]});
-x=P('uno por día cada uno'); eq(/^Para mandarle la solicitud a Natalia me falta un poco más\. Dígame:\n• De cada uno: quién se los indicó/.test(x.env[0]),true,'segunda vuelta: solo lo que sigue faltando');
-eq(ST().cortoN,2,'dos vueltas');
-ctx.__ia.push({items:[{droga:'Enalapril'},{droga:'Atorvastatina'},{droga:'Omeprazol'}]});
-x=P('mmm'); eq(/^¿Para cuántos días/.test(x.env[0]),true,'no contestó: sigue sin trabarse');
+ctx.__ia.push({items:[{droga:'Enalapril',por_dia:'1'},{droga:'Atorvastatina',por_dia:'1'},{droga:'Omeprazol',por_dia:'1'}]}); R('__errs.length=0');
+x=P('uno por día cada uno'); eq(/^¿Para cuántos días/.test(x.env[0]),true,'contestó la dosis y no quién: no repregunta quién, sigue');
 eq(ST().lista.map(i=>i.indico),['no sabe','no sabe','no sabe'],'queda no sabe');
+eq(R('__errs.filter(function(e){return /^receta_no_dijo\|.*: indico$/.test(e);}).length'),3,'queda registrado en Errores (para las métricas)');
 x=P('15 días'); x=P('Sí, enviar'); cz=ctx.__cerrado;
 eq(cz.mail.filas.filter(f=>/no dijo quién lo indicó/.test(f[6])).length,3,'Natalia ve en la tabla que no dijo quién'); eq(cz.mail.alertas.filter(a=>/no dijo quién/.test(a)).length,0,'sin un aviso amarillo por remedio');
 eq(/sin decir quién lo indicó/.test(cz.mail.alertas[0]),true,'motivo de aprobación sin "indicado por no sabe"');

@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.382';
+const BOT_VERSION = '1.9.383';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3580,7 +3580,7 @@ function pasoIA_(ctx) {
     if (respuesta && !r.listo && !r.derivar && !pv && respuesta !== txt_('ficha_verif') && respuesta !== txt_('afiliado_invalido') && (pideDatoCargado_(respuesta, datos_(c), cat, c) || preguntaMedica_(respuesta))) {
       const dN = datos_(c), faltN = faltantes_(cat, dN, c.tramite);
       console.error('respuesta pide un dato ya cargado en ' + c.wa_id + ': ' + respuesta.slice(0, 120));
-      logError_(c.wa_id, 'pide_dato_cargado', '', respuesta.slice(0, 300));
+      logError_(c.wa_id, 'pide_dato_cargado', pideDatoCargado_(respuesta, datos_(c), cat, c) || (preguntaMedica_(respuesta) ? 'pregunta médica' : ''), respuesta.slice(0, 300));
       const sysN = sysMas_(systemIA_(c, cat), 'IMPORTANTE: tu mensaje anterior pedía un dato que ya está cargado (nombre y apellido, número de afiliado), que no se pide nunca (DNI o documento), o hacía preguntas médicas (desde cuándo, otros síntomas, cómo es el dolor). No pidas nada de eso de ninguna forma: no sos médico y solo se piden los datos del trámite. ' + (faltN.length ? 'Hacé solo la pregunta del próximo dato pendiente (' + faltN[0].f.campo + '), con palabras simples.' : (c.tramite ? 'No falta ningún dato obligatorio: cerrá con listo=true.' : 'Preguntale en qué le podés ayudar.')));
       let rN = null;
       [mayor || modTurno, modTurno].forEach(function (m) { if (!rN && m && Date.now() - tIni < TOPE_TURNO_MS + 30000) { const x = iaLlamar_(c.wa_id, m, sysN, tools, msgs, 'dato ya cargado'); if (x && String(x.respuesta || '').trim() && !pideDatoCargado_(String(x.respuesta), dN, cat, c) && !preguntaMedica_(String(x.respuesta))) rN = x; } });
@@ -3607,13 +3607,18 @@ function pasoIA_(ctx) {
       // "¿Me indica para qué la necesita? Ya me dijo que es por dolor de oído": se pregunta y se contesta sola; es el dato que anotó en este turno
       else if (/\bya me (dijo|coment[oó]|indic[oó]|cont[oó])\b/i.test(String(respuesta).split(/\|\|?/).pop()) && r.datos) pc = Object.keys(r.datos).filter(function (k) { return String(dT[k] || '').trim() && cat[c.tramite].campos.some(function (f) { return f.campo === k; }); })[0] || '';
     }
+    // Medicación del turno: la pregunta es si toma y si va a necesitar recetas. Si contestó solo los remedios ("Clonazepam 0,25 por vértigo"), preguntar lo de las recetas no es repetir:
+    // el freno la sacaba y quedaba sin saber si necesita recetas (4 de los 7 registros de medicación eran eso)
+    if (pc === 'medicacion' && c.tramite === 'primera_vez' && !/receta|no tom|ningun|nada/i.test(String(((datos_(c)[c.tramite]) || {}).medicacion || ''))) pc = '';
     const yaCargadoAntes = pc && c.tramite && String(((datos0Turno_ || {})[pc]) || '').trim() && !/\b(otr[oa]s?|algo m[aá]s|alguna m[aá]s|adem[aá]s|correg|confirm)/i.test(respuesta); // ya estaba anotado antes de este turno (salvo que pida sumar otro o confirmar)
     if (respuesta && !r.listo && !r.derivar && !pv && pc && c.tramite && ((r.datos && String(r.datos[pc] || '').trim()) || yaCargadoAntes) && String(((datos_(c)[c.tramite]) || {})[pc] || '').trim()) {
       const dQ = datos_(c), faltQ = faltantes_(cat, dQ, c.tramite);
       logError_(c.wa_id, 'pregunta_anotado', pc + ' = ' + String(((dQ[c.tramite]) || {})[pc] || '').slice(0, 80), respuesta.slice(0, 300));
       const sysQ = sysMas_(systemIA_(c, cat), 'IMPORTANTE: ' + pc + ' ya está anotado ("' + String(((dQ[c.tramite]) || {})[pc] || '').slice(0, 80) + '"): no lo preguntes de nuevo. ' + (faltQ.length ? 'Hacé solo la pregunta del próximo dato pendiente (' + faltQ[0].f.campo + ').' : 'No falta nada obligatorio: cerrá con listo=true.'));
-      const rQ = iaLlamar_(c.wa_id, modTurno, sysQ, tools, msgs, 'ya anotado');
-      if (rQ && String(rQ.respuesta || '').trim() && rQ.pregunta_campo !== pc) {
+      let rQ = null; // si el modelo de base vuelve a preguntar lo mismo, una vez más con el mayor
+      [modTurno, mayor].forEach(function (m) { if (!rQ && m && Date.now() - tIni < TOPE_TURNO_MS + 30000) { const x = iaLlamar_(c.wa_id, m, sysQ, tools, msgs, 'ya anotado'); if (x && String(x.respuesta || '').trim() && x.pregunta_campo !== pc) rQ = x; } });
+      logError_(c.wa_id, 'pregunta_anotado_' + (rQ ? 'frenada' : 'salio'), pc, rQ ? short_(String(rQ.respuesta), 200) : 'no se pudo rehacer: salió igual'); // para el informe: cuántas se frenaron y cuántas llegaron al paciente
+      if (rQ) {
         if (rQ.datos) { const dX = datos_(c); mergeDatos_(cat, dX, c.tramite, rQ.datos); c.datos = JSON.stringify(dX); delete c._datos; }
         respuesta = String(rQ.respuesta).trim(); r.pregunta_campo = rQ.pregunta_campo || ''; if (rQ.listo && !faltantes_(cat, datos_(c), c.tramite).length) r.listo = true;
         if (r.listo) { cerrarTramite_(ctx, c.tramite, respuesta); return; }
@@ -3801,18 +3806,19 @@ function juntoSesion_(d, c) {
 }
 
 /** ¿La respuesta le pide al paciente un dato que ya está cargado (nombre completo, número de afiliado) o que el bot no pide nunca (DNI, si ningún trámite lo tiene como campo)? */
+/** Qué dato ya cargado pide la respuesta ('' si ninguno): el nombre del campo, para que el registro diga cuál era (antes salía vacío). */
 function pideDatoCargado_(texto, d, cat, c) {
   const id = (d && d[ID_TRAMITE]) || {};
   const t = String(texto || '').split(/(?<=[.?!])\s+/).filter(function (o) { return /\?/.test(o) || !/\bya (lo )?(tengo|est[aá]|qued[oó])|anotad|registrad|cargad/i.test(o); }).join(' '); // "Ya tengo su número de afiliado." no lo está pidiendo
   if (!/\?|necesito|me podr[ií]a|me indica|me dice|dígame|diga/i.test(t)) return false;
   const conDni = Object.keys(cat || {}).some(function (k) { return cat[k].campos.some(function (f) { return /^(dni|documento)$/.test(f.campo); }); });
-  if (!conDni && /\b(dni|documento|n[uú]mero de documento)\b/i.test(t)) return true;
-  if (String(id.nombre_apellido || '').trim() && /nombre\s+(completo|y apellido)|apellido y nombre/i.test(t) && !(id.ficha_preg && !id.ficha_chk)) return true;
-  if (String(id.fecha_nacimiento || '').trim() && /fecha de nacimiento|cu[aá]ndo naci[oó]|qu[eé] d[ií]a naci/i.test(t)) return true;
-  if (String(id.quien_escribe || '').trim() && /para usted[^?]*\b(otra persona|familiar|cuidador)/i.test(t)) return true; // ya se sabe quién escribe
-  if (d && d._dirQ && /tel[eé]fono/i.test(t) && /contacto|otro|distinto|alternativ/i.test(t)) return true; // ya se le ofreció con la dirección
-  if (String(id.mail || '').trim() && /correo|mail|e-mail/i.test(t) && !/confirm/i.test(t)) return true;
-  if (String(id.nro_afiliado || '').replace(/\D/g, '').length >= 12 && /n[uú]mero de afiliad|nro\.? de afiliad/i.test(t) && !(id.ficha_preg && !id.ficha_chk) && !/NOMBRE_DISTINTO|FUERA_PADRON/.test(String(id.verif_afiliado || ''))) return true;
+  if (!conDni && /\b(dni|documento|n[uú]mero de documento)\b/i.test(t)) return 'dni';
+  if (String(id.nombre_apellido || '').trim() && /nombre\s+(completo|y apellido)|apellido y nombre/i.test(t) && !(id.ficha_preg && !id.ficha_chk)) return 'nombre_apellido';
+  if (String(id.fecha_nacimiento || '').trim() && /fecha de nacimiento|cu[aá]ndo naci[oó]|qu[eé] d[ií]a naci/i.test(t)) return 'fecha_nacimiento';
+  if (String(id.quien_escribe || '').trim() && /para usted[^?]*\b(otra persona|familiar|cuidador)/i.test(t)) return 'quien_escribe'; // ya se sabe quién escribe
+  if (d && d._dirQ && /tel[eé]fono/i.test(t) && /contacto|otro|distinto|alternativ/i.test(t)) return 'otro_telefono'; // ya se le ofreció con la dirección
+  if (String(id.mail || '').trim() && /correo|mail|e-mail/i.test(t) && !/confirm/i.test(t)) return 'mail';
+  if (String(id.nro_afiliado || '').replace(/\D/g, '').length >= 12 && /n[uú]mero de afiliad|nro\.? de afiliad/i.test(t) && !(id.ficha_preg && !id.ficha_chk) && !/NOMBRE_DISTINTO|FUERA_PADRON/.test(String(id.verif_afiliado || ''))) return 'nro_afiliado';
   return false;
 }
 
@@ -4689,7 +4695,16 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep) {
     if (it._pxc && !String(it.x_caja || '').trim() && rcPide_(it, 'x_caja')) it.x_caja = 'no sabe';
     if (it.x_caja === 'no sabe' && !String(it.cajas || '').trim() && RC_PASTILLA.test(it.forma || '') && rcPorDiaNum_(it.por_dia)) it.cajas = 'no sabe';
   });
+  // Cada dato de cada remedio se pregunta UNA vez (Nico: que le vuelvan a preguntar cuántos toma por día es frustrante). Si contestó algo de ese remedio
+  // y ese dato no, queda "no sabe" y Natalia lo ve en el mail. Lo que no tocó porque va de a un remedio por mensaje se le sigue preguntando, y una respuesta
+  // que no completa nada gasta una de las dos vueltas, como antes. _toco lo marca recetaChatPaso_ (después de las cuentas de arriba, que llenan las cajas solas).
+  st.cola.forEach(function (it) {
+    if (!it._toco) return; delete it._toco;
+    const pq = it._pq || {};
+    rcFaltasCorto_(it).forEach(function (k) { if (!pq[k]) return; it[k] = 'no sabe'; try { logError_(c.wa_id, 'receta_no_dijo', rcNom_(it) + ': ' + k, 'contestó otros datos de este remedio y este no: queda para Natalia'); } catch (e) {} });
+  });
   const faltas = st.cola.map(rcFaltasCorto_);
+  st.cola.forEach(function (it, i) { if (faltas[i].length) { it._pq = it._pq || {}; faltas[i].forEach(function (k) { it._pq[k] = (Number(it._pq[k]) || 0) + 1; if (it._pq[k] > 1) { try { logError_(c.wa_id, 'receta_repregunta', rcNom_(it) + ': ' + k, 'se vuelve a preguntar (vez ' + it._pq[k] + ')'); } catch (e) {} } }); } });
   st.cola.forEach(function (it, i) { if (faltas[i].indexOf('x_caja') >= 0) it._pxc = 1; if (faltas[i].indexOf('mg') >= 0) it._pmg = 1; });
   if (faltas.some(function (f) { return f.length; }) && (rep || (Number(st.cortoN) || 0) < 2)) {
     st.cortoN = rep === 'avance' ? (Number(st.cortoN) || 0) + 1 : rep ? Math.max(1, Number(st.cortoN) || 0) : (Number(st.cortoN) || 0) + 1; // avance: contestó algo, se sigue preguntando lo que falta ("Me falta un poco más")
@@ -5127,7 +5142,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     botButtons_(ctx, (antes ? antes + '\n' : '') + 'Anotado: ' + its.map(function (x) { return [rcNom_(x), x.mg].filter(String).join(' '); }).join(', ') + '.\n\nSi tiene las fotos de las cajas o la indicación, mándelas también. Cuando termine, toque *Listo*.', [{ id: 'rc_listo', title: 'Listo, es todo' }]);
     return true;
   }
-  const limpio = function (it) { const x = JSON.parse(JSON.stringify(it)); delete x.foto; delete x.foto_ind; delete x.nuevo; delete x.indico; x.origen = 'anterior'; return x; };
+  const limpio = function (it) { const x = JSON.parse(JSON.stringify(it)); delete x.foto; delete x.foto_ind; delete x.nuevo; delete x.indico; delete x._pq; delete x._pxc; delete x._pmg; x.origen = 'anterior'; return x; };
   if (paso === 'repetir') {
     if (/^\s*(s[ií]|la misma|misma|igual|sigo igual|s[ií],? la misma)\b/i.test(texto) && !/cambi/i.test(texto)) {
       st.modo = 'repetir'; st.lista = (st.ant || []).map(function (it) { const x = limpio(it); x.nuevo = false; return x; });
@@ -5164,8 +5179,9 @@ function recetaChatPaso_(ctx, texto, foto) {
     }
     if (r.otra_cosa || !Array.isArray(r.items) || !r.items.length) return false; // una pregunta u otra cosa: contesta la IA y se repite la pregunta
     const nF = function () { return (st.cola || []).reduce(function (a, it) { return a + rcFaltasCorto_(it).length; }, 0) + (st.modo === 'junto' && (st.dias === '' || st.dias == null) ? 1 : 0); };
-    const antesF = nF();
+    const antesF = nF(), antesIt = (st.cola || []).map(function (it) { return [it, rcFaltasCorto_(it).length]; });
     rcAplicarCorto_(st, r, texto);
+    antesIt.forEach(function (p) { if (rcFaltasCorto_(p[0]).length < p[1]) p[0]._toco = 1; }); // contestó algo de este remedio: lo que siga faltando de él no se repregunta
     // Si contestó algo (aunque sea de un solo remedio, como "Levotiroxina 1 por día" y después "Rivotril 1 por la noche"), se le sigue preguntando lo que falta.
     // Solo una respuesta que no completa nada gasta una de las dos vueltas.
     rcSeguir_(ctx, st, '', nF() < antesF ? 'avance' : false);
@@ -5338,7 +5354,7 @@ function rcEnviar_(ctx, st, pre) {
   const aprobar = nuevos.length > 0 || quitados.length > 0;
   if (aprobar) d.receta.aprobacion_dra = 'pendiente: ' + nuevos.map(rcNom_).concat(quitados.map(function (q) { return 'dejó ' + q; })).join(', ');
   // Primera receta por el chat: todos cuentan como nuevos, pero no hay que decirle "remedios nuevos o cambios" (una paciente con la medicación de siempre contestó "no hay ningún remedio nuevo")
-  d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
+  d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
   delete d._receta;
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];
