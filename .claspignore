@@ -5,3 +5,6 @@ node_modules/**
 src/**
 **/*.md
 .clasp.json
+publicar.bat
+guardar.bat
+subir.bat
