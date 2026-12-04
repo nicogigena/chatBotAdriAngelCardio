@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.402';
+const BOT_VERSION = '1.9.403';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3467,6 +3467,7 @@ function pasoIA_(ctx) {
   // La ficha vive en la hoja Fichas: se precargan los datos que ya tiene y lo que contesta se guarda ahí
   let fichaSinc = null;
   if (!pv && !fichaSoporte && respuesta !== txt_('ficha_verif')) { try { fichaSinc = fichaSync_(c, cat, d, id); } catch (e) { console.error('fichaSync: ' + e); } }
+  if (d._turnoFalta) { try { turnoFaltaCompletar_(ctx, d, id, !!r.listo); } catch (e) { console.error('turno completar: ' + e); } }
   try { if (c.tramite === 'receta' && respuesta) respuesta = recetaPreguntaAtendido_(respuesta); } catch (e) { console.error('receta atendido: ' + e); }
   let avisoFicha = '';
   if (!pv && !fichaSoporte && !r.listo && !r.derivar && respuesta !== txt_('ficha_verif')) { try { avisoFicha = fichaAvisoPrevio_(c, cat, d, id); } catch (e) { console.error('avisoFicha: ' + e); } }
@@ -5613,6 +5614,7 @@ function cerrarTramite_(ctx, t, respuesta) {
   const id = datos_(c)[ID_TRAMITE] || {};
   if (!ctx._sinMail) mailSolicitud_(ctx, t, cat[t].destino === 'Natalia' ? '' : cat[t].destino); // el mail completo (pedido, resumen, paciente) también para Pablo y la Dra.: antes les llegaba solo "los datos están en la hoja S_"
   const d = datos_(c);
+  if (!ctx._sinMail) { try { turnoFaltaMarcar_(c, t, d, id); } catch (e) { console.error('turno falta: ' + e); } }
   // Registro corto del pedido: el trámite se borra del chat, pero si otro día pregunta por él ("Pablo no me escribió") el bot tiene que saber que ya lo pidió
   try {
     const val = d[t] || {};
@@ -5762,6 +5764,35 @@ function turnoDatos_(c, t, d, id, val) {
     ['Domicilio', deFicha('direccion')], ['Afiliado PAMI', afil],
     ['Modalidad', String(val.modalidad || '').trim(), true], ['Disponibilidad', String(val.disponibilidad || '').trim(), true]
   ];
+}
+/** Datos de la tarjeta del turno que salen de la ficha. Si al mandar el turno faltaban, se anotan: un caso real (control con dos derivaciones en cola)
+ *  mandó el mail a Pablo con sexo, estado civil, escolaridad y domicilio en "falta", y la ficha se completó después, para las derivaciones. */
+const TURNO_DE_FICHA = [['sexo', 'Sexo'], ['estado_civil', 'Estado civil'], ['escolaridad', 'Escolaridad'], ['direccion', 'Domicilio']];
+function turnoFaltaMarcar_(c, t, d, id) {
+  if (t !== 'primera_vez' && t !== 'control') return;
+  const val = d[t] || {}, filas = turnoDatos_(c, t, d, id, val) || [];
+  const f = TURNO_DE_FICHA.filter(function (x) { return filas.some(function (r) { return r[0] === x[1] && !String(r[1] || '').trim(); }); }).map(function (x) { return x[0]; });
+  if (f.length) d._turnoFalta = { t: t, ts: Date.now(), f: f, mod: String(val.modalidad || ''), disp: String(val.disponibilidad || '') };
+  else delete d._turnoFalta;
+}
+/** Lo que faltaba ya está (en la charla o en la hoja Fichas): un mail corto a Pablo con eso, sin escribirle al paciente. Sale cuando está todo,
+ *  o con lo que haya cuando se cierra el pedido que se está haciendo. Pasados 7 días se olvida. Solo mail (Brevo): no suma mensajes de WhatsApp. */
+function turnoFaltaCompletar_(ctx, d, id, cierra) {
+  const tf = d._turnoFalta, c = ctx.c;
+  if (!tf || Date.now() - Number(tf.ts || 0) > 7 * 86400000) { delete d._turnoFalta; return ''; }
+  if (c.tramite !== FICHA_T && FICHA_PARA.indexOf(c.tramite) < 0 && !cierra) return ''; // la ficha se llena en estos trámites: en los demás no se lee la hoja
+  const filas = turnoDatos_(c, tf.t, d, id, { modalidad: tf.mod, disponibilidad: tf.disp }) || [];
+  const hay = TURNO_DE_FICHA.filter(function (x) { return tf.f.indexOf(x[0]) >= 0; }).map(function (x) { const r = filas.filter(function (y) { return y[0] === x[1]; })[0]; return [x[1], r ? String(r[1] || '').trim() : '']; });
+  const ya = hay.filter(function (x) { return x[1]; });
+  if (!ya.length || (ya.length < hay.length && !cierra)) return '';
+  const resto = hay.filter(function (x) { return !x[1]; }).map(function (x) { return x[0].toLowerCase(); });
+  const tipo = tf.t === 'primera_vez' ? 'primera vez' : 'control';
+  const extra = ['Lo que faltaba en el mail del turno (' + tipo + '), ya completado en la ficha:'].concat(ya.map(function (x) { return x[0] + ': ' + x[1]; }))
+    .concat(resto.length ? ['Sigue faltando: ' + resto.join(', ') + '.'] : []).join('\n');
+  delete d._turnoFalta;
+  if (typeof EX_SIN_ESCRIBIR !== 'undefined' && EX_SIN_ESCRIBIR) return extra; // en un examen no sale nada
+  notify_(ctx, 'Datos para el turno', 'Pablo', extra);
+  return extra;
 }
 /** Título de un campo en el mail cuando el nombre interno no se entiende (Nico: "incontinencia" en los pañales es la cantidad por día).
  *  Solo cambia lo que se ve: la columna de la hoja sigue igual. */
