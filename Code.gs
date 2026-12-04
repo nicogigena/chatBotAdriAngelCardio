@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.381';
+const BOT_VERSION = '1.9.382';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -7977,7 +7977,8 @@ function informeHtml_(nombre, ahora, etiqueta, secciones) {
   const BUENA = { 'diario': 'g', '3 o mas veces': 'g', '1 vez por semana': 'y', 'nunca': 'r' };
   const MALA = { 'diario': 'r', '3 o mas veces': 'y', '1 vez por semana': 'g', 'nunca': 'g' };
   const REGLA = function (campo) {
-    if (/^alim_(carne_roja|sal)$/.test(campo)) return MALA;
+    if (campo === 'alim_sal') return Object.assign({ 'bajo': 'g', 'normal': 'y', 'elevado': 'r' }, MALA); // la sal en escala (bajo, normal, elevado); las fichas viejas con frecuencia siguen con sus colores
+    if (campo === 'alim_carne_roja') return MALA;
     if (/^alim_/.test(campo)) return BUENA;
     if (/^puede_/.test(campo)) return SI_NO('g', 'r');
     if (/^vac_/.test(campo)) return SI_NO('g', 'r', 'y');
@@ -7987,19 +7988,29 @@ function informeHtml_(nombre, ahora, etiqueta, secciones) {
       mareos: SI_NO('r', 'g'), alteraciones_visuales: SI_NO('y', 'g'), internacion_domiciliaria: SI_NO('y', 'g'), usa_panales: SI_NO('y', 'g'),
       convivencia: { 'solo/a': 'y', 'con familia': 'g', 'con cuidador': 'g', 'en institucion': 'n' } }[campo] || null;
   };
-  const TXT = { 'diario': 'Diario', '3 o mas veces': '3 o más veces', '1 vez por semana': '1 vez por semana', 'nunca': 'Nunca', 'no recuerdo': 'No recuerdo' };
+  const TXT = { 'bajo': 'Bajo', 'normal': 'Normal', 'elevado': 'Elevado', 'diario': 'Diario', '3 o mas veces': '3 o más veces', '1 vez por semana': '1 vez por semana', 'nunca': 'Nunca', 'no recuerdo': 'No recuerdo' };
   const valor = function (v, campo) {
     const x = String(v || '').trim();
     if (!x) return '<span class="vacio">Sin dato</span>';
     const regla = REGLA(campo);
-    const m = /^(s[ií]|no)\s*(?:[:\-,]\s*(.+))?$/i.exec(x);
+    // La aclaración puede venir con ":", "-", "," o entre paréntesis: "No (lo usó durante la fractura)" salía como texto suelto, sin la etiqueta
+    const m = /^(s[ií]|no)\s*(?:[:\-,]\s*([\s\S]+)|\(([\s\S]+?)\)\s*)?$/i.exec(x);
     if (m) {
-      const si = /^s/i.test(m[1]);
+      const si = /^s/i.test(m[1]), det = m[2] || m[3] || '';
       const niv = (regla && regla[si ? 'si' : 'no']) || 'n';
-      return '<span class="chip ' + niv + '">' + (si ? OK + 'Sí' : NO + 'No') + '</span>' + (m[2] ? ' <span class="det">' + esc(m[2]).replace(/\n/g, '<br>') + '</span>' : '');
+      return '<span class="chip ' + niv + '">' + (si ? OK + 'Sí' : NO + 'No') + '</span>' + (det ? ' <span class="det">' + esc(det).replace(/\n/g, '<br>') + '</span>' : '');
     }
+    const chip = function (k, det) { return '<span class="chip ' + regla[k] + '">' + esc(TXT[k] || k.charAt(0).toUpperCase() + k.slice(1)) + '</span>' + (det ? ' <span class="det">' + esc(det).replace(/\n/g, '<br>') + '</span>' : ''); };
     const k = sinTilde(x);
-    if (regla && regla[k]) return '<span class="chip ' + regla[k] + '">' + esc(TXT[k] || x.charAt(0).toUpperCase() + x.slice(1)) + '</span>';
+    if (regla && regla[k]) return chip(k);
+    if (regla) { // "1 VEZ POR SEMANA (2 veces por semana, porciones chicas)": la etiqueta y, al lado, la aclaración
+      const mm = /^([^(:,]+?)\s*(?:\(([\s\S]*?)\)|[:,]\s*([\s\S]*))\s*$/.exec(x), k2 = mm ? sinTilde(mm[1]) : '';
+      if (k2 && regla[k2]) return chip(k2, mm[2] || mm[3] || '');
+      if (campo === 'alim_sal') { // la sal anotada con palabras ("Poca, por los cálculos"): a la escala, con lo que dijo al lado
+        const n = /^(poc[ao]|baj[ao]|casi (nada|no)|nada|sin sal|no (usa|consume|le pone))/.test(k) ? 'bajo' : /^(normal|moderad[ao]|lo normal|comun)/.test(k) ? 'normal' : /^(much[ao]|bastante|elevad[ao]|alt[ao]|le gusta salad)/.test(k) ? 'elevado' : '';
+        if (n) return chip(n, x);
+      }
+    }
     return esc(x).replace(/\n/g, '<br>');
   };
   // Si todas las etiquetas de un bloque empiezan igual ("Puede solo/a: dinero", "Come verdura"), eso pasa al título y en cada fila queda solo lo que cambia.
