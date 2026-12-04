@@ -20,6 +20,8 @@ const METRICAS_HEADERS = ['ts', 'fecha', 'wa_id', 'evento', 'dur_ms', 'lock_ms',
 const METRICAS_MAX_FILAS = 20000; // al pasarse, se borran las 10000 más viejas
 // Llamadas que arrancan un turno (la respuesta normal al paciente). Todo lo demás dentro del turno es un ajuste o reintento.
 const MET_TURNO = ['conversación', 'cambio de tema', 'bloque', 'camino', 'abierta']; // 'abierta' es el turno con Sonnet por IA_ABIERTAS: es la respuesta, no un ajuste
+/** ¿Es el turno de charla (no un ajuste)? Desde la 1.9.393 la abierta lleva el motivo: abierta_tarde, abierta_varios, abierta_larga, abierta_lista, abierta_corta. */
+function metEsTurno_(rol) { return MET_TURNO.indexOf(rol) >= 0 || /^abierta_/.test(String(rol || '')); }
 /** Registros de la hoja Errores que no son errores: cómo se cargó un bloque, preguntas repetidas (tienen su tabla), avisos de urgencia frenados. No suman en "errores". */
 const MET_NO_ERROR = /^(bloque_|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden|otro_paciente_nombre|nuevo_paciente_diferido|turno_sin_saber)/;
 
@@ -68,8 +70,8 @@ function metricasInforme() {
     return { ts: Number(r[0]), wa: String(r[1] || ''), usd: Number(r[4]) || 0, ok: r[5] === 'ok', mod: /sonnet/i.test(mod) ? 'sonnet' : /opus/i.test(mod) ? 'opus' : /haiku/i.test(mod) ? 'haiku' : 'otro',
       cw: Number(r[10]) || 0, tin: Number(r[2]) || 0, rol: String(r[11] || '(sin rol)').trim() || '(sin rol)', dia: Utilities.formatDate(new Date(Number(r[0])), TZ, 'yyyy-MM-dd') };
   });
-  const tipoRol = function (rol) { return MET_TURNO.indexOf(rol) >= 0 ? 'turno' : rol === 'resumen' ? 'mail al equipo' : rol === 'hub' ? 'hub' : rol === 'escalado' ? 'escalada a modelo mayor' : /^respaldo/.test(rol) ? 'respaldo (falló el modelo)' : 'ajuste o reintento'; };
-  const turnos = L.filter(function (x) { return MET_TURNO.indexOf(x.rol) >= 0; }).length;
+  const tipoRol = function (rol) { return metEsTurno_(rol) ? 'turno' : rol === 'resumen' ? 'mail al equipo' : rol === 'hub' ? 'hub' : rol === 'escalado' ? 'escalada a modelo mayor' : /^respaldo/.test(rol) ? 'respaldo (falló el modelo)' : 'ajuste o reintento'; };
+  const turnos = L.filter(function (x) { return metEsTurno_(x.rol); }).length;
   const usdTot = L.reduce(function (a, x) { return a + x.usd; }, 0);
   const R = {};
   L.forEach(function (x) {
@@ -87,7 +89,7 @@ function metricasInforme() {
   const C = {};
   L.forEach(function (x) {
     const o = C[x.wa] = C[x.wa] || { turnos: 0, n: 0, usd: 0, aj: 0, ajR: {}, mayor: 0, desde: x.ts, hasta: x.ts };
-    o.n++; o.usd += x.usd; if (MET_TURNO.indexOf(x.rol) >= 0) o.turnos++; else if (tipoRol(x.rol) !== 'mail al equipo' && tipoRol(x.rol) !== 'hub') { o.aj++; o.ajR[x.rol] = (o.ajR[x.rol] || 0) + 1; }
+    o.n++; o.usd += x.usd; if (metEsTurno_(x.rol)) o.turnos++; else if (tipoRol(x.rol) !== 'mail al equipo' && tipoRol(x.rol) !== 'hub') { o.aj++; o.ajR[x.rol] = (o.ajR[x.rol] || 0) + 1; }
     if (x.mod === 'sonnet' || x.mod === 'opus') o.mayor++;
     o.desde = Math.min(o.desde, x.ts); o.hasta = Math.max(o.hasta, x.ts);
   });
@@ -100,7 +102,7 @@ function metricasInforme() {
 
   // ---------- por día ----------
   const D = {};
-  L.forEach(function (x) { const o = D[x.dia] = D[x.dia] || { chats: {}, turnos: 0, n: 0, usd: 0, mayor: 0 }; o.chats[x.wa] = 1; o.n++; o.usd += x.usd; if (MET_TURNO.indexOf(x.rol) >= 0) o.turnos++; if (x.mod === 'sonnet' || x.mod === 'opus') o.mayor += x.usd; });
+  L.forEach(function (x) { const o = D[x.dia] = D[x.dia] || { chats: {}, turnos: 0, n: 0, usd: 0, mayor: 0 }; o.chats[x.wa] = 1; o.n++; o.usd += x.usd; if (metEsTurno_(x.rol)) o.turnos++; if (x.mod === 'sonnet' || x.mod === 'opus') o.mayor += x.usd; });
   const filasDia = [['fecha', 'chats', 'turnos', 'llamadas', 'US$', 'US$ por turno', '% del gasto en sonnet/opus']];
   Object.keys(D).sort().forEach(function (k) { const o = D[k]; filasDia.push([k, Object.keys(o.chats).length, o.turnos, o.n, metUsd_(o.usd), o.turnos ? metUsd_(o.usd / o.turnos) : '', metPct_(o.mayor, o.usd)]); });
 
@@ -147,9 +149,10 @@ function metricasInforme() {
     if (tipoRol(k) === 'ajuste o reintento' && (cada >= 8 || o.usd / Math.max(usdTot, 1e-9) >= 0.08)) senales.push('"' + k + '" pasa en ' + Math.round(cada) + ' de cada 100 turnos y se lleva el ' + metPct_(o.usd, usdTot) + ' del gasto: el modelo no está haciendo bien eso a la primera. Revisar la regla o la instrucción que lo causa.');
     if (/^respaldo/.test(k) && o.n >= 3) senales.push('"' + k + '": el modelo principal falló ' + o.n + ' veces. Mirar en la hoja IA el detalle de los errores.');
   });
-  if (R['abierta'] && usdTot && R['abierta'].usd / usdTot >= 0.3) { // no es un ajuste: es Sonnet contestando a propósito (IA_ABIERTAS). Antes salía como "el modelo no lo hace bien a la primera"
+  const abT = { n: 0, usd: 0 }; Object.keys(R).forEach(function (k) { if (/^abierta/.test(k)) { abT.n += R[k].n; abT.usd += R[k].usd; } }); // todas las abiertas juntas (cada motivo figura aparte en Metricas_rol)
+  if (abT.usd && usdTot && abT.usd / usdTot >= 0.3) { // no es un ajuste: es Sonnet contestando a propósito (IA_ABIERTAS). Antes salía como "el modelo no lo hace bien a la primera"
     const modoAb = String(prop_('IA_ABIERTAS') || '').trim() || '(sin valor)';
-    senales.push('"abierta" (respuestas sin botones contestadas con Sonnet, IA_ABIERTAS = ' + modoAb + ') se lleva el ' + metPct_(R['abierta'].usd, usdTot) + ' del gasto de IA. Es por configuración, no una falla. Para bajarlo: MODELO_ABIERTA = haiku, solo después de que examenHaiku10 apruebe la charla.');
+    senales.push('"abierta" (respuestas sin botones contestadas con Sonnet, IA_ABIERTAS = ' + modoAb + ') se lleva el ' + metPct_(abT.usd, usdTot) + ' del gasto de IA. Es por configuración, no una falla. En Metricas_rol figura por motivo (abierta_varios, abierta_larga, abierta_lista...): para bajarlo, MODELO_ABIERTA_<MOTIVO> = haiku en el que más gaste, después de probarlo con el examen.');
   }
   if (R['escalado'] && turnos && R['escalado'].n / turnos > 0.05) senales.push('Escaladas a Sonnet en el ' + metPct_(R['escalado'].n, turnos) + ' de los turnos: revisar si son cambios de tema reales (hoja Metricas_chats).');
   if (usdTot && usdMayor / usdTot > 0.6) senales.push('Más del 60% del gasto se va en Sonnet/Opus: ver en Metricas_rol qué roles los usan.');

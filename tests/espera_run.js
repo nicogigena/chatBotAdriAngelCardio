@@ -17,7 +17,7 @@ eq(sv({tipo:'text',texto:'No tuve ninguna enfermedad'},'¿Tuvo alguna enfermedad
 eq(sv({tipo:'text',texto:'Varias'},'¿Tuvo alguna operación?'),true,'varias');
 // respuestaAbierta_ + iaModeloTurno_
 ctx.__m=null; const ab=m=>{ctx.__m=m; return vm.runInContext('respuestaAbierta_(__m)',ctx);};
-eq(ab([{role:'assistant',content:'Gracias. ¿Tuvo alguna enfermedad, como presión alta, diabetes, colesterol o problemas del corazón?'},{role:'user',content:'No, nada'}]),{dificil:false},'abierta simple');
+eq(ab([{role:'assistant',content:'Gracias. ¿Tuvo alguna enfermedad, como presión alta, diabetes, colesterol o problemas del corazón?'},{role:'user',content:'No, nada'}]),{dificil:false,motivo:'corta'},'abierta simple (1.9.393: con el motivo)');
 eq(ab([{role:'assistant',content:'¿Toma algún medicamento todos los días? [No tomo | Tomo]'},{role:'user',content:'Tomo'}]),null,'con botones: no');
 eq(ab([{role:'assistant',content:'¿Tuvo alguna enfermedad?'},{role:'user',content:'Noster D, Colmibe 20/10'}]).dificil,true,'lista con números: difícil');
 vm.runInContext(`gastoMes_=function(){return __g;}; faltantes_=function(){return [];}; pedidoSinCamino_=function(){return {};};`,ctx);

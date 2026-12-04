@@ -35,6 +35,9 @@
  *   AUDIO_MAX_KB    tamaño máximo de un audio para transcribirlo, en KB (por defecto 1500, unos 15 minutos)
  *   ESPERA_LARGA_SEG segundos que espera cuando el mensaje anuncia que sigue ("Tomo", "sí" a una pregunta abierta, "un momento", mensaje cortado); 20 por defecto, entre 10 y 30
  *   IA_ABIERTAS     siempre (por defecto) | dificiles | off: modelo mayor (IA_ABIERTAS_MODELO, sonnet) para las respuestas a preguntas sin botones
+ *                   El rol lleva el motivo (abierta_varios, abierta_larga, abierta_lista, abierta_tarde, abierta_repregunta, abierta_corta): MODELO_ABIERTA_<MOTIVO> o MODELO_ABIERTA = haiku
+ *   IA_BLOQUES      sonnet (por defecto, también si se borra) | off: modelo mayor para la respuesta a la pregunta abierta de cada bloque de la ficha, una vez por bloque
+ *   IA_CAMINO       sonnet (por defecto, también si se borra) | off: modelo mayor para arrancar lo que pidió antes de identificarse, una vez por charla
  *   ESPERA_CONS_SEG segundos que espera antes de contestar a quien todavía no aceptó el uso de datos; cada mensaje reinicia la espera (por defecto 20, entre 5 y 30)
  *   MAILLOG_DIAS     días que se guarda el mail de cada solicitud para reenviarlo desde el hub (por defecto 60)
  *   CORTESIA_SIN_RESPUESTA "no" para que el bot conteste los "gracias" y "ok" después de un trámite cerrado (por defecto no los contesta: cada respuesta se cobra)
@@ -67,7 +70,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.392';
+const BOT_VERSION = '1.9.393';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -236,16 +239,7 @@ function iaModeloTurno_(c, cat, msgs) {
   const t = String(c.tramite || '');
   // Pidió algo antes de dar sus datos y ya está identificado: arrancar ese trámite (el camino) lo hace el modelo mayor, una vez. En los exámenes Haiku preguntaba "¿en qué le puedo ayudar?" (IA_CAMINO=off lo apaga)
   try { const mC = mayorDe('IA_CAMINO'); if (mC && !t && pedidoSinCamino_(c, cat, msgs).antes) { c._rolModelo = 'camino'; return mC; } } catch (e) {}
-  // Contesta una pregunta abierta (sin botones): la interpreta el modelo mayor, que entiende mejor las respuestas libres y evita volver a preguntar.
-  // IA_ABIERTAS: siempre (por defecto) | dificiles (solo respuestas largas, listas, tardías o después de un "no entendí") | off.
-  // Con el gasto del mes arriba del 75% del tope vuelve a Haiku, así la IA no se apaga antes de fin de mes.
-  try {
-    const modoA = String(prop_('IA_ABIERTAS') || 'siempre').toLowerCase().trim(), mA = mayorDe('IA_ABIERTAS_MODELO');
-    if (mA && modoA !== 'off' && modoA !== 'no' && gastoMes_() < topeMes_() * 0.75) {
-      const ab = respuestaAbierta_(msgs);
-      if (ab && (modoA !== 'dificiles' || ab.dificil)) { c._rolModelo = 'abierta'; return mA; }
-    }
-  } catch (e) {}
+  // (va antes que las abiertas: así figura como 'bloque' en Metricas_rol y un MODELO_ABIERTA_* = haiku no lo manda a Haiku)
   // Las respuestas libres que hay que repartir en varios campos (alimentación, antecedentes familiares, vacunas) las interpreta el modelo mayor: Haiku las anotaba mal (IA_BLOQUES=off lo apaga, aparte de IA_CAMBIO)
   const mB = mayorDe('IA_BLOQUES');
   if (mB && t && cat[t] && (t === 'primera_vez' || t === FICHA_T)) {
@@ -258,6 +252,16 @@ function iaModeloTurno_(c, cat, msgs) {
       }
     } catch (e) {}
   }
+  // Contesta una pregunta abierta (sin botones): la interpreta el modelo mayor, que entiende mejor las respuestas libres y evita volver a preguntar.
+  // IA_ABIERTAS: siempre (por defecto) | dificiles (solo respuestas largas, listas, tardías o después de un "no entendí") | off.
+  // Con el gasto del mes arriba del 75% del tope vuelve a Haiku, así la IA no se apaga antes de fin de mes.
+  try {
+    const modoA = String(prop_('IA_ABIERTAS') || 'siempre').toLowerCase().trim(), mA = mayorDe('IA_ABIERTAS_MODELO');
+    if (mA && modoA !== 'off' && modoA !== 'no' && gastoMes_() < topeMes_() * 0.75) {
+      const ab = respuestaAbierta_(msgs);
+      if (ab && (modoA !== 'dificiles' || ab.dificil)) { c._rolModelo = 'abierta_' + ab.motivo; return mA; }
+    }
+  } catch (e) {}
   if (k === 'off' || k === 'no' || !IA_MODELOS[k] || IA_MODELOS[k].id === base.id) return base;
   try { const dj = datos_(c); juntoSesion_(dj, c); if (t && cat[t] && dj._junto && dj._junto[t] === 'pedido') return String(prop_('JUNTO_MODELO') || 'haiku').toLowerCase() === 'sonnet' ? IA_MODELOS[k] : base; } catch (e) {} // contó todo el pedido junto: por defecto lo reparte Haiku (ya lo hacía bien); con JUNTO_MODELO=sonnet, el modelo mayor
   if (!t || !cat[t] || !(Number(c.ia_turnos) > 0)) return base;
@@ -297,12 +301,13 @@ function respuestaAbierta_(msgs) {
   if (q.indexOf('?') < 0 || RE_CON_BOTONES.test(q)) return null;
   const txt = String(u.content).replace(/^\[[^\]]*\]\s*/, '').trim(), pal = txt.split(/\s+/).filter(String).length;
   const separadores = (txt.match(/[,;]/g) || []).length + (txt.match(/\s(y|e)\s/gi) || []).length;
-  const dificil = /^\[escrito antes de leer/.test(String(u.content)) // lo escribió antes de leer la pregunta: puede ser la respuesta de la anterior
-    || /no entend|no me qued[oó] claro|disculpe/i.test(q)            // el bot ya tuvo que repreguntar
-    || /\n/.test(txt)                                                 // mandó varios mensajes seguidos
-    || pal >= 8                                                       // contó algo largo ("me operaron de la vesícula hace 10 años")
-    || (separadores >= 1 && pal >= 4);                                // una lista ("presión alta y diabetes", "Noster D, Colmibe 20/10")
-  return { dificil: dificil };
+  // El motivo va en el nombre del rol (abierta_tarde, abierta_varios...): Metricas_rol dice cuánto pesa cada uno y MODELO_ABIERTA_<MOTIVO> elige el modelo de cada uno
+  const motivo = /^\[escrito antes de leer/.test(String(u.content)) ? 'tarde' // lo escribió antes de leer la pregunta: puede ser la respuesta de la anterior
+    : /no entend|no me qued[oó] claro|disculpe/i.test(q) ? 'repregunta'     // el bot ya tuvo que repreguntar
+    : /\n/.test(txt) ? 'varios'                                             // mandó varios mensajes seguidos
+    : pal >= 8 ? 'larga'                                                    // contó algo largo ("me operaron de la vesícula hace 10 años")
+    : (separadores >= 1 && pal >= 4) ? 'lista' : '';                        // una lista ("presión alta y diabetes", "Noster D, Colmibe 20/10")
+  return { dificil: !!motivo, motivo: motivo || 'corta' };
 }
 
 /* ===================== Configuración inicial ===================== */
@@ -405,7 +410,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -2554,7 +2559,8 @@ function modeloPara_(rol, mod) {
   if (EX_MODELO_FORZADO) return EX_MODELO_FORZADO;
   const k = 'MODELO_' + norm_(String(rol || '')).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   if (k === 'MODELO_') return mod;
-  const v = String(prop_(k) || '').toLowerCase().trim();
+  let v = String(prop_(k) || '').toLowerCase().trim();
+  if (!v && /^MODELO_ABIERTA_/.test(k)) v = String(prop_('MODELO_ABIERTA') || '').toLowerCase().trim(); // MODELO_ABIERTA vale para todos los motivos (abierta_varios, abierta_larga...)
   return IA_MODELOS[v] || mod;
 }
 function iaLlamar_(wa, mod, system, tools, msgs, rol) {
