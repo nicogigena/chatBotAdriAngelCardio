@@ -48,4 +48,23 @@ eq(/^Perfecto, gracias\. Le cuento que en este momento la agenda[\s\S]*última s
 eq(/más de un mes|1 o 2 semanas/.test(o),false,'sin las demoras que inventó');
 o=pregunta('','¿Prefiere que la atención sea virtual o presencial?');
 eq(/\[Virtual\|En el consultorio\]/.test(o) && !/agenda 2027/.test(o),true,'sin la pausa: como siempre');
+// 1.9.409, caso real (anonimizado): después de la receta siguió el turno de primera vez en cola (ficha completa). Contestó "Ya tengo turno" y "El 18 de
+// diciembre": el bot le repitió la pregunta de la pausa, y a la media hora le mandó "puede seguir completando la ficha", con la ficha completa.
+const PAUSA=R(`txt_('turnos_pausa_modalidad')`);
+const idF=Object.assign({},id,{atendido_dra:'no',ficha_clinica:'si (bot 01/12/2026)'});
+const conHist=(hist,resp)=>{ R(`__P.TURNOS_PRESENCIALES='no'; __env.length=0; iaHistorial_=function(){return ${JSON.stringify(hist)};};
+  C={c:{wa_id:'5491100000011',estado:'bot',consentimiento:'si',tramite:'primera_vez',datos:${JSON.stringify(JSON.stringify({identificacion:idF,primera_vez:{}}))},pendientes:'',ia_turnos:3,sesion_ts:1}};
+  __resp.length=0; __resp.push(${JSON.stringify(resp)}); pasoIA_(C);`);
+  return R(`__env.map(function(p){return p.text?p.text.body:(p.interactive?p.interactive.body.text:'');}).join(' || ')`); };
+o=conHist([{role:'assistant',content:PAUSA},{role:'user',content:'Ya tengo turno'},{role:'user',content:'El 18 de diciembre'}],{respuesta:PAUSA,tramite:'primera_vez',datos:{},listo:false,derivar:false,pedidos:[],notas_ficha:''});
+eq([o,R('C.c.tramite'),R('JSON.parse(C.c.datos)._turno_dado')],['Perfecto, gracias por avisar. Entonces no le pido otro turno: queda el que ya tiene.','','Ya tengo turno \n El 18 de diciembre'.replace(/\s+/g,' ')],'el caso real: ya tiene turno, no se le pide otro ni se repite la pregunta');
+o=conHist([{role:'assistant',content:PAUSA},{role:'user',content:'no sé, qué me conviene?'}],{respuesta:'Si quiere atenderse en diciembre, le conviene el virtual. ¿Le sirve?',tramite:'primera_vez',datos:{},listo:false,derivar:false,pedidos:[],notas_ficha:'',pregunta_campo:'modalidad'});
+eq(o.indexOf(PAUSA)<0 && /le conviene el virtual/.test(o),true,'si ya se le mandó la pregunta de la pausa, no se repite tal cual: contesta la IA');
+o=conHist([{role:'assistant',content:PAUSA},{role:'user',content:'Quiero cambiar el turno que tengo'}],{respuesta:'¿Para qué fecha lo tiene?',tramite:'primera_vez',datos:{},listo:false,derivar:false,pedidos:[],notas_ficha:''});
+eq(R('C.c.tramite'),'primera_vez','si quiere cambiarlo, sigue la charla');
+// la pausa de la ficha a la media hora: solo si falta la ficha
+R(`var __now=Date.now(); var cP={estado:'bot',consentimiento:'si',tramite:'primera_vez',ultimo_texto:'Bot: x',ultimo_in_ts:__now-40*60000,datos:${JSON.stringify(JSON.stringify({identificacion:idF,primera_vez:{}}))}};`);
+eq(R(`pausaChat_(cP,2,null,__now,true)`),false,'ficha completa, solo falta el turno: no se manda "puede seguir completando la ficha"');
+R(`cP.datos=${JSON.stringify(JSON.stringify({identificacion:Object.assign({},id,{atendido_dra:'no'}),primera_vez:{sexo:'Femenino'}}))}; delete cP._datos;`);
+eq(R(`pausaChat_(cP,2,null,__now,true)`),true,'ficha a medias: como siempre');
 console.log(ok+' ok, '+f+' fallas');

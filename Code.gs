@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.408';
+const BOT_VERSION = '1.9.409';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -127,6 +127,7 @@ const TXT = {
   encuesta_costo_gracias: 'Muchas gracias, lo vamos a tener en cuenta.',
   seguir_ficha: 'Tenemos que seguir con la ficha, es un requisito de la Dra. que sus pacientes la tengan completa. ¿Seguimos?',
   turno_aviso_ficha: 'Gracias por avisar. Para su consulta, la doctora necesita tener su ficha clínica completa: es obligatoria. Le hago unas preguntas sobre su salud y cómo vive.',
+  turno_ya_tiene: 'Perfecto, gracias por avisar. Entonces no le pido otro turno: queda el que ya tiene.',
   turno_aviso_ok: 'Gracias por avisar. Su ficha ya está completa, así que la doctora la va a tener para la consulta. ¿Necesita algo más?',
   ficha_lista_turno: 'Muchas gracias, ya completamos su ficha. La doctora la va a tener para su consulta. Cualquier cosa que necesite, Pablo y Natalia, del equipo, están para ayudarlo por este chat.',
   recordatorio_receta: 'Le recuerdo que todavía no le mandé la solicitud de recetas a Natalia: me faltan los datos que le pregunté arriba. En cuanto me los pase, se la mando.',
@@ -2915,6 +2916,7 @@ function prepararFicha_(c, cat, fp, espera) {
 
 function avisoTurno_(ctx, cat, msgs) {
   const c = ctx.c, d = datos_(c);
+  if (esTurno_(c.tramite)) return avisoTurnoEnCurso_(ctx, cat, msgs);
   if (c.tramite || !cat[FICHA_T] || faltantes_(cat, d, '').length) return false;
   const ses = String(c.sesion_ts || '1');
   if (d._aviso_turno === ses) return false;
@@ -2935,6 +2937,30 @@ function avisoTurno_(ctx, cat, msgs) {
   botText_(ctx, txt_('turno_aviso_ficha'));
   c._ctxExtra = ['- Avisó que ya tiene turno con la Dra. Angel y el sistema ya le dijo que para la consulta la ficha clínica es obligatoria. No lo repitas, no hables de pedir turno ni preguntes si ya se atendió: hacé solo la primera pregunta de la ficha.'];
   return 'ficha';
+}
+
+/** Con el pedido de turno en curso (y la ficha ya completa) avisa que YA tiene turno: no se le pide otro. Caso real: al cerrar la receta el bot siguió con
+ *  el turno de primera vez que estaba en cola, la paciente contestó "Ya tengo turno" y "El 18 de diciembre", y el bot le repitió la pregunta de la
+ *  modalidad. Solo lo que escribió después del último mensaje del bot, y si no pide cambiarlo ni cancelarlo (eso sigue con la IA). */
+function avisoTurnoEnCurso_(ctx, cat, msgs) {
+  const c = ctx.c, d = datos_(c), t = c.tramite, ses = String(c.sesion_ts || '1');
+  if (d._aviso_turno === ses) return false;
+  const fx = faltantes_(cat, d, t)[0];
+  if (fx && fx.tramite === t && !/turno/i.test(String(fx.f.tramo || ''))) return false; // todavía está en la ficha: eso lo maneja la charla
+  const ms = msgs || [];
+  let i = ms.length - 1; while (i >= 0 && ms[i].role === 'user') i--;
+  const u = ms.slice(i + 1).map(function (x) { return typeof x.content === 'string' ? x.content : ''; }).join(' \n ');
+  const n = norm_(u);
+  if (!RE_AVISO_TURNO.test(n) || RE_PIDE_TURNO.test(n)) return false;
+  d._aviso_turno = ses; d._turno_dado = short_(u.replace(/\s+/g, ' '), 200);
+  delete d[t];
+  c.tramite = '';
+  try { c.pendientes = JSON.stringify(pendientesList_(c).filter(function (x) { return !esTurno_(x); })); if (c.pendientes === '[]') c.pendientes = ''; } catch (e) {}
+  c.nota = 'turno_ya_tiene';
+  c.datos = JSON.stringify(d); delete c._datos;
+  logError_(c.wa_id, 'turno_ya_tiene', t, short_(u, 200));
+  botText_(ctx, txt_('turno_ya_tiene'));
+  return true;
 }
 
 function systemIA_(c, cat) {
@@ -3751,7 +3777,8 @@ function pasoIA_(ctx) {
     }
     // Presenciales en pausa: la pregunta de la modalidad va siempre con el texto de la pausa, también en control. La regla está en el prompt, pero la IA
     // a veces armaba la suya ("¿prefiere virtual o presencial? ... el presencial hoy tarda más de un mes") y el paciente elegía un presencial que no hay.
-    if (respuesta && !r.listo && !r.derivar && !pv && presencialPausa_() && esTurno_(c.tramite) && respuesta.indexOf(txt_('turnos_pausa_modalidad')) < 0) {
+    const ultPausa = (msgs.filter(function (x) { return x.role === 'assistant'; }).map(function (x) { return typeof x.content === 'string' ? x.content : ''; }).pop() || '').indexOf(txt_('turnos_pausa_modalidad')) >= 0; // ya se la mandó: no se repite tal cual
+    if (respuesta && !r.listo && !r.derivar && !pv && !ultPausa && presencialPausa_() && esTurno_(c.tramite) && respuesta.indexOf(txt_('turnos_pausa_modalidad')) < 0) {
       const fP = faltantes_(cat, datos_(c), c.tramite)[0];
       if (fP && fP.f.campo === 'modalidad' && (r.pregunta_campo === 'modalidad' || /\b(presencial|virtual|consultorio|en persona)\b/i.test(respuesta))) {
         const antes = String(respuesta).split(/\s*\|\|\s*|(?<=[.!?])\s+/).filter(function (o) { return o && !/\?/.test(o) && !/presencial|virtual|consultorio|en persona|demora|semana|\bmes\b/i.test(o); }).join(' ').trim();
@@ -6646,6 +6673,8 @@ function pausaChat_(c, row, sh, now, soloMirar) {
   if (!String(c.ultimo_texto || '').startsWith('Bot: ')) return false; // la última palabra la tiene el paciente
   const inTs = Number(c.ultimo_in_ts) || 0, recTs = Number(c.recordatorio_ts) || 0, gap = now - inTs;
   if (!inTs || recTs >= inTs || gap < 30 * 60 * 1000 || gap > 23 * 3600 * 1000) return false;
+  // Con la ficha completa solo falta el turno: "puede seguir completando la ficha" no tenía sentido (caso real, después de la pregunta de la modalidad)
+  try { const catP = catalogo_(), fF = catP.primera_vez ? faltantes_(catP, datos_(c), 'primera_vez')[0] : null; if (catP.primera_vez && (!fF || /turno/i.test(String(fF.f.tramo || '')))) return false; } catch (e) {}
   if (soloMirar) return true;
   if (!botText_({ c: c, row: row, sh: sh }, txt_('pausa_ficha'))) return true;
   c.recordatorio_ts = now;
