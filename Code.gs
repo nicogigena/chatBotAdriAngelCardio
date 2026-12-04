@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.403';
+const BOT_VERSION = '1.9.404';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4463,6 +4463,38 @@ function rcEjemplo_(it) {
 /** El mismo remedio: comparten marca o droga y tienen los mismos mg (o a uno le faltan). "Neuryl (clonazepam) 0,25 mg" y "Clonazepam 0,25 mg" sí; clonazepam 0,5 y 2 mg no. */
 /** Nombres de todos los días que son otro remedio de la lista: "T4" es levotiroxina (el paciente escribe "T4" y la receta dice "Levotiroxina"). */
 const RC_ALIAS = { t4: 'levotiroxina', eutirox: 'levotiroxina', rivotril: 'clonazepam', clonagin: 'clonazepam', alplax: 'alprazolam', tranquinal: 'alprazolam', sinlip: 'rosuvastatina', losacor: 'losartan', glucophage: 'metformina', sintrom: 'acenocumarol' };
+/** Al elegir los 5 de la lista o corregirla: el paciente nombra cada remedio con sus palabras ("Dapaglifosina", "Entresto 50mg (sacubitril-valsartan)",
+ *  "Espirinolactona 25mg"). Antes la IA los devolvía como remedios nuevos y la lista pasaba de 8 a 8 otra vez, con repetidos. */
+const RC_ELEGIR5 = 'Se le pidió elegir hasta 5 remedios de la lista. Si nombra los que necesita, devolvé SOLO esos; si nombra los que saca, devolvé los demás. ' +
+  'Si nombra uno que ya está en la lista con otro nombre (marca o droga, o mal escrito) u otros mg, es el mismo remedio: devolvelo una sola vez, con los mg y la dosis que dice ahora.';
+/** El remedio de la lista que corresponde a uno que nombró el paciente: el mismo nombre, el mismo remedio con los mismos mg, la misma droga, o el nombre
+ *  con un error de tipeo. Primero con los mismos mg (Furosemida 40 y Furosemida 20 son dos), después sin mirar los mg. */
+function rcViejoDe_(lista, it, usados) {
+  const libres = (lista || []).filter(function (v) { return (usados || []).indexOf(v) < 0; });
+  if (!libres.length) return null;
+  const pc = function (x) { return x.principio ? rcPrinClave_(x.principio) : ''; };
+  const pal = function (x) { return norm_(String(x.droga || '') + ' ' + (x.generico || '')).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 5 && !/^\d/.test(w); }); };
+  const parecido = function (a, b) {
+    const pa = pal(a), pb = pal(b);
+    if (typeof medFon_ !== 'function' || typeof medDist_ !== 'function') return false;
+    return pa.some(function (w) { const fw = medFon_(w); return pb.some(function (v) { const fv = medFon_(v); const tol = Math.min(fw.length, fv.length) >= 9 ? 2 : 1; return fw === fv || medDist_(fw, fv, tol) <= tol; }); }); // más estricto que el catálogo: Losartán y Valsartán no son el mismo
+  };
+  const exacto = libres.filter(function (v) { return norm_(v.droga) === norm_(it.droga); })[0];
+  if (exacto) return exacto;
+  const mismo = libres.filter(function (v) { return rcMismo_(v, it); })[0];
+  if (mismo) return mismo;
+  const mgN = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
+  const uno = function (cs) { // varios candidatos: el de los mismos mg; si no, el primero solo si son todos la misma droga (dos dosis de la espironolactona)
+    if (cs.length <= 1) return cs[0] || null;
+    const m = cs.filter(function (v) { return mgN(v) && mgN(v) === mgN(it); });
+    if (m.length) return m[0];
+    const k = cs.map(function (v) { return pc(v) || norm_(v.droga); });
+    return k.every(function (x) { return x === k[0]; }) ? cs[0] : null;
+  };
+  const dr = libres.filter(function (v) { return pc(v) && pc(it) && pc(v) === pc(it); });
+  if (dr.length) return uno(dr);
+  return uno(libres.filter(function (v) { return parecido(v, it) || (v.principio && parecido({ droga: v.principio }, it)); }));
+}
 function rcMismo_(a, b) {
   const pal = function (n) { const ws = norm_(n).split(/[^a-z0-9]+/); return ws.concat(ws.map(function (w) { return RC_ALIAS[w] || ''; })).filter(function (w) { return w.length >= 4 && !/^\d/.test(w); }); };
   const pa = pal(a.droga + ' ' + (a.principio || '')), pb = pal(b.droga + ' ' + (b.principio || ''));
@@ -5223,6 +5255,7 @@ function rcAtendido_(c) { const d = datos_(c); return /^s[ií]/i.test(String((d.
 function rcResumen_(ctx, st, prefijo) {
   st.paso = 'final';
   const vistos = {}; st.lista = st.lista.filter(function (it) { const k = norm_(rcTexto_(it)); if (vistos[k]) return false; vistos[k] = 1; return true; }); // dos iguales: uno solo
+  try { rcUnirMismaDroga_(st.lista); } catch (e) { console.error('unir: ' + e); } // la misma droga con otro nombre (marca y droga) que llegó al corregir la lista
   const lista = st.lista.map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it); }).join('\n');
   if (st.lista.length > 5 && !rcAtendido_(ctx.c) && (Number(st.cincoN) || 0) < 2) { // sin atención con la Dra.: hasta 5, que elija cuáles (dos veces; después pasa igual y Natalia lo ve)
     st.cincoN = (Number(st.cincoN) || 0) + 1; st.paso = 'corregir_lista';
@@ -5524,12 +5557,19 @@ function recetaChatPaso_(ctx, texto, foto) {
       if (d1) { it1.por_dia = d1[1]; if (it1.cajas_auto || !c1) { const cm = rcCajasMes_(it1); if (cm && !c1) it1.cajas = cm; } cb = true; }
       if (cb) { rcResumen_(ctx, st); return true; }
     }
-    const r = rcIA_(c, 'lista', texto, st.lista);
+    const elige = paso === 'corregir_lista' && !!st.cincoN;
+    const r = rcIA_(c, 'lista', (elige ? RC_ELEGIR5 + '\n' : '') + texto, st.lista);
     if (r.otra_cosa || !Array.isArray(r.items)) return false;
     const nueva = r.items.map(rcLimpio_).filter(function (it) { return it.droga; });
+    const usados = [];
     nueva.forEach(function (it) { // lo que la IA no devuelve (foto, quién lo indicó, si es nuevo) se conserva: antes, corregir la lista volvía a preguntar todo
-      const viejo = st.lista.filter(function (v) { return norm_(v.droga) === norm_(it.droga) || rcMismo_(v, it); })[0];
+      if (typeof medCompletar_ === 'function') { try { medCompletar_(it); } catch (e) {} } // la droga del catálogo: "Entresto" es sacubitrilo + valsartán
+      const viejo = rcViejoDe_(st.lista, it, usados);
       if (!viejo) return;
+      usados.push(viejo); it._viejo = st.lista.indexOf(viejo);
+      // Es uno de la lista: queda su nombre (el paciente escribe "Dapaglifosina" o la marca) y lo que ya se había preguntado no se vuelve a preguntar
+      it.droga = viejo.droga;
+      ['_pq', '_pxc', '_pmg', 'cajas_auto', 'genFoto', 'mgDif', 'envase'].forEach(function (k) { if (viejo[k] != null && it[k] == null) it[k] = viejo[k]; });
       it.origen = viejo.origen;
       ['foto', 'foto_ind', 'indico'].forEach(function (k) { if (viejo[k] && !it[k]) it[k] = viejo[k]; });
       // Lo que ya estaba (aunque sea "no sabe") y la IA devolvió vacío se conserva: antes, "2 frascos de krytantek" volvía a preguntar cuántas pastillas trae la caja de otro
@@ -5539,10 +5579,14 @@ function recetaChatPaso_(ctx, texto, foto) {
     });
     // La IA devuelve la lista entera: si se olvidó de alguno y el paciente no pidió sacar nada, ese queda (antes desaparecía sin que lo pidiera)
     if (!(paso === 'corregir_lista' && st.cincoN) && !/\b(sac|saq|quit|borr|elimin|dej[eoa]|ya no|no (lo|la|los|las) (necesito|tomo|uso|quiero)|sin el|sin la|no va|no van|\w+ no\s*$)/.test(norm_(texto))) {
-      st.lista.forEach(function (v, i) { if (!nueva.some(function (it) { return norm_(it.droga) === norm_(v.droga) || rcMismo_(v, it); })) nueva.splice(Math.min(i, nueva.length), 0, v); });
+      st.lista.forEach(function (v, i) { if (usados.indexOf(v) < 0 && !nueva.some(function (it) { return norm_(it.droga) === norm_(v.droga) || rcMismo_(v, it); })) nueva.splice(Math.min(i, nueva.length), 0, v); });
     }
-    const incompleto = nueva.filter(function (it) { return rcFaltas_(it).length; });
-    st.lista = nueva.filter(function (it) { return !rcFaltas_(it).length; });
+    // Se vuelve a preguntar solo lo que falta y antes no faltaba (un remedio nuevo, o uno que cambió): elegir 5 de la lista preguntaba "cuántas
+    // pastillas trae la caja" de los 6 que quedaban, cuando ya se había pasado por eso (caso real: "Ya se lo dije muchas veces")
+    const nuevoFalta = function (it) { const v = it._viejo != null ? st.lista[it._viejo] : null, f = rcFaltas_(it); return v ? f.filter(function (k) { return rcFaltas_(v).indexOf(k) < 0; }) : f; };
+    const incompleto = nueva.filter(function (it) { return nuevoFalta(it).length; });
+    st.lista = nueva.filter(function (it) { return !nuevoFalta(it).length; });
+    nueva.forEach(function (it) { delete it._viejo; });
     if (incompleto.length) { st.cola = incompleto.concat(st.cola); st.paso = 'item'; rcSeguir_(ctx, st, 'Anoté el cambio.'); return true; }
     if (!st.lista.length) { st.paso = 'item'; rcGuardar_(c, st); botText_(ctx, 'La lista quedó vacía. Mándeme una foto de la caja o escríbame el nombre del remedio.'); return true; }
     rcResumen_(ctx, st);
