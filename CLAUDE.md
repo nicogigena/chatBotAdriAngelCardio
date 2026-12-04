@@ -52,7 +52,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 | `Hub.html` | El hub (HTML, CSS y JS en un solo archivo). Lo sirve `doGet`. |
 | `Medicamentos.gs` | Catálogo propio de remedios que aprende de las fotos, con búsqueda tolerante a errores de tipeo. |
 | `Metricas.gs` | Informes: autonomía del bot, gasto por rol de IA, mensajes de WhatsApp del día y proyección del mes. |
-| `Examen.gs` | Examen de la charla: Haiku contra Sonnet en unos 72 escenarios. |
+| `Examen.gs` | Examen de la charla: unos 117 escenarios contra la IA real. Entradas: `examenHaikuCompleto`, `examenComoBot`, `examenFallasConSonnet`, `examenFallasComoBot`. Desde la 1.9.389 en el repo, sin las corridas puntuales viejas (Opus, P1, T4/T5...). |
 | `ExamenModelos.gs` | Exámenes de 10 vueltas para decidir qué partes pasan a Haiku (ver la sección 8). |
 | `ExamenEvolucion.gs` | Examen de 5 vueltas, todo con Haiku, de los cambios de la 1.9.375 en adelante (recetas, sexo por el nombre y casos reales de la charla). Dice qué modelo atiende cada escenario hoy en producción. Se corre con `examenEvolucion`. No necesita `Examen.gs`. |
 | `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` | Charlas enteras de recetas con la IA real, sin WhatsApp. |
@@ -61,7 +61,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 | `config/*.csv` | Copias de las hojas Tramites, Reglas, Conocimiento, Textos, Respuestas y Config (sin datos de pacientes; en Config, mails, teléfonos, el id del número y la URL del hub van tapados). La fuente de verdad es la planilla: cuando se cambia una hoja, se actualiza la copia en el mismo commit. |
 | `tests/` | Pruebas en Node que corren fuera de Apps Script (ver la sección 12). |
 
-**Todavía no están en el repo:** `Examen.gs`, `ExamenRecetas.gs` y `ExamenRecetasNuevo.gs` (`ExamenModelos.gs` usa `exMsgs_` y `exEscenarios_`, que están en `Examen.gs`), e `Importar.gs`. Las pruebas que los cargan dan error de archivo no encontrado hasta que se suban.
+**Todavía no están en el repo:** `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs`. Las pruebas que los cargan dan error de archivo no encontrado hasta que se suban.
 
 **Versiones**
 - `BOT_VERSION` en `Code.gs` se sube **en cada cambio**: el tercer número (1.9.344 pasa a 1.9.345).
@@ -295,7 +295,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
 - **Bajar el consumo de `colaWebhook`** (90 min diarios de disparadores): corre cada minuto y tarda 2 a 3 s aunque no tenga nada, unos 60 min por día. Propuesto y aceptado en principio, pero Nico lo dejó para después: vía rápida que mira solo marcas de la caché antes de abrir la planilla, y `MAIL_CUENTA` sin leer Config cada 2 minutos. Si no alcanza, pasarlo a cada 2 minutos.
 - **Separar la hoja Mensajes por mes.** Nico lo quiere hacer, pero dijo "no lo hagamos aún" (2 de diciembre). No arrancarlo sin que lo pida.
-- Subir al repo `Examen.gs`, `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs` (los usan algunas pruebas).
+- Subir al repo `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs` (los usan algunas pruebas).
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
 
 **A confirmar con Nico**

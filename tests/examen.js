@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm');
 const code=fs.readFileSync(require('path').join(__dirname, '..', 'Code.gs'),'utf8')+'\n'+fs.readFileSync(require('path').join(__dirname, '..', 'Examen.gs'),'utf8');
 function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'&&t[i+1]=='"'){f+='"';i++;}else if(ch=='"')q=false;else f+=ch;}else if(ch=='"')q=true;else if(ch==','){r.push(f);f='';}else if(ch=='\n'){r.push(f);rows.push(r);r=[];f='';}else if(ch!='\r')f+=ch;}if(f||r.length){r.push(f);rows.push(r);}return rows;}
-const props={ANTHROPIC_KEY:'k',EX_MODELOS:'haiku,opus',EX_FILTRO:'haiku=X2,T2;opus=X2,T2',EX_REPETICIONES:'5'};const sheets={};
+const props={ANTHROPIC_KEY:'k',EX_MODELOS:'haiku,sonnet',EX_FILTRO:'haiku=X2,T2,D1;sonnet=X2,T2',EX_REPETICIONES:'5'};const sheets={};
 function mkSheet(name){const rows=[];return{name,rows,getLastRow:()=>rows.length,getRange:(r,c,nr,nc)=>({setValues:v=>{v.forEach((x,i)=>rows[r-1+i]=x);return {setFontWeight(){}}},getValues:()=>rows.slice(r-1,r-1+nr).map(x=>x.slice(0,nc)),setFontWeight(){}}),setFrozenRows(){},clear(){rows.length=0},setName(n){}};}
 let calls=0;
 const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
