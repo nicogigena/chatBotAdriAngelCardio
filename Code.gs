@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.400';
+const BOT_VERSION = '1.9.401';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4272,6 +4272,7 @@ function rcFotosSesion_(c) {
   v.forEach(function (r) { if (String(r[1]) === String(c.wa_id) && r[2] === 'in' && /^(image|document)$/.test(String(r[4])) && String(r[8] || '') && Number(r[0]) >= desde && out.indexOf(String(r[8])) < 0) out.push(String(r[8])); });
   return out.slice(-10);
 }
+const RC_SON_ESAS = /\b(necesito|quiero|pido|preciso)\b.{0,25}\b(est[aá]s|esas|estos|esos|las|los|todas|todos)(?![a-záéíóúñ]).{0,20}\b(recetas?|remedios?|medicamentos?|pastillas)\b|\b(son|eran) (esas|esos|est[aá]s|estos|todas|todos)(?![a-záéíóúñ])|\b(esas|esos|est[aá]s|estos) (son|nom[aá]s|solamente|solas?)\b/i; // "Necesito estas recetas", "son esas": la lista está completa
 const RC_LISTO_RE = /^\s*(listo|ya est[aá]|es todo|eso es todo|nada m[aá]s|ya (te |le )?mand[eé] todo|ya mand[eé]|termin[eé]|eso nom[aá]s|eso)\b/i;
 /** Lo que entendió de una foto, en una línea. */
 function rcLeidoTxt_(r) {
@@ -5304,12 +5305,17 @@ function recetaChatPaso_(ctx, texto, foto) {
     const listoAl = lin.length > 1 && ultL.length <= 30 && RC_LISTO_RE.test(ultL);
     if (!listoAl && RC_LISTO_RE.test(texto)) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
     const cuerpo = listoAl ? lin.slice(0, -1).join('\n') : texto;
+    // "Ok" o "gracias" con la lista ya empezada: el mensaje anterior ya pidió las fotos o el *Listo*, con el botón. Antes iba a la charla y la IA
+    // contestaba "Perfecto, sigo con lo que tengo…" (un mensaje cobrado que no agregaba nada). Se reacciona con 👍 (caso real, 4 de diciembre)
+    if ((st.adjs || []).length && soloCortesia_(texto, true)) { reaccionCortesia_(c); return true; }
     const r = rcIA_(c, 'item', cuerpo, null);
     const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, cuerpo); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
     if (r.termino || listoAl) {
       if (its.length && !r.otra_cosa) st.adjs = (st.adjs || []).concat([{ m: '', tipo: 'texto', medico: '', items: its }]); // lo que escribió junto con el "listo" también va
       if ((st.adjs || []).length) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
     }
+    // "Necesito estas recetas" después de la lista es su "Listo": antes iba a la charla, que contestaba "Natalia le va a preparar las recetas" sin haber cerrado la lista
+    if (!its.length && !r.otra_cosa && (st.adjs || []).length && RC_SON_ESAS.test(texto)) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
     if (!its.length || r.otra_cosa) return false;
     // "Las gotas del glaucoma se llaman Krytantek": le pone nombre a uno que ya escribió, no es otro remedio (antes quedaban los dos)
     if (its.length === 1 && /se llama|se llaman|el nombre|la marca|\bes (el|la)\b|\bson (las|los)\b/i.test(texto)) {
