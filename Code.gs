@@ -38,6 +38,7 @@
  *   ESPERA_LARGA_SEG segundos que espera cuando el mensaje anuncia que sigue ("Tomo", "sí" a una pregunta abierta, "un momento", mensaje cortado); 20 por defecto, entre 10 y 30
  *   IA_ABIERTAS     siempre (por defecto) | dificiles | off: modelo mayor (IA_ABIERTAS_MODELO, sonnet) para las respuestas a preguntas sin botones
  *                   El rol lleva el motivo (abierta_varios, abierta_larga, abierta_lista, abierta_tarde, abierta_repregunta, abierta_corta): MODELO_ABIERTA_<MOTIVO> o MODELO_ABIERTA = haiku
+ *   RECETA_REVISION "no" apaga la revisión de repetidos al juntar la lista de recetas (rcRevisarRepetidos_, Opus; MODELO_RECETA_REVISION cambia el modelo). Por defecto prendida
  *   IA_BLOQUES      sonnet (por defecto, también si se borra) | off: modelo mayor para la respuesta a la pregunta abierta de cada bloque de la ficha, una vez por bloque
  *   IA_CAMINO       sonnet (por defecto, también si se borra) | off: modelo mayor para arrancar lo que pidió antes de identificarse, una vez por charla
  *   ESPERA_CONS_SEG segundos que espera antes de contestar a quien todavía no aceptó el uso de datos; cada mensaje reinicia la espera (por defecto 20, entre 5 y 30)
@@ -75,7 +76,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.410';
+const BOT_VERSION = '1.9.411';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -416,7 +417,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -4374,6 +4375,7 @@ function rcConsolidar_(ctx, st) {
   if (typeof medCompletar_ === 'function') meds.forEach(function (it) { try { medCompletar_(it); } catch (e) { console.error('catálogo: ' + e); } }); // 1) la hoja Medicamentos
   try { rcPresentaciones_(ctx.c, meds); } catch (e) { console.error('presentaciones: ' + e); } // 2) la IA, para lo que la hoja no tiene
   rcUnirMismaDroga_(meds);
+  try { rcRevisarRepetidos_(ctx.c, meds); } catch (e) { console.error('revisión: ' + e); } // 3) el modelo mayor mira si quedó alguno repetido con otro nombre
   st.suspendidos = dejar; st.cola = meds; st.paso = 'item'; st.total = meds.length;
   const dejo = dejar.length ? ' La indicación dice que deja ' + dejar.join(', ') + (dejar.length > 1 ? ': esos no los pido.' : ': ese no lo pido.') : '';
   const pre = rcCorto_() ? 'Revisé todo lo que mandó.' + dejo // la lista va en el mensaje que sigue, con lo que falte de cada uno
@@ -4397,39 +4399,82 @@ function rcParecidoMg_(a, b) {
 /** "sacubitrilo + valsartán" y "sacubitril valsartan" son la misma droga: palabras plegadas a sus primeras 6 letras, en orden. */
 function rcPrinClave_(p) { return norm_(p).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3; }).map(function (w) { return w.slice(0, 6); }).sort().join(' '); }
 function rcUnirMismaDroga_(meds) {
-  const mgN = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
   for (let i = 0; i < meds.length; i++) {
     for (let j = meds.length - 1; j > i; j--) {
       const a = meds[i], b = meds[j];
       const parecido = rcParecidoMg_(a, b) && !(a.principio && b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio)); // dos drogas sabidas distintas: no
       if (!parecido && (!a.principio || !b.principio || (a.principio !== b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio)))) continue;
-      if (parecido && (!a.principio || a.principio === b.principio)) { // mal escrito: queda el nombre de la caja, que trae la droga
-        if (b.foto === 'si' && a.foto !== 'si') { a.droga = b.droga; if (b.principio) { a.principio = b.principio; a.genFoto = b.genFoto; } }
-        else if (!a.principio && b.principio) a.principio = b.principio;
-      }
-      const deInd = function (x) { return x.origen === 'indicación' || x.origen === 'receta'; };
-      if (mgN(a) && mgN(b) && mgN(a) !== mgN(b)) {
-        // Misma droga en otra dosis: son dos remedios, salvo que uno venga de la indicación y el otro de lo que escribió o de la caja. Un paciente
-        // escribió "Entresto 50mg" y "Espirinolactona 25" y la indicación decía "Sacubitril-valsartán 25 mg, 2 por día" y "Espironolactona 12,5":
-        // el bot pidió 8 remedios en vez de 6. El hospital escribe la dosis de la toma (media pastilla de 25 son 12,5), el paciente la de la caja que compra.
-        if (deInd(a) === deInd(b)) continue;
-        const ind = deInd(a) ? a : b, pac = deInd(a) ? b : a;
-        a.mgDif = 'la ' + ind.origen + ' dice ' + [ind.mg, ind.por_dia ? ind.por_dia + ' por día' : ''].filter(String).join(', ') + '; ' + (pac.foto === 'si' ? 'la caja dice ' : 'el paciente escribió ') + pac.mg;
-        if (a === ind) { a.mg = pac.mg; delete a.por_dia; ['x_caja', 'cajas'].forEach(function (k) { if (pac[k]) a[k] = pac[k]; }); } // las cuentas de cajas van con la pastilla que compra: la toma la pregunta el bot
-        if (a === pac && !a.por_dia) a._sinPd = true;
-      }
-      ['mg', 'forma', 'x_caja', 'por_dia', 'cajas', 'unidad', 'presentacion'].forEach(function (k) { if (!a[k] && b[k] && !(k === 'por_dia' && a._sinPd)) a[k] = b[k]; });
-      delete a._sinPd;
-      if (b.foto === 'si') a.foto = 'si';
-      if (b.foto_ind === 'si' && !a.foto_ind) { a.foto_ind = 'si'; a.indico = a.indico || b.indico; }
-      const na = norm_(a.droga), nb = norm_(b.droga);
-      if (!a.principio) { meds.splice(j, 1); continue; }
-      if (na.indexOf(a.principio.split(' ')[0]) < 0 && !/\(/.test(a.droga)) a.droga = a.droga + ' (' + a.principio + ')'; // el nombre que quedó es la marca: se le suma la droga
-      else if (nb.indexOf(a.principio.split(' ')[0]) < 0 && (' ' + na + ' ').indexOf(' ' + norm_(b.droga).split(' ')[0] + ' ') < 0 && norm_(b.droga).length >= 4 && !/\(/.test(a.droga)) a.droga = b.droga + ' (' + a.droga + ')'; // quedó la droga y el otro era la marca: "T4 Montpellier (Levotiroxina)"
+      if (!rcSePuedenJuntar_(a, b)) continue;
+      if (parecido && (!a.principio || a.principio === b.principio)) rcNombreDeCaja_(a, b); // mal escrito: queda el nombre de la caja, que trae la droga
+      rcJuntarPar_(a, b);
       meds.splice(j, 1);
     }
   }
   return meds;
+}
+/** Al juntar todo lo que mandó (escrito, cajas, indicaciones), el modelo mayor (Opus; MODELO_RECETA_REVISION lo cambia) mira si quedó el mismo remedio
+ *  dos veces con otro nombre: una marca y su droga, un nombre mal escrito o mal leído en la foto. Caso real: "Sarvalde 160/12,5" escrito y la caja leída
+ *  "Starval D" (es Sarval D) quedaron como dos, y al paciente se le preguntó dos veces lo mismo. Una sola llamada por receta, solo con 2 o más remedios
+ *  que vienen de fuentes distintas (si todo vino de un solo lado no hay con qué cruzar). Junta solo lo que da por seguro, con las reglas de siempre
+ *  (misma droga en otra dosis son dos, salvo indicación contra caja). RECETA_REVISION = no lo apaga. Cuesta unos US$ 0,02: menos que un mensaje. */
+function rcRevisarRepetidos_(c, meds) {
+  if (!meds || meds.length < 2 || /^no/i.test(String(prop_('RECETA_REVISION') || ''))) return [];
+  const fuente = function (x) { return RC_DE_IND(x) ? 'indicación' : x.foto === 'si' ? 'caja' : 'escrito'; };
+  const fs = meds.map(fuente).filter(function (x, i, a) { return a.indexOf(x) === i; });
+  if (fs.length < 2) return [];
+  const herr = { name: 'repetidos', description: 'Grupos de remedios de la lista que son el mismo.', input_schema: { type: 'object', properties: { grupos: { type: 'array', items: { type: 'object', properties: { nros: { type: 'array', items: { type: 'integer' } }, motivo: { type: 'string' } }, required: ['nros', 'motivo'] } } }, required: ['grupos'] } };
+  const sis = 'Sos farmacéutico en Argentina. Te paso la lista de remedios que pidió un paciente de PAMI, armada con lo que escribió, las fotos de las cajas (leídas por una máquina, a veces con errores) y las indicaciones del médico. ' +
+    'Decí qué remedios aparecen dos o más veces con otro nombre: la marca y su droga ("Entresto" y "sacubitrilo + valsartán"), un nombre mal escrito o mal leído ("Sarvalde" y "Starval D", los dos 160/12,5), o el nombre con y sin la droga. ' +
+    'Devolvé solo los grupos de los que estés SEGURO, con el número de cada uno y el motivo en pocas palabras. Si dudás, no los pongas. ' +
+    'No son el mismo: dos drogas distintas aunque los nombres se parezcan (losartán y valsartán), ni la misma droga en dosis distintas si las dos vienen de lo que escribió o de cajas (puede tomar las dos). ' +
+    'La misma droga en otra dosis SÍ es el mismo remedio si una viene de la indicación y la otra de lo escrito o la caja (el médico escribe la dosis de la toma). Si no hay repetidos, grupos vacío.';
+  const lista = meds.map(function (x, i) { return (i + 1) + '. ' + [x.droga, x.mg, x.forma, x.principio ? 'droga: ' + x.principio : ''].filter(String).join(' | ') + ' (de ' + fuente(x) + ')'; }).join('\n');
+  const r = iaLlamar_(c.wa_id, gastoMes_() < topeMes_() * 0.9 ? IA_MODELOS.opus : IA_MODELOS.sonnet, sis, [herr], [{ role: 'user', content: lista }], 'receta_revision') || {};
+  const hechos = [], sacar = {};
+  (Array.isArray(r.grupos) ? r.grupos : []).forEach(function (g) {
+    const ns = (Array.isArray(g.nros) ? g.nros : []).map(Number).filter(function (n, i, a) { return n >= 1 && n <= meds.length && !sacar[n] && a.indexOf(n) === i; }).sort(function (x, y) { return x - y; });
+    if (ns.length < 2) return;
+    const a = meds[ns[0] - 1], juntos = [];
+    ns.slice(1).forEach(function (n) {
+      const b = meds[n - 1];
+      if (!rcSePuedenJuntar_(a, b)) return; // la regla de las dosis manda sobre la IA
+      if (a.principio && b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio)) return; // dos drogas sabidas distintas: el catálogo o la caja mandan sobre la IA
+      const antes = rcTexto_(b);
+      rcNombreDeCaja_(a, b); rcJuntarPar_(a, b); sacar[n] = 1; juntos.push(antes);
+    });
+    if (juntos.length) hechos.push(rcTexto_(a) + ' = ' + juntos.join(' + ') + (g.motivo ? ' (' + short_(String(g.motivo), 80) + ')' : ''));
+  });
+  Object.keys(sacar).map(Number).sort(function (x, y) { return y - x; }).forEach(function (n) { meds.splice(n - 1, 1); });
+  if (hechos.length) logError_(c.wa_id, 'receta_revision', String(hechos.length), short_(hechos.join(' | '), 450));
+  return hechos;
+}
+const RC_DE_IND = function (x) { return x.origen === 'indicación' || x.origen === 'receta'; };
+function rcMgN_(x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; }
+/** Misma droga en otra dosis: son dos remedios, salvo que uno venga de la indicación y el otro de lo que escribió o de la caja. Un paciente
+ *  escribió "Entresto 50mg" y "Espirinolactona 25" y la indicación decía "Sacubitril-valsartán 25 mg, 2 por día" y "Espironolactona 12,5":
+ *  el bot pidió 8 remedios en vez de 6. El hospital escribe la dosis de la toma (media pastilla de 25 son 12,5), el paciente la de la caja que compra. */
+function rcSePuedenJuntar_(a, b) { return !(rcMgN_(a) && rcMgN_(b) && rcMgN_(a) !== rcMgN_(b) && RC_DE_IND(a) === RC_DE_IND(b)); }
+/** Queda el nombre de la caja (con la droga), si el otro no tiene foto. */
+function rcNombreDeCaja_(a, b) {
+  if (b.foto === 'si' && a.foto !== 'si') { a.droga = b.droga; if (b.principio) { a.principio = b.principio; a.genFoto = b.genFoto; } }
+  else if (!a.principio && b.principio) a.principio = b.principio;
+}
+/** a se queda con lo de b (son el mismo remedio): los datos que le faltan, la foto, la indicación y el nombre con marca y droga. */
+function rcJuntarPar_(a, b) {
+  if (rcMgN_(a) && rcMgN_(b) && rcMgN_(a) !== rcMgN_(b)) {
+    const ind = RC_DE_IND(a) ? a : b, pac = RC_DE_IND(a) ? b : a;
+    a.mgDif = 'la ' + ind.origen + ' dice ' + [ind.mg, ind.por_dia ? ind.por_dia + ' por día' : ''].filter(String).join(', ') + '; ' + (pac.foto === 'si' ? 'la caja dice ' : 'el paciente escribió ') + pac.mg;
+    if (a === ind) { a.mg = pac.mg; delete a.por_dia; ['x_caja', 'cajas'].forEach(function (k) { if (pac[k]) a[k] = pac[k]; }); } // las cuentas de cajas van con la pastilla que compra: la toma la pregunta el bot
+    if (a === pac && !a.por_dia) a._sinPd = true;
+  }
+  ['mg', 'forma', 'x_caja', 'por_dia', 'cajas', 'unidad', 'presentacion'].forEach(function (k) { if (!a[k] && b[k] && !(k === 'por_dia' && a._sinPd)) a[k] = b[k]; });
+  delete a._sinPd;
+  if (b.foto === 'si') a.foto = 'si';
+  if (b.foto_ind === 'si' && !a.foto_ind) { a.foto_ind = 'si'; a.indico = a.indico || b.indico; }
+  if (!a.principio) return;
+  const na = norm_(a.droga), nb = norm_(b.droga);
+  if (na.indexOf(a.principio.split(' ')[0]) < 0 && !/\(/.test(a.droga)) a.droga = a.droga + ' (' + a.principio + ')'; // el nombre que quedó es la marca: se le suma la droga
+  else if (nb.indexOf(a.principio.split(' ')[0]) < 0 && (' ' + na + ' ').indexOf(' ' + norm_(b.droga).split(' ')[0] + ' ') < 0 && norm_(b.droga).length >= 4 && !/\(/.test(a.droga)) a.droga = b.droga + ' (' + a.droga + ')'; // quedó la droga y el otro era la marca: "T4 Montpellier (Levotiroxina)"
 }
 /** Una sola vez, al terminar de mandar todo ("Listo"): el modelo mayor mira los remedios que no son pastillas (o de forma dudosa) y dice cómo se
  *  presentan y en qué se piden (frasco, pomo, ampolla...), y si el tamaño del envase importa para la receta (casi nunca). Así no se le habla de

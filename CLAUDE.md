@@ -236,6 +236,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
   - **La base inicial son unas 8590 presentaciones** del listado público de PAMI (datos.gob.ar).
   - **Unidades por caja (desde la 1.9.405, `medXCaja_`):** con la concentración ya sabida, si la hoja tiene una sola presentación se completa y no se pregunta; con 2 a 4 (x30 y x60) tampoco se pregunta: van como opciones a Natalia en el mail (`xOpc`).
   - **Búsqueda tolerante a errores:** plegado fonético (`medFon_`) y Levenshtein (`medDist_`), con tolerancia de 1, 2 o 3 errores según el largo. Si hay dudas, Haiku elige entre 6 candidatos (rol `receta_catalogo`).
+- **Revisión de repetidos con Opus (desde la 1.9.411, `rcRevisarRepetidos_`):** al juntar la lista, si los remedios vienen de fuentes distintas (escrito, caja, indicación), Opus (Sonnet si el gasto del mes pasó el 90% del tope) marca solo los que está seguro de que son el mismo con otro nombre (caso real: "Sarvalde" escrito y la caja "Starval D"). Las reglas mandan sobre la IA: dos drogas sabidas distintas no se juntan, y la misma droga en otra dosis solo si una es de una indicación. Rol `receta_revision`; se apaga con `RECETA_REVISION` = no.
 
 ---
 
