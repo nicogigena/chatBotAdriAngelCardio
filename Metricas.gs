@@ -26,7 +26,7 @@ const MET_TURNO = ['conversación', 'cambio de tema', 'bloque', 'camino', 'abier
 function metIaReal_(wa) { return !/^(examen|metricas)/i.test(String(wa || '').trim()); }
 function metEsTurno_(rol) { return MET_TURNO.indexOf(rol) >= 0 || /^abierta_/.test(String(rol || '')); }
 /** Registros de la hoja Errores que no son errores: cómo se cargó un bloque, preguntas repetidas (tienen su tabla), avisos de urgencia frenados. No suman en "errores". */
-const MET_NO_ERROR = /^(bloque_|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden|otro_paciente_nombre|nuevo_paciente_diferido|turno_sin_saber)/;
+const MET_NO_ERROR = /^(bloque_|alim_vegetariano|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden|otro_paciente_nombre|nuevo_paciente_diferido|turno_sin_saber)/;
 
 function logMetrica_(m) {
   try {

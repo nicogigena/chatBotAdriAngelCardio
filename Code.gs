@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.399';
+const BOT_VERSION = '1.9.400';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3406,6 +3406,7 @@ function pasoIA_(ctx) {
   } catch (e) { console.error('antecedentes: ' + e); }
   try { nombreDeQuienEscribe_(d, r, msgs); } catch (e) { console.error('nombre de quien escribe: ' + e); }
   const nomPrev_ = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim();
+  try { if (alimVegetariano_(cat, d, c.tramite, r, msgs)) logError_(c.wa_id, 'alim_vegetariano', '', ''); } catch (e) { console.error('vegetariano: ' + e); }
   mergeDatos_(cat, d, c.tramite, r.datos || {});
   // Turnos presenciales en pausa: eligió presencial (o esperar). Si ya no queda nada antes del turno (en primera vez, la ficha), se cierra sin mail
   // a Pablo, con la etiqueta "Presencial 2027", y se le pide que escriba más adelante. Si la ficha sigue a medias, sigue la ficha y se cierra al terminarla.
@@ -3980,6 +3981,19 @@ function espDelTexto_(t) {
 }
 /** Pidió dos o más especialidades en el mensaje y la IA anotó solo una: se anotan todas, para que ordenDerivacion_ haga UNA pregunta con todas.
  *  (examen del 4 de diciembre: "al cardiólogo y al traumatólogo", Haiku anotó "cardiólogo" 5 de 5 y preguntaba solo por esa). Devuelve true si cambió. */
+/** "Soy lacto ovo vegetariana": carne roja y pescado NUNCA, aunque no nombre ninguna de las dos (caso real, 4 de diciembre: la IA preguntó por la carne
+ *  después de que lo dijo). Pescetariano: solo la carne roja. Solo completa lo que está vacío y lo que la IA no anotó. Devuelve true si anotó algo. */
+function alimVegetariano_(cat, d, t, r, msgs) {
+  if (!cat[t] || !cat[t].campos.some(function (f) { return f.campo === 'alim_carne_roja'; })) return false;
+  const u = []; for (let i = msgs.length - 1; i >= 0 && msgs[i].role === 'user'; i--) if (typeof msgs[i].content === 'string') u.unshift(msgs[i].content);
+  const x = norm_(u.join(' '));
+  const pesce = /pesc[ae]tarian/.test(x), vege = /vegetarian|vegan|\blacto|\bovo\b/.test(x);
+  if ((!vege && !pesce) || /(ahora no|ya no|antes) (soy|era)/.test(x)) return false;
+  const ks = pesce ? ['alim_carne_roja'] : ['alim_carne_roja', 'alim_pescado'], dt = d[t] || {};
+  r.datos = r.datos || {}; let puso = false;
+  ks.forEach(function (k) { if (!String(dt[k] || '').trim() && !String(r.datos[k] || '').trim()) { r.datos[k] = 'NUNCA'; puso = true; } });
+  return puso;
+}
 function espJuntas_(d, textoUsuario) {
   const v = d && d.derivacion_especialista; if (!v) return false;
   const dichas = espDelTexto_(textoUsuario); if (dichas.length < 2) return false;
