@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.406';
+const BOT_VERSION = '1.9.407';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4316,7 +4316,7 @@ function rcAvisarFotos_(ctx, st) {
 function rcConsolidar_(ctx, st) {
   const meds = [], dejar = [];
   const pal = function (n) { const ws = norm_(n).split(/[^a-z0-9]+/); return ws.concat(ws.map(function (w) { return RC_ALIAS[w] || ''; })).filter(function (w) { return w.length >= 4 && !/^\d/.test(w); }); }; // con los alias: "T4" es levotiroxina
-  const igual = function (a, b) { const pa = pal(a.droga), pb = pal(b.droga); return pa.some(function (w) { return pb.indexOf(w) >= 0; }); };
+  const igual = function (a, b) { const pa = pal(a.droga), pb = pal(b.droga); return pa.some(function (w) { return pb.indexOf(w) >= 0; }) || rcParecidoMg_(a, b); };
   const adjs = st.adjs || [];
   adjs.filter(function (a) { return a.tipo === 'indicacion' || a.tipo === 'receta'; }).forEach(function (a) {
     a.items.forEach(function (x) {
@@ -4354,6 +4354,17 @@ function rcConsolidar_(ctx, st) {
   rcSeguir_(ctx, st, pre);
 }
 
+/** El mismo remedio escrito distinto: los mismos mg (completos, "160/12,5") y el nombre parecido. Caso real: el paciente escribió "Sarvalde 160/12,5"
+ *  y la foto de la caja se leyó "Starval D 160/12,5" (es Sarval D): quedaron dos, y al paciente se le preguntó dos veces lo mismo y se le pidió la
+ *  foto que ya había mandado. Sin mg iguales no alcanza: Losartán y Valsartán se parecen y son otros. */
+function rcParecidoMg_(a, b) {
+  const mg = function (x) { return String(x.mg || '').toLowerCase().replace(/\s+/g, '').replace(/[a-z%]+$/, '').replace('.', ','); };
+  const ma = mg(a), mb = mg(b);
+  if (!ma || ma !== mb || !/\d/.test(ma)) return false;
+  const nom = function (x) { return norm_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).replace(/[^a-z]/g, ''); };
+  const na = nom(a), nb = nom(b);
+  return na.length >= 4 && nb.length >= 4 && rcParecido_(na, nb);
+}
 /** Junta los que resultaron ser el mismo remedio con otro nombre (marca y droga: "T4" escrito y la receta de "Levotiroxina 75 mcg").
  *  Queda el primero (las recetas e indicaciones van primero), completado con lo del otro, y el nombre con la droga: "T4 Montpellier (levotiroxina)". */
 /** "sacubitrilo + valsartán" y "sacubitril valsartan" son la misma droga: palabras plegadas a sus primeras 6 letras, en orden. */
@@ -4363,7 +4374,12 @@ function rcUnirMismaDroga_(meds) {
   for (let i = 0; i < meds.length; i++) {
     for (let j = meds.length - 1; j > i; j--) {
       const a = meds[i], b = meds[j];
-      if (!a.principio || !b.principio || (a.principio !== b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio))) continue;
+      const parecido = rcParecidoMg_(a, b) && !(a.principio && b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio)); // dos drogas sabidas distintas: no
+      if (!parecido && (!a.principio || !b.principio || (a.principio !== b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio)))) continue;
+      if (parecido && (!a.principio || a.principio === b.principio)) { // mal escrito: queda el nombre de la caja, que trae la droga
+        if (b.foto === 'si' && a.foto !== 'si') { a.droga = b.droga; if (b.principio) { a.principio = b.principio; a.genFoto = b.genFoto; } }
+        else if (!a.principio && b.principio) a.principio = b.principio;
+      }
       const deInd = function (x) { return x.origen === 'indicación' || x.origen === 'receta'; };
       if (mgN(a) && mgN(b) && mgN(a) !== mgN(b)) {
         // Misma droga en otra dosis: son dos remedios, salvo que uno venga de la indicación y el otro de lo que escribió o de la caja. Un paciente
@@ -4380,6 +4396,7 @@ function rcUnirMismaDroga_(meds) {
       if (b.foto === 'si') a.foto = 'si';
       if (b.foto_ind === 'si' && !a.foto_ind) { a.foto_ind = 'si'; a.indico = a.indico || b.indico; }
       const na = norm_(a.droga), nb = norm_(b.droga);
+      if (!a.principio) { meds.splice(j, 1); continue; }
       if (na.indexOf(a.principio.split(' ')[0]) < 0 && !/\(/.test(a.droga)) a.droga = a.droga + ' (' + a.principio + ')'; // el nombre que quedó es la marca: se le suma la droga
       else if (nb.indexOf(a.principio.split(' ')[0]) < 0 && (' ' + na + ' ').indexOf(' ' + norm_(b.droga).split(' ')[0] + ' ') < 0 && norm_(b.droga).length >= 4 && !/\(/.test(a.droga)) a.droga = b.droga + ' (' + a.droga + ')'; // quedó la droga y el otro era la marca: "T4 Montpellier (Levotiroxina)"
       meds.splice(j, 1);
@@ -5134,7 +5151,8 @@ function rcFotoCorta_(ctx, st, foto, nomFoto) {
     nomFoto('Caja ' + its.map(rcNom_).join(', '));
     its.forEach(function (x) {
       x.foto = 'si';
-      const yy = (st.lista || []).concat(st.cola || [], st.actual ? [st.actual] : []).filter(function (z) { return rcMismo_(x, z); })[0];
+      const todos = (st.lista || []).concat(st.cola || [], st.actual ? [st.actual] : []);
+      const yy = todos.filter(function (z) { return rcMismo_(x, z); })[0] || todos.filter(function (z) { return rcParecidoMg_(x, z); })[0];
       if (yy) {
         yy.foto = 'si';
         ['mg', 'forma', 'x_caja'].forEach(function (k) { if (!yy[k] || yy[k] === 'no sabe') yy[k] = x[k]; });
