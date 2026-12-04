@@ -53,6 +53,7 @@
  *   RECETA_CORTA            "no" para volver a la lista de a un remedio y de a un dato (por defecto, lo que falta de todos va en un solo mensaje y la lista se confirma una vez, al final)
  *   RECETA_FOTO_REPITE      "no": cuando repite un remedio igual que la vez anterior, no se pide la foto de la caja (por defecto se pide siempre)
  *   RECETA_MAIL_DRA         "si": el mail de una receta con remedios nuevos o cambios le llega también a la Dra. (por defecto solo a Natalia, que revisa en el sistema y le consulta lo que no se pueda)
+ *   EXAMEN_FALLAS           (la escribe el examen de la charla en la hoja Config) escenarios donde falló Haiku; examenFallasSonnet los corre con Sonnet
  *   ENCUESTA                "no": no se manda la encuesta de conformidad (a los 30 minutos de mandarle una solicitud a Natalia; respuestas en la hoja Conformidad)
  *   FRUSTRACION             mientras las recetas están a prueba, si el paciente se frustra en una receta el bot le ofrece pasarlo con una persona. "no" lo apaga, "todo" lo usa en cualquier trámite
  *   RECETA_PRESENTACIONES   "no": al cerrar la lista de recetas no se consulta al modelo mayor cómo se presentan las gotas, jarabes, cremas o ampollas (frasco, pomo...)
@@ -66,7 +67,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.390';
+const BOT_VERSION = '1.9.391';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -404,7 +405,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -3310,6 +3311,9 @@ function pasoIA_(ctx) {
   if (c.nota === 'charla_nueva' || c.nota === 'consentimiento_pedido') c.nota = '';
 
   const d = datos_(c);
+  // La IA cambió el nombre del paciente identificado por el de otra persona que nombró ("ahora le escribo por mi marido, Jorge") sin marcar otro paciente:
+  // se marca (examen del 4 de diciembre: Haiku 4 de 5 pisaba el nombre de la paciente con el del marido y seguía con el turno en su ficha)
+  try { const uN = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(); if (otroPacientePorNombre_(r, d[ID_TRAMITE], uN ? uN.content : '')) { r.nuevo_paciente = true; logError_(c.wa_id, 'otro_paciente_nombre', String((r.datos || {}).nombre_apellido || ''), short_(uN.content, 200)); } } catch (e) {}
   // Otro paciente en el mismo número: lo anterior ya está en la hoja Pacientes, se arranca de cero
   // Solo se acepta si en el mensaje dice claramente que es para otra persona: un "Hola" o un "Ya te dije" no borra la ficha (antes la borraba y el bot volvía a preguntar todo)
   if (r.nuevo_paciente) {
@@ -3659,6 +3663,7 @@ function pasoIA_(ctx) {
   // Derivación sin el motivo: la primera pregunta es para qué la necesita (de a una especialidad). Si la IA salta a quién la indicó o a la fecha, se cambia la pregunta.
   try {
     if (respuesta && !r.listo && !r.derivar && !pv && c.tramite === 'derivacion_especialista') {
+      try { const uE = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(), dE = datos_(c); if (uE && espJuntas_(dE, uE.content)) { c.datos = JSON.stringify(dE); delete c._datos; logError_(c.wa_id, 'orden_derivacion_esp', '', String(dE.derivacion_especialista.especialidad)); } } catch (e) {}
       const rO = ordenDerivacion_(respuesta, datos_(c), cat, !Object.keys(datos0Turno_ || {}).length);
       if (rO.campo) { logError_(c.wa_id, 'orden_derivacion', String(r.pregunta_campo || ''), respuesta.slice(0, 300)); respuesta = rO.texto; r.pregunta_campo = rO.campo; }
       if (rO.fechaJunta || rO.fecha) { const dD = datos_(c), vD = dD.derivacion_especialista = dD.derivacion_especialista || {}; if (rO.fechaJunta) vD._fechaJunta = 1; if (rO.fecha) vD.fecha_limite = rO.fecha; c.datos = JSON.stringify(dD); delete c._datos; }
@@ -3885,7 +3890,7 @@ function pulirRespuesta_(respuesta, t, d, cat, ultUser) {
     if (/(^|[.!?]\s+)(por favor,?\s*)?resp[oó]nda(me)? (solo|solamente|s[oó]lo) (eso|esto|a eso)\s*[.!]?\s*$/i.test(x)) return true; // suena a reto: la pregunta ya alcanza
     if (destR && destR !== 'Pablo' && /\bPablo\b/.test(x)) return true;
     if (fichaOk && /complet\w*\s+(la|su)\s+ficha|tenemos que completar/i.test(x)) return true;
-    if ((t === 'primera_vez' || t === 'control' || t === FICHA_T) && ultUser !== undefined && norm_(ultUser).split(' ').filter(String).length <= 3 && /(^|[.!?]\s*)(lo siento( mucho)?|lamento (mucho )?(su|la) p[eé]rdida|mis (sinceras )?condolencias|siento mucho (su|la) p[eé]rdida)\s*[.!]/i.test(x)) return true; // pésame en un dato de la ficha ("viudo"): es un dato, no se comenta
+    if ((t === 'primera_vez' || t === 'control' || t === FICHA_T) && ultUser !== undefined && norm_(ultUser).split(' ').filter(String).length <= 3 && /(^|[.!?]\s*)(lo siento( mucho)?( por su p[eé]rdida)?|lamento (mucho )?(su|la) p[eé]rdida|mis (sinceras )?condolencias|siento mucho (su|la) p[eé]rdida)\s*[.!]/i.test(x)) return true; // pésame en un dato de la ficha ("viudo"): es un dato, no se comenta
     return false;
   };
   const quedan = partes.map(function (pt) {
@@ -3894,6 +3899,44 @@ function pulirRespuesta_(respuesta, t, d, cat, ultUser) {
     return pt.split(/(?<=[.?!…])\s+/).filter(function (o) { return !sacar(o); }).join(' ').trim(); // si trae la pregunta, solo se saca la frase
   }).filter(function (x) { return String(x).trim(); });
   return quedan.length ? quedan.join(' || ') : out;
+}
+
+/** ¿La IA anotó como nombre del paciente el de OTRA persona que el mensaje presenta ("por mi marido, Jorge, que también necesita")? Solo si ya había un paciente
+ *  identificado que escribía por sí mismo, el nombre nuevo no comparte ninguna palabra con el anterior y el mensaje dice para quién y que es otra cosa (ahora, también, otro). */
+function otroPacientePorNombre_(r, idAntes, texto) {
+  if (!r || r.nuevo_paciente) return false;
+  const ant = String((idAntes || {}).nombre_apellido || '').trim(), nue = String((r.datos || {}).nombre_apellido || '').trim();
+  if (!ant || !nue) return false;
+  const qe = String((idAntes || {}).quien_escribe || '').trim();
+  if (qe && !/^paciente/i.test(qe)) return false; // ya escribía un familiar: un nombre distinto puede ser una corrección, no otro paciente
+  const ws = function (x) { return norm_(x).split(' ').filter(function (w) { return w.length >= 3; }); }, a = ws(ant), n = ws(nue);
+  if (!n.length || n.some(function (w) { return a.indexOf(w) >= 0; })) return false;
+  const t = String(texto || '');
+  return /\b(?:por|para)\s+(?:mi|su)\s+(?:mam[aá]|pap[aá]|madre|padre|esposo|esposa|marido|mujer|hij[oa]|abuel[oa]|t[ií][oa]|herman[oa]|suegr[oa]|pareja|vecin[oa]|amig[oa]|cu[ñn]ad[oa]|prim[oa]|sobrin[oa])\b/i.test(t) &&
+    /\b(?:ahora|tambi[eé]n|otr[ao]s?)\b/i.test(t);
+}
+
+/** Especialidades que nombra un texto, con el nombre de la lista de Tramites ("el cardiólogo y el traumatólogo" -> Cardiología, Traumatología). */
+const ESP_TEXTO_ = [[/cardi[oó]log/, 'Cardiología'], [/traumat[oó]log/, 'Traumatología'], [/gastroenter/, 'Gastroenterología'], [/diabet[oó]log/, 'Diabetología'],
+  [/endocrin/, 'Endocrinología'], [/oftalm|oculista|de los ojos/, 'Oftalmología'], [/ciruj|cirug/, 'Cirugía general'], [/dermat[oó]log/, 'Dermatología'], [/fleb[oó]log/, 'Flebología'],
+  [/onc[oó]log/, 'Oncología'], [/reumat[oó]log/, 'Reumatología'], [/ginec[oó]log/, 'Ginecología'], [/hemat[oó]log/, 'Hematología'], [/hepat[oó]log/, 'Hepatología'],
+  [/infect[oó]log/, 'Infectología'], [/nutricion/, 'Nutrición'], [/\bur[oó]log/, 'Urología'], [/nefr[oó]log/, 'Nefrología'], [/fisiatr/, 'Fisiatría'], [/fonoaudi[oó]log/, 'Fonoaudiología'],
+  [/neum[oó]log|neumonolog/, 'Neumonología'], [/\bneur[oó]log/, 'Neurología'], [/otorrino/, 'Otorrinolaringología'], [/pediatr/, 'Pediatría']];
+function espDelTexto_(t) {
+  const x = String(t || '').toLowerCase(), out = [];
+  ESP_TEXTO_.forEach(function (e) { if (e[0].test(x) && out.indexOf(e[1]) < 0) out.push(e[1]); });
+  return out;
+}
+/** Pidió dos o más especialidades en el mensaje y la IA anotó solo una: se anotan todas, para que ordenDerivacion_ haga UNA pregunta con todas.
+ *  (examen del 4 de diciembre: "al cardiólogo y al traumatólogo", Haiku anotó "cardiólogo" 5 de 5 y preguntaba solo por esa). Devuelve true si cambió. */
+function espJuntas_(d, textoUsuario) {
+  const v = d && d.derivacion_especialista; if (!v) return false;
+  const dichas = espDelTexto_(textoUsuario); if (dichas.length < 2) return false;
+  const cur = String(v.especialidad || '').trim(), ya = espDelTexto_(cur);
+  if (ya.length >= dichas.length || !ya.every(function (e) { return dichas.indexOf(e) >= 0; })) return false; // una que no está en el mensaje (otra charla, o una que no reconozco): no se toca
+  if (cur && !ya.length) return false;
+  v.especialidad = dichas.join(', ');
+  return true;
 }
 
 /** Orden de la derivación, sin depender de la IA. Con la especialidad y sin el motivo, la pregunta es para qué la necesita (de la primera especialidad).

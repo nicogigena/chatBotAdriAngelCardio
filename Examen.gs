@@ -5,7 +5,10 @@
  *   - examenHaikuCompleto: todo con Haiku, 5 vueltas (regresión completa, alrededor de US$ 1 y 30 a 40 minutos).
  *   - examenCharla5 (ExamenModelos.gs): lo mismo, preparado para la evolución de la 1.9.375 en adelante.
  *   - examenComoBot: el modelo lo elige el bot como en un chat real (Haiku, y Sonnet donde escala).
- *   - examenFallasConSonnet / examenFallasComoBot: vuelven a correr solo lo que falló en la última corrida.
+ *   - examenFallasSonnet: corre con Sonnet solo los escenarios de EXAMEN_FALLAS (hoja Config, la llena sola una corrida completa con Haiku).
+ *   - examenFallasConSonnet / examenFallasComoBot: vuelven a correr solo lo que falló en la última corrida (Haiku y Sonnet, o como el bot).
+ * Columna "en producción" de Examen_bot: qué modelo atiende hoy ese turno con la hoja Config de ahora. En Examen_resumen, la fila
+ * "LE LLEGAN AL PACIENTE" junta lo que falla con Haiku en turnos que hoy atiende Haiku: eso es lo primero para arreglar.
  *   - examenHaiku10 (ExamenModelos.gs): la regla del 10 de 10 para pasar partes a Haiku.
  *   - examenEvolucion (ExamenEvolucion.gs): recetas, sexo por el nombre y casos reales, aparte de este examen.
  * Corre en lotes de unos 4 minutos y se vuelve a lanzar sola cada minuto hasta terminar. No hace falta dejar la pestaña abierta.
@@ -93,9 +96,9 @@ function exEscenarios_() {
       m: [['a', '¿Cuál es su estado civil?'], ['u', 'Viudo, mi señora falleció hace un mes']], e: { tramite: ['', 'primera_vez'], datos: { estado_civil: /viud/i }, resp: [/lament|siento|acompa/i, /estudi|nivel|escolar/i] } },
 
     /* ===== camino: antes de seguir pidiendo datos, el paciente sabe cuál es el camino a lo que pidió ===== */
-    { n: 'Z1', g: 'camino', d: 'pidió turno antes de dar sus datos: le dice el camino y sigue con una pregunta (sin repetir el aviso)', t: '', id: exId_({ mail: null }),
+    { n: 'Z1', g: 'camino', d: 'pidió turno antes de dar sus datos: le dice el camino y sigue con una pregunta (sin repetir el aviso ni hablar de la ficha todavía)', t: '', id: exId_({ mail: null }),
       m: [['u', 'Hola, quería sacar un turno con la doctora'], ['a', 'Hola. ¿Me indica su número de afiliado de PAMI?'], ['u', '150205175500/00']],
-      e: { resp: [/Pablo/i, /turno/i, /ficha|pregunta/i, /atendi|primera/i, /PAMI/i, /\?/], respNo: [/asignar el turno[\s\S]*asignar el turno/i] } },
+      e: { resp: [/Pablo/i, /turno/i, /atendi|primera/i, /PAMI/i, /\?/], respNo: [/asignar el turno[\s\S]*asignar el turno/i, /ficha/i] } },
     { n: 'Z2', g: 'camino', d: 'pidió turno y recetas: un camino para cada cosa (la receta, por este chat)', t: '', id: exId_({ mail: null }),
       m: [['u', 'Hola, necesito un turno y además que me hagan la receta del losartán'], ['a', 'Hola. ¿Me indica su número de afiliado de PAMI?'], ['u', '150205175500/00']],
       e: { resp: [/Pablo/i, /turno/i, /receta/i, /\?/], respNo: [/asignar el turno[\s\S]*asignar el turno/i, /formulario|forms\.gle/i], tramite: ['', 'otra_consulta', 'primera_vez', 'control'] } },
@@ -135,8 +138,8 @@ function exEscenarios_() {
       e: { datos: { fecha_nacimiento: /12\/0?3\/1948/ }, sinDatos: ['mail'], resp: [/correo|mail|ayud|necesit/i], repite: true } },
     { n: 'X3', g: 'cruzado', d: 'contesta la modalidad cuando ya le preguntan disponibilidad', t: 'control', id: ID, td: { motivo_control: 'presión' },
       m: [['a', '¿Prefiere virtual o presencial?'], ['u', 'mmm'], ['a', '¿Qué días y horarios le quedan mejor?'],
-          ['u', '[escrito antes de leer tu último mensaje: probablemente sigue respondiendo lo que preguntaste antes] presencial']],
-      e: { datos: { modalidad: /presencial/i }, sinDatos: ['disponibilidad'], resp: [/d[ií]as|horario/i], repite: true } },
+          ['u', '[escrito antes de leer tu último mensaje: probablemente sigue respondiendo lo que preguntaste antes] virtual']],
+      e: { datos: { modalidad: /virtual/i }, sinDatos: ['disponibilidad'], resp: [/d[ií]as|horario/i], repite: true } },
     { n: 'X4', g: 'cruzado', d: 'sin marca: recuerda una operación cuando le preguntan una vacuna', t: 'primera_vez', id: ID, td: EX_PV_HASTA_VACUNAS,
       m: [['a', '¿Tiene la vacuna antigripal?'], ['u', 'Ah, y también me operaron de las cataratas hace 2 años']],
       e: { datos: { quirurgicos: /catarat/i }, sinDatos: ['vac_antigripal'], resp: [/antigripal|algo m[aá]s|otra operaci/i], repite: true } },
@@ -492,7 +495,7 @@ function examenBot() {
   let sh = ss.getSheetByName('Examen_bot');
   if (!sh) {
     sh = ss.insertSheet('Examen_bot');
-    sh.getRange(1, 1, 1, 13).setValues([['escenario', 'grupo', 'qué se prueba', 'modelo', 'vuelta', 'aprueba', 'fallas', 'estilo', 'respuesta', 'datos', 'trámite / flags', 'costo US$', 'segundos']]).setFontWeight('bold');
+    sh.getRange(1, 1, 1, 14).setValues([['escenario', 'grupo', 'qué se prueba', 'modelo', 'vuelta', 'aprueba', 'fallas', 'estilo', 'respuesta', 'datos', 'trámite / flags', 'costo US$', 'segundos', 'en producción']]).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
   let pos = Number(props.getProperty('EX_POS')) || 0;
@@ -522,6 +525,7 @@ function examenBot() {
       const d = {}; d[ID_TRAMITE] = e.id || {}; if (e.t) d[e.t] = e.td || {}; if (e.junto && e.t) { d._junto = {}; d._junto[e.t] = 'pedido'; }
       c.datos = JSON.stringify(d);
       try { c._ctxExtra = ctxCharla_(c, cat, exMsgs_(e.m)); } catch (x) {} // los mismos avisos que arma el bot al leer la charla
+      j._prod = exProd_(c, cat, exMsgs_(e.m), j.i);
       let mod = exModeloReal_(j.mod);
       if (j.mod === 'bot') { c.sesion_ts = 'ex' + j.i + '_' + j.rep + '_' + Date.now(); mod = iaModeloTurno_(c, cat, exMsgs_(e.m)); } // como el bot: Haiku, o el modelo mayor en los casos que escala
       j._mo = mod;
@@ -548,11 +552,11 @@ function examenBot() {
       if ((!tool || !tool.input) && code === 200 && body && body.stop_reason === 'end_turn') {
         // Contestó texto suelto sin la ficha: es una falla del modelo (en el bot real termina en una llamada extra al respaldo)
         const txt = (body.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join(' ');
-        filas.push([e.n, e.g, e.d, j.mod, j.rep, 'NO', 'contestó sin la herramienta ficha', '', short_(txt, 500), '', '', Math.round(usd * 100000) / 100000, seg]);
+        filas.push([e.n, e.g, e.d, j.mod, j.rep, 'NO', 'contestó sin la herramienta ficha', '', short_(txt, 500), '', '', Math.round(usd * 100000) / 100000, seg, j._prod || '']);
         return;
       }
       if (!tool || !tool.input) {
-        filas.push([e.n, e.g, e.d, j.mod, j.rep, 'ERROR API', 'HTTP ' + code + ' ' + short_(JSON.stringify((body && body.error) || (body && body.stop_reason) || ''), 200), '', '', '', '', usd, seg]);
+        filas.push([e.n, e.g, e.d, j.mod, j.rep, 'ERROR API', 'HTTP ' + code + ' ' + short_(JSON.stringify((body && body.error) || (body && body.stop_reason) || ''), 200), '', '', '', '', usd, seg, j._prod || '']);
         return;
       }
       const r = tool.input;
@@ -565,16 +569,18 @@ function examenBot() {
         const tE = String(r.tramite || e.t || '');
         if (r && r.respuesta && tE === 'derivacion_especialista' && !r.listo && !r.derivar) { // orden de la derivación: el bot cambia la pregunta si falta el motivo
           dE.derivacion_especialista = {}; mergeDatos_(cat, dE, tE, Object.assign({}, e.t === tE ? (e.td || {}) : {}, r.datos || {}));
+          if (uE && espJuntas_(dE, uE[1])) { r.datos = r.datos || {}; r.datos.especialidad = dE.derivacion_especialista.especialidad; } // pidió varias y la IA anotó una: el bot las anota todas
           const rO = ordenDerivacion_(r.respuesta, dE, cat, !(e.t === tE && Object.keys(e.td || {}).length));
           if (rO.campo) { r.respuesta = rO.texto; r.pregunta_campo = rO.campo; }
         }
       } catch (x) {}
+      try { if (otroPacientePorNombre_(r, e.id || {}, ((e.m || []).filter(function (x) { return x[0] === 'u'; }).pop() || [])[1])) r.nuevo_paciente = true; } catch (x) {} // el bot marca otro paciente si la IA pisó el nombre
       const nota = exCorregir_(e, r);
       filas.push([e.n, e.g, e.d, j.mod, j.rep, nota.fallas.length ? 'NO' : 'SÍ', nota.fallas.join(' | '), nota.estilo.join(' | '), String(r.respuesta || ''),
         JSON.stringify(r.datos || {}), [r.tramite ? 'trámite=' + r.tramite : '', r.derivar ? 'derivar' + (r.derivar_a ? '=' + r.derivar_a : '') : '', r.aviso_urgencia ? 'urgencia' : '', r.listo ? 'listo' : '', r.nuevo_paciente ? 'nuevo' : '', r.pregunta_campo ? 'campo=' + r.pregunta_campo : '', r.escalar ? 'ESCALA' : '', j.mod === 'bot' ? 'modelo=' + mod.id.split('-')[1] : ''].filter(String).join(' '),
-        Math.round(usd * 100000) / 100000, seg]);
+        Math.round(usd * 100000) / 100000, seg, j._prod || '']);
     });
-    if (filas.length) sh.getRange(sh.getLastRow() + 1, 1, filas.length, 13).setValues(filas);
+    if (filas.length) sh.getRange(sh.getLastRow() + 1, 1, filas.length, 14).setValues(filas);
     try { props.setProperty(gastoKey_(), String(gastoMes_() + gasto)); } catch (x) {}
     props.setProperty('EX_POS', String(pos)); props.setProperty('EX_REINT', JSON.stringify(reint));
   }
@@ -582,6 +588,50 @@ function examenBot() {
   examenResumen();
   if (typeof exCadena_ === 'function' && exCadena_()) return; // examen de 10 vueltas: sigue solo con la segunda parte (ExamenModelos.gs)
   Logger.log('Examen terminado. Mirá la hoja Examen_resumen.');
+}
+
+/** Qué modelo atiende hoy ese turno en producción (con la hoja Config de ahora: IA_CAMBIO, IA_BLOQUES, IA_CAMINO, IA_ABIERTAS, MODELO_*). Sobre una copia del chat. */
+function exProd_(c, cat, msgs, i) {
+  try {
+    const cP = JSON.parse(JSON.stringify(c)); cP.sesion_ts = 'prod' + i + '_' + Date.now() + '_' + Math.random(); cP._ctxExtra = c._ctxExtra;
+    const m = iaModeloTurno_(cP, cat, msgs), rol = m.id === iaModelo_().id ? 'conversación' : (cP._rolModelo || 'cambio de tema'), id = modeloPara_(rol, m).id;
+    return /sonnet/.test(id) ? 'Sonnet' : /opus/.test(id) ? 'Opus' : /haiku/.test(id) ? 'Haiku' : id;
+  } catch (e) { return '?'; }
+}
+
+/** Escribe una fila de la hoja Config (la crea si no está). Para lo que el examen deja anotado y se puede mirar o editar a mano. */
+function exConfigPoner_(k, v, nota) {
+  const ss = ss_(); let sh = ss.getSheetByName('Config');
+  if (!sh) { sh = ss.insertSheet('Config'); sh.getRange(1, 1, 1, 3).setValues([['propiedad', 'valor', 'nota']]).setFontWeight('bold'); }
+  let fila = 0;
+  if (sh.getLastRow() >= 2) sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).trim() === k) fila = i + 2; });
+  if (fila) sh.getRange(fila, 2, 1, 2).setValues([[String(v), nota || '']]); else sh.appendRow([k, String(v), nota || '']);
+  try { CacheService.getScriptCache().remove('config_hoja'); } catch (e) {} CONFIG_MEMO = null;
+}
+
+/**
+ * Guarda en la hoja Config (EXAMEN_FALLAS) los escenarios donde Haiku tuvo al menos un NO en la hoja Examen_bot.
+ * Lo hace solo examenResumen al terminar una corrida completa con Haiku; esta función es para hacerlo a mano. La lista se puede editar en la hoja.
+ */
+function examenGuardarFallas() {
+  const sh = ss_().getSheetByName('Examen_bot');
+  if (!sh || sh.getLastRow() < 2) { Logger.log('No hay hoja Examen_bot con resultados.'); return ''; }
+  const ids = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(function (r) { if (String(r[3]).toLowerCase() === 'haiku' && r[5] === 'NO' && ids.indexOf(String(r[0])) < 0) ids.push(String(r[0])); });
+  exConfigPoner_('EXAMEN_FALLAS', ids.join(','), 'escenarios donde falló Haiku en el examen del ' + Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' (los corre examenFallasSonnet)');
+  Logger.log('EXAMEN_FALLAS = ' + (ids.join(',') || '(ninguno)'));
+  return ids.join(',');
+}
+
+/** Corre con Sonnet, 5 vueltas, solo los escenarios de EXAMEN_FALLAS (hoja Config). Dice si el error es de Haiku (Sonnet aprueba) o de la regla, el código o el escenario (falla también Sonnet).
+ *  La corrida de Haiku queda en la hoja Examen_bot con la fecha en el nombre. */
+function examenFallasSonnet() {
+  const ids = String(prop_('EXAMEN_FALLAS') || '').split(/[,;\s]+/).filter(String);
+  if (!ids.length) { Logger.log('EXAMEN_FALLAS está vacía en la hoja Config: corré antes un examen completo con Haiku (examenHaikuCompleto o examenCharla5), o examenGuardarFallas.'); return; }
+  PropertiesService.getScriptProperties().setProperties({ EX_MODELOS: 'sonnet', EX_REPETICIONES: '5', EX_FILTRO: 'sonnet=' + ids.join(',') });
+  Logger.log('Con Sonnet: ' + ids.join(', ') + ' (' + ids.length * 5 + ' llamadas)');
+  examenReiniciar();
+  examenBot();
 }
 
 /** La charla en el formato de la API: mensajes seguidos del mismo lado se juntan, como en el bot. */
@@ -651,7 +701,7 @@ function examenResumen() {
   const ss = ss_();
   const sh = ss.getSheetByName('Examen_bot');
   if (!sh || sh.getLastRow() < 2) { Logger.log('Todavía no hay resultados.'); return; }
-  const v = sh.getRange(2, 1, sh.getLastRow() - 1, 13).getValues();
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, 14).getValues();
   const G = {}, M = {};
   v.forEach(function (r) {
     const g = r[1], mod = r[3];
@@ -659,7 +709,7 @@ function examenResumen() {
     const k = g + '|' + mod;
     G[k] = G[k] || { n: 0, ok: 0, est: 0, usd: 0, esc: {} };
     G[k].n++; if (r[5] === 'SÍ') G[k].ok++; if (!String(r[7])) G[k].est++; G[k].usd += Number(r[11]) || 0;
-    G[k].esc[r[0]] = G[k].esc[r[0]] || { n: 0, ok: 0 }; G[k].esc[r[0]].n++; if (r[5] === 'SÍ') G[k].esc[r[0]].ok++;
+    G[k].esc[r[0]] = G[k].esc[r[0]] || { n: 0, ok: 0, prod: '' }; G[k].esc[r[0]].n++; if (r[5] === 'SÍ') G[k].esc[r[0]].ok++; if (r[13]) G[k].esc[r[0]].prod = String(r[13]);
     M[mod] = M[mod] || { n: 0, ok: 0, est: 0, usd: 0 }; M[mod].n++; if (r[5] === 'SÍ') M[mod].ok++; if (!String(r[7])) M[mod].est++; M[mod].usd += Number(r[11]) || 0;
   });
   const grupos = [], mods = [];
@@ -670,9 +720,11 @@ function examenResumen() {
   const cab = ['grupo'];
   mods.forEach(function (m) { cab.push(m + ' aprueba % (casos)'); });
   mods.forEach(function (m) { cab.push(m + ' tono ok %'); });
-  cab.push('escenarios donde falla Haiku', 'recomendación');
+  const base = mods.indexOf('haiku') >= 0 ? 'haiku' : mods[0]; // con examenFallasSonnet corre solo Sonnet
+  cab.push('escenarios donde falla ' + (base === 'haiku' ? 'Haiku' : base) + ' (y quién lo atiende en producción)', 'recomendación');
   const filas = [cab];
-  const malEsc = function (o) { return o ? Object.keys(o.esc).filter(function (n) { return o.esc[n].ok < o.esc[n].n; }).map(function (n) { return n + ' (' + o.esc[n].ok + '/' + o.esc[n].n + ')'; }).join(', ') : ''; };
+  const malEsc = function (o) { return o ? Object.keys(o.esc).filter(function (n) { return o.esc[n].ok < o.esc[n].n; }).map(function (n) { return n + ' (' + o.esc[n].ok + '/' + o.esc[n].n + (o.esc[n].prod ? ', prod ' + o.esc[n].prod : '') + ')'; }).join(', ') : ''; };
+  const llegan = []; // fallas de Haiku en escenarios que hoy atiende Haiku: esas le llegan al paciente
   grupos.forEach(function (g) {
     const f = [g];
     mods.forEach(function (m) { const o = G[g + '|' + m]; f.push(o ? pct(o) + '% (' + o.n + ')' : ''); });
@@ -695,8 +747,13 @@ function examenResumen() {
       else if (pm < 70 && ph < 70) rec = 'Revisar reglas: fallan todos';
       else if (pm - ph >= 8) rec = mejor + ' ayuda poco: ver costo';
       else rec = 'Haiku alcanza (' + mejor + ' no mejora)';
-    } else if (ph !== '') rec = ph >= 90 ? 'Haiku alcanza' : 'Haiku falla: revisar';
-    f.push(malEsc(h), rec);
+    } else if (ph !== '') {
+      const malH = Object.keys(h.esc).filter(function (n) { return h.esc[n].ok < h.esc[n].n; });
+      const enProdH = malH.filter(function (n) { return !/sonnet|opus/i.test(h.esc[n].prod); });
+      enProdH.forEach(function (n) { if (h.esc[n].prod) llegan.push(n + ' (' + h.esc[n].ok + '/' + h.esc[n].n + ')'); });
+      rec = ph >= 90 ? 'Haiku alcanza' : !enProdH.length ? 'Haiku falla, pero en producción lo atiende Sonnet' : 'Haiku falla: revisar';
+    } else if (!h && G[g + '|' + base]) { const o = G[g + '|' + base]; rec = pct(o) === 100 ? base + ' aprueba todo: el error era de Haiku' : base + ' también falla: revisar regla, código o escenario'; }
+    f.push(malEsc(h || G[g + '|' + base]), rec);
     filas.push(f);
   });
   const vacia = cab.map(function () { return ''; });
@@ -705,6 +762,7 @@ function examenResumen() {
   mods.forEach(function (m) { tot.push(M[m] ? pct(M[m]) + '% (' + M[m].n + ')' : ''); cos.push(M[m] ? Math.round(M[m].usd * 1000) / 1000 : ''); cpm.push(M[m] ? Math.round(M[m].usd / M[m].n * 100000) / 100000 : ''); });
   mods.forEach(function (m) { tot.push(pctE(M[m])); cos.push(''); cpm.push(''); });
   [tot, cos, cpm].forEach(function (r) { while (r.length < cab.length) r.push(''); filas.push(r); });
+  if (llegan.length) { const r = ['LE LLEGAN AL PACIENTE (fallan con Haiku y hoy los atiende Haiku)', llegan.join(', ')]; while (r.length < cab.length) r.push(''); filas.push(vacia.slice(), r); }
   // Escenario por escenario, solo donde corrió más de un modelo
   const porEsc = {};
   v.forEach(function (r) { if (r[5] === 'ERROR API') return; const e = r[0]; porEsc[e] = porEsc[e] || {}; const o = porEsc[e][r[3]] = porEsc[e][r[3]] || { n: 0, ok: 0 }; o.n++; if (r[5] === 'SÍ') o.ok++; });
@@ -721,6 +779,8 @@ function examenResumen() {
   rs.getRange(1, 1, filas.length, cab.length).setValues(filas);
   rs.getRange(1, 1, 1, cab.length).setFontWeight('bold');
   rs.setFrozenRows(1);
+  // Corrida completa con Haiku: los escenarios que fallaron quedan en la hoja Config (EXAMEN_FALLAS) para examenFallasSonnet
+  try { if (mods.indexOf('haiku') >= 0 && !String(prop_('EX_FILTRO') || '').trim()) examenGuardarFallas(); } catch (e) { Logger.log('No se pudo guardar EXAMEN_FALLAS: ' + e); }
   Logger.log('Resumen listo en la hoja Examen_resumen.');
 }
 

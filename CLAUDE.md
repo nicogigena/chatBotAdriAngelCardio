@@ -52,7 +52,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 | `Hub.html` | El hub (HTML, CSS y JS en un solo archivo). Lo sirve `doGet`. |
 | `Medicamentos.gs` | Catálogo propio de remedios que aprende de las fotos, con búsqueda tolerante a errores de tipeo. |
 | `Metricas.gs` | Informes: autonomía del bot, gasto por rol de IA, mensajes de WhatsApp del día y proyección del mes. |
-| `Examen.gs` | Examen de la charla: unos 117 escenarios contra la IA real. Entradas: `examenHaikuCompleto`, `examenComoBot`, `examenFallasConSonnet`, `examenFallasComoBot`. Desde la 1.9.389 en el repo, sin las corridas puntuales viejas (Opus, P1, T4/T5...). |
+| `Examen.gs` | Examen de la charla: unos 117 escenarios contra la IA real. Entradas: `examenHaikuCompleto`, `examenComoBot`, `examenFallasSonnet` (los de `EXAMEN_FALLAS` en la hoja Config, que llena sola la corrida completa con Haiku), `examenFallasConSonnet`, `examenFallasComoBot`. Columna "en producción" y fila "LE LLEGAN AL PACIENTE" en el resumen. Desde la 1.9.389 en el repo, sin las corridas puntuales viejas (Opus, P1, T4/T5...). |
 | `ExamenModelos.gs` | Exámenes de 10 vueltas para decidir qué partes pasan a Haiku (ver la sección 8). |
 | `ExamenEvolucion.gs` | Examen de 5 vueltas, todo con Haiku, de los cambios de la 1.9.375 en adelante (recetas, sexo por el nombre y casos reales de la charla). Dice qué modelo atiende cada escenario hoy en producción. Se corre con `examenEvolucion`; después, `examenEvolucionSonnet` vuelve a correr con Sonnet solo lo que Haiku falló y el resumen suma la columna Sonnet (`examenEvolucionSonnet3`: fijo RP1, RP2 y CH2). No necesita `Examen.gs`. |
 | `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` | Charlas enteras de recetas con la IA real, sin WhatsApp. |
