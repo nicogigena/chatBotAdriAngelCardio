@@ -585,3 +585,79 @@ function metRepetidas_(err, conIA) {
   filas.push(['  se frenaron: la pregunta no le llegó (se rehízo, o en recetas quedó "no sabe" para Natalia). Le llegaron: salió igual.', '', '', '', '', '', '']);
   return filas;
 }
+
+/* ===================== Informe de varios días (metricasDias) =====================
+ * Una fila por día y una proyección del mes con lo que midió ese período. Las fechas salen de METRICAS_FECHAS ("2026-12-02, 2026-12-03, 2026-12-04",
+ * separadas por coma, espacio o punto y coma); vacío = los últimos 3 días contando hoy. Hasta 14 días. Resultado en la hoja Metricas_dias.
+ * Antes había que correr metricasHoy día por día cambiando METRICAS_FECHA y pegar los resultados a mano para proyectar. */
+const MET_FINDE_FACTOR = 0.33; // sin ningún fin de semana en las fechas elegidas: se supone un tercio de un día hábil (el consultorio atiende de lunes a viernes)
+const MET_DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function metDiaSem_(f) { const p = f.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay(); }
+function metFechasLista_(txt, hoy) {
+  if (txt instanceof Date) txt = metDia_(txt); // Sheets convierte una fecha suelta en celda de fecha
+  const out = [];
+  String(txt || '').split(/[,;\s]+/).forEach(function (x) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x) || out.indexOf(x) >= 0) return;
+    const p = x.split('-').map(Number);
+    if (new Date(Date.UTC(p[0], p[1] - 1, p[2])).toISOString().slice(0, 10) === x) out.push(x); // descarta 2026-13-45
+  });
+  if (!out.length) { const p = hoy.split('-').map(Number); for (let i = 2; i >= 0; i--) out.push(new Date(Date.UTC(p[0], p[1] - 1, p[2] - i)).toISOString().slice(0, 10)); }
+  return out.sort().slice(-14);
+}
+/** Proyección del mes: dias = [{f, out}] (mensajes que salieron por día), mesHasta = mensajes del mes hasta la última fecha. Cuatro escenarios para los días que quedan. */
+function metProyectar_(dias, mesHasta, costo, gratis) {
+  const ult = dias[dias.length - 1].f, p = ult.split('-').map(Number), finMes = new Date(Date.UTC(p[0], p[1], 0)).getUTCDate();
+  let habiles = 0, findes = 0;
+  for (let d = p[2] + 1; d <= finMes; d++) { const w = new Date(Date.UTC(p[0], p[1] - 1, d)).getUTCDay(); if (w === 0 || w === 6) findes++; else habiles++; }
+  const esFinde = function (x) { const w = metDiaSem_(x.f); return w === 0 || w === 6; };
+  const H = dias.filter(function (x) { return !esFinde(x); }), F = dias.filter(esFinde);
+  const prom = function (xs) { return xs.length ? xs.reduce(function (a, x) { return a + x.out; }, 0) / xs.length : 0; };
+  const pH = prom(H.length ? H : dias), pF = F.length ? prom(F) : pH * MET_FINDE_FACTOR;
+  const hab = H.length ? H : dias, mn = Math.min.apply(null, hab.map(function (x) { return x.out; })), mx = Math.max.apply(null, hab.map(function (x) { return x.out; }));
+  const esc = function (nombre, nota, porHabil, porFinde) {
+    const tot = Math.round(mesHasta + porHabil * habiles + porFinde * findes);
+    return { nombre: nombre, nota: nota, porHabil: Math.round(porHabil), porFinde: Math.round(porFinde), total: tot, cobrados: Math.max(0, tot - gratis), usd: Math.round(Math.max(0, tot - gratis) * costo * 100) / 100 };
+  };
+  return { habiles: habiles, findes: findes, finMes: finMes, ult: ult,
+    esc: [esc('Piso', 'el día hábil más bajo', mn, mn * MET_FINDE_FACTOR), esc('Esperable', F.length ? 'promedio de hábiles y de fines de semana medidos' : 'promedio de hábiles; fines de semana a un tercio (supuesto)', pH, pF),
+      esc('Techo', 'el día hábil más alto', mx, mx * MET_FINDE_FACTOR), esc('Todos los días como el promedio', 'lo que hace la proyección del informe diario', prom(dias), prom(dias))] };
+}
+function metricasDias() {
+  const ss = ss_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), fechas = metFechasLista_(prop_('METRICAS_FECHAS'), hoy);
+  const costo = Number(prop_('MSG_COSTO_USD')) || 0.026, gratis = Number(prop_('MSG_GRATIS') || 1000);
+  const excl = String(prop_('METRICAS_EXCLUIR_WA') || '').split(/[,;\s]+/).map(function (x) { return x.replace(/\D/g, ''); }).filter(String);
+  const t0 = Utilities.parseDate(fechas[0] + ' 00:00', TZ, 'yyyy-MM-dd HH:mm').getTime();
+  // Mensajes e IA se leen una sola vez para todo el período y se reparten por día
+  const msgs = metLeer_(ss, 'Mensajes', 13, function (r) { return Number(r[0]) >= t0 && r[12] !== 'si' && excl.indexOf(String(r[1]).replace(/\D/g, '')) < 0 && String(r[11]) !== 'en_espera'; }, t0);
+  const ia = metLeer_(ss, 'IA', 12, function (r) { return Number(r[0]) >= t0 && metIaReal_(r[1]); }, t0);
+  const filas = [['Informe de ' + fechas.length + ' días', 'armado ' + metFecha_(Date.now())], [],
+    ['Día', 'semana', 'chats', 'mensajes de pacientes', 'salieron', 'del bot', 'del equipo', 'WhatsApp entregados', 'WhatsApp US$ (si ya pasaron los gratis)', 'llamadas IA', 'IA US$', 'solicitudes (sin ficha)', 'bot solo', '% bot solo', 'fichas', 'nota']];
+  const dias = [], tot = { pac: 0, out: 0, wa: 0, ia: 0, usd: 0, sol: 0, bs: 0, fi: 0, bot: 0 };
+  let mesHasta = 0;
+  fechas.forEach(function (f) {
+    const desde = Utilities.parseDate(f + ' 00:00', TZ, 'yyyy-MM-dd HH:mm').getTime(), hasta = desde + 86400000 - 1;
+    const dm = msgs.filter(function (r) { const t = Number(r[0]); return t >= desde && t <= hasta; }), di = ia.filter(function (r) { const t = Number(r[0]); return t >= desde && t <= hasta; });
+    const was = {}; dm.forEach(function (r) { was[String(r[1])] = 1; });
+    const out = dm.filter(function (r) { return r[2] === 'out'; }), bot = out.filter(function (r) { return r[3] === 'bot'; }).length, pac = dm.filter(function (r) { return r[2] === 'in'; }).length;
+    const usd = di.reduce(function (a, r) { return a + (Number(r[4]) || 0); }, 0);
+    const lista = metAutonomia_(ss, desde, hasta), sin = lista.filter(function (x) { return x.s.t !== FICHA_T; }), bs = sin.filter(function (x) { return x.cat === 'Bot solo'; }).length, fi = lista.length - sin.length;
+    const wa = metWhatsApp_(ss, desde, hasta); mesHasta = wa.mes;
+    filas.push([f, MET_DIAS_SEM[metDiaSem_(f)], Object.keys(was).length, pac, out.length, bot, out.length - bot, wa.dia, metUsd_(wa.dia * costo), di.length, metUsd_(usd), sin.length, bs, metPct_(bs, sin.length), fi, f === hoy ? 'día en curso, incompleto' : '']);
+    dias.push({ f: f, out: wa.dia });
+    tot.pac += pac; tot.out += out.length; tot.bot += bot; tot.wa += wa.dia; tot.ia += di.length; tot.usd += usd; tot.sol += sin.length; tot.bs += bs; tot.fi += fi;
+  });
+  const n = fechas.length;
+  filas.push(['Total', '', '', tot.pac, tot.out, tot.bot, tot.out - tot.bot, tot.wa, metUsd_(tot.wa * costo), tot.ia, metUsd_(tot.usd), tot.sol, tot.bs, metPct_(tot.bs, tot.sol), tot.fi, '']);
+  filas.push(['Promedio por día', '', '', Math.round(tot.pac / n), Math.round(tot.out / n), Math.round(tot.bot / n), Math.round((tot.out - tot.bot) / n), Math.round(tot.wa / n), metUsd_(tot.wa * costo / n), Math.round(tot.ia / n), metUsd_(tot.usd / n), Math.round(tot.sol / n * 10) / 10, '', '', Math.round(tot.fi / n * 10) / 10, '']);
+  filas.push([]);
+  if (dias.length) {
+    const py = metProyectar_(dias, mesHasta, costo, gratis), usdIaMes = Math.round(tot.usd / n * py.finMes * 100) / 100;
+    filas.push(['Proyección del mes', 'mensajes por día hábil', 'por día de fin de semana', 'mensajes del mes', 'cobrados', 'WhatsApp US$', 'IA US$ (a ' + py.finMes + ' días)', 'total US$', 'supuesto']);
+    py.esc.forEach(function (e) { filas.push([e.nombre, e.porHabil, e.porFinde, e.total, e.cobrados, e.usd, usdIaMes, Math.round((e.usd + usdIaMes) * 100) / 100, e.nota]); });
+    filas.push([]);
+    filas.push(['Base', 'En el mes hasta el ' + py.ult + ': ' + mesHasta + ' mensajes. Quedan ' + py.habiles + ' días hábiles y ' + py.findes + ' de fin de semana. Los feriados no se descuentan. WhatsApp: US$ ' + costo + ' cada uno después de ' + gratis + ' gratis.']);
+    filas.push(['', 'Los primeros días del mes pesan por el arranque (fichas); si el período incluye ese pico, el "Esperable" queda alto. La IA es el gasto de las fechas elegidas por día, a todo el mes.']);
+  }
+  metEscribir_(ss, 'Metricas_dias', filas);
+  Logger.log('Listo: hoja Metricas_dias (' + fechas.join(', ') + ').');
+}
