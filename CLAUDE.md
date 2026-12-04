@@ -61,7 +61,9 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 | `config/*.csv` | Copias de las hojas Tramites, Reglas, Conocimiento, Textos, Respuestas y Config (sin datos de pacientes; en Config, mails, teléfonos, el id del número y la URL del hub van tapados). La fuente de verdad es la planilla: cuando se cambia una hoja, se actualiza la copia en el mismo commit. |
 | `tests/` | Pruebas en Node que corren fuera de Apps Script (ver la sección 12). |
 
-**Todavía no están en el repo:** `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs`. Las pruebas que los cargan dan error de archivo no encontrado hasta que se suban.
+**Nombres:** en el repo van con mayúscula y `.gs` (`ExamenRecetas.gs`, `Importar.gs`), porque las pruebas los cargan así. Si Nico sube un archivo a mano desde GitHub con otro nombre, se renombra.
+
+**Git:** se trabaja directo en `main` (Nico, 4 de diciembre): cada cambio va con su commit y se sube a `main`, sin ramas ni pull requests.
 
 **Versiones**
 - `BOT_VERSION` en `Code.gs` se sube **en cada cambio**: el tercer número (1.9.344 pasa a 1.9.345).
@@ -297,11 +299,9 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
 - **Bajar el consumo de `colaWebhook`** (90 min diarios de disparadores): corre cada minuto y tarda 2 a 3 s aunque no tenga nada, unos 60 min por día. Propuesto y aceptado en principio, pero Nico lo dejó para después: vía rápida que mira solo marcas de la caché antes de abrir la planilla, y `MAIL_CUENTA` sin leer Config cada 2 minutos. Si no alcanza, pasarlo a cada 2 minutos.
 - **Separar la hoja Mensajes por mes.** Nico lo quiere hacer, pero dijo "no lo hagamos aún" (2 de diciembre). No arrancarlo sin que lo pida.
-- Subir al repo `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` e `Importar.gs` (los usan algunas pruebas).
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
 
 **A confirmar con Nico**
 - Si publica copiando y pegando o con `clasp`, y si el repo es la fuente de la verdad o a veces cambia algo directo en el editor.
-- Ramas o `main` directo.
 - Qué plantillas de Meta están aprobadas y con qué texto.
 - Reglas de la Dra. que estén solo en su cabeza.

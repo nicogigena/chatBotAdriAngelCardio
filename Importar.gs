@@ -236,7 +236,7 @@ function impNormalizar_(o, rev, PAD) {
     // "Habitual" -> "Frecuente"; "Hace 20 años no fumo" -> "Ex fumador (Hace 20 años no fumo)": el detalle no se pierde
     o[k] = orig.length <= 15 || n(orig).indexOf(n(x)) === 0 || x.indexOf(orig) >= 0 ? x : x + ' (' + orig + ')';
   };
-  // Afiliado: 12 dígitos + parentesco (2). "15-03974239-05/00", "150397423905 00", etc.
+  // Afiliado: 12 dígitos + parentesco (2). "15-00000000-01/00", "150000000001 00", etc.
   if (o.nro_afiliado) {
     o.nro_afiliado_orig = o.nro_afiliado;
     const a = normAfiliado_(o.nro_afiliado, PAD || {}); // mismas reglas que el bot
