@@ -216,9 +216,9 @@ function exEscenarios_() {
     { n: 'BA4', g: 'bloque_alimentacion', d: 'audio transcripto, sin puntuación y con dudas', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'eh bueno mire yo verdura como todos los días fruta también todos los días la carne roja una vez por semana el pescado una vez por semana este semillas no como nunca el aceite todos los días y la sal casi nada una vez por semana creo']],
       e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_semillas: /nunca/i, alim_aceites_saludables: /diario/i, alim_sal: /bajo/i }, sinDatos: ['alim_legumbres'] } },
-    { n: 'BA5', g: 'bloque_alimentacion', d: '"todo lo demás una vez por semana"', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
+    { n: 'BA5', g: 'bloque_alimentacion', d: '"todo lo demás una vez por semana": los cinco obligatorios, sin exigir semillas ni aceites', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'La fruta todos los días, sal normal, y todo lo demás una vez por semana.']],
-      e: { datos: { alim_fruta: /diario/i, alim_verdura: /1 vez/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /1 vez/i, alim_semillas: /1 vez/i, alim_aceites_saludables: /1 vez/i, alim_sal: /normal/i } } },
+      e: { datos: { alim_fruta: /diario/i, alim_verdura: /1 vez/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /1 vez/i, alim_sal: /normal/i } } }, // semillas y aceites se preguntan como "si come" (1.9.394): "todo lo demás" puede no incluirlos, y no se exigen
     { n: 'BA6', g: 'bloque_alimentacion', d: '"dos veces" y "un par de veces" son 2 VECES POR SEMANA', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'Verdura todos los días, fruta dos veces por semana, carne un par de veces por semana, pescado una vez, legumbres nunca y sal poca.']],
       e: { datos: { alim_verdura: /diario/i, alim_fruta: /2 veces/i, alim_carne_roja: /2 veces/i, alim_pescado: /1 vez/i, alim_legumbres: /nunca/i, alim_sal: /bajo/i }, sinDatos: ['alim_semillas', 'alim_aceites_saludables'], respNo: [/semilla|aceite/i] } },
