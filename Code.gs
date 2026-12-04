@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.398';
+const BOT_VERSION = '1.9.399';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3466,6 +3466,7 @@ function pasoIA_(ctx) {
   // La ficha vive en la hoja Fichas: se precargan los datos que ya tiene y lo que contesta se guarda ahí
   let fichaSinc = null;
   if (!pv && !fichaSoporte && respuesta !== txt_('ficha_verif')) { try { fichaSinc = fichaSync_(c, cat, d, id); } catch (e) { console.error('fichaSync: ' + e); } }
+  try { if (c.tramite === 'receta' && respuesta) respuesta = recetaPreguntaAtendido_(respuesta); } catch (e) { console.error('receta atendido: ' + e); }
   let avisoFicha = '';
   if (!pv && !fichaSoporte && !r.listo && !r.derivar && respuesta !== txt_('ficha_verif')) { try { avisoFicha = fichaAvisoPrevio_(c, cat, d, id); } catch (e) { console.error('avisoFicha: ' + e); } }
   if (id.nombre_apellido) guardarPaciente_(c, id);
@@ -5184,6 +5185,11 @@ function rcPedirFotos_(ctx, st, pre, deFotos) {
     : 'Si tiene también ' + (uno ? 'la caja' : 'las cajas') + ' de ' + lista + ', mándeme la foto. Si no, seguimos así.'), [{ id: 'rc_sinfoto_todas', title: uno ? 'No la tengo' : 'No las tengo' }]);
 }
 /** ¿Ya se atendió con la Dra.? (primera consulta o la ficha). Regla de la Dra.: sin atención, hasta 5 remedios; con seguimiento, los que tenga. */
+/** En la receta, la pregunta de si ya se atendió no habla de consultas: la IA copiaba la del turno ("¿Ya se atendió con la Dra. Angel por PAMI, o sería su
+ *  primera consulta?") y a quien pedía una receta le sonaba a que le ofrecían una consulta (Nico, 4 de diciembre). */
+function recetaPreguntaAtendido_(t) {
+  return String(t).replace(/¿?\s*(ya )?se atendi[oó] (alguna vez )?con la (dra\.?|doctora)( adriana)?( [aá]ngel)?( por pami)?,? o (ser[ií]a|es) (su|la) primera (consulta|vez)( por pami)?\s*\?/i, function (m) { return '¿Ya se atendió alguna vez con la Dra. Angel por PAMI?'; });
+}
 function rcAtendido_(c) { const d = datos_(c); return /^s[ií]/i.test(String((d.receta || {}).primera_consulta || '')) || /^si/i.test(String((d[ID_TRAMITE] || {}).atendido_dra || '')); }
 function rcResumen_(ctx, st, prefijo) {
   st.paso = 'final';
