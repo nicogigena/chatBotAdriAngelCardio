@@ -54,6 +54,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 | `Metricas.gs` | Informes: autonomía del bot, gasto por rol de IA, mensajes de WhatsApp del día y proyección del mes. |
 | `Examen.gs` | Examen de la charla: Haiku contra Sonnet en unos 72 escenarios. |
 | `ExamenModelos.gs` | Exámenes de 10 vueltas para decidir qué partes pasan a Haiku (ver la sección 8). |
+| `ExamenEvolucion.gs` | Examen de 5 vueltas, todo con Haiku, de los cambios de la 1.9.375 en adelante (recetas, sexo por el nombre y casos reales de la charla). Dice qué modelo atiende cada escenario hoy en producción. Se corre con `examenEvolucion`. No necesita `Examen.gs`. |
 | `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` | Charlas enteras de recetas con la IA real, sin WhatsApp. |
 | `Importar.gs` | Importa una sola vez las fichas del formulario viejo a la hoja Fichas. Se puede volver a correr y conserva lo que el bot ya completó. |
 | `Fuente.gs` | La fuente Nunito incrustada para el PDF de la ficha. No tocar. |

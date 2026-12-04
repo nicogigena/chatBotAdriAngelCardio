@@ -31,6 +31,17 @@ function examenHaiku10() {
   examenBot();
 }
 
+/** La charla con los 72 escenarios de Examen.gs, 5 vueltas, solo Haiku (para ahorrar): sin la guía y sin Sonnet después.
+ *  El resumen (hoja Examen_10de10) dice en qué situación cae cada escenario: si falla en una que hoy atiende Sonnet (IA_ABIERTAS, IA_BLOQUES...),
+ *  no afecta en producción. Se corre después de examenEvolucion (los dos usan disparadores; juntos pueden pasar los 90 minutos diarios). */
+function examenCharla5() {
+  const p = PropertiesService.getScriptProperties();
+  p.setProperties({ EX_MODELOS: 'haiku', EX_REPETICIONES: 'haiku=5' });
+  ['EX_FILTRO', 'EX_CADENA'].forEach(function (k) { p.deleteProperty(k); });
+  examenReiniciar();
+  examenBot();
+}
+
 /** Lo llama examenBot al terminar. Primera parte lista: Sonnet en los escenarios donde Haiku falló. Segunda parte lista: el resumen. */
 function exCadena_() {
   const p = PropertiesService.getScriptProperties(), cad = p.getProperty('EX_CADENA');
