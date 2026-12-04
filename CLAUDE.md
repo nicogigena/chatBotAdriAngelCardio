@@ -205,7 +205,8 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
 - **El corrector también se equivoca.** `exN_` normaliza el texto, y `norm_` convierte "1/2" en "1 2": un "1/2 comprimido" correcto contaba como falla. Antes de culpar al modelo, mirá la salida.
 - **Resultados al 2 de diciembre de 2026:**
   - **`receta_corta`:** aprobó 12 de 12 una vez corregido el corrector. Se pasa a Haiku con `MODELO_RECETA_CORTA` = haiku.
-  - **`receta_presentacion`:** hay que volver a correrlo después del arreglo de `n`.
+  - **`receta_presentacion`:** se queda en Sonnet. En `examenEvolucion` (4 de diciembre) Haiku falló 5 de 5 en RP1 (a Coroval le puso perindopril; es amlodipina) y 5 de 5 en RP2 (Krytantek sin forma ni unidad). En el bot real, la hoja Medicamentos (`medCompletar_`) pisa la droga y completa la forma cuando la marca está en el catálogo, pero el examen mide a la IA sola.
+  - **CH2 (caídas con un mareo contado):** Haiku no anota `mareos` y lo pregunta junto con la vista (no suma mensajes). En producción lo atiende Sonnet (rol bloque) y aprueba.
   - **`examenHaiku10` (la charla):** todavía no se corrió.
 
 ---
@@ -289,7 +290,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 ## 14. Pendiente o a confirmar con Nico
 
 **Pendiente**
-- Correr `examenRecetasIA` (después del arreglo de `n`) y `examenHaiku10`, y aplicar en Config lo que apruebe.
+- Correr `examenCharla5` y después `examenHaiku10`, y aplicar en Config lo que apruebe. (`examenRecetasIA` ya no hace falta para `receta_presentacion`: queda en Sonnet.)
 - Que Meta apruebe `gestion_lista`, `receta_emitida` y `orden_emitida` (Utilidad, Spanish (ARG), sin botones). Los cuerpos están en `AVISO_LISTO_TXT`, `AVISO_RECETA_TXT` y `AVISO_ORDEN_TXT`.
 - Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `MODELO_RECETA_CORTA` = haiku. (`LIMITE_IA_DIA` = 150 y `LIMITE_USD_CLIENTE_DIA` = 1.5 ya son los valores de base desde la 1.9.362; al llegar al tope, el aviso va a Soporte.)
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
