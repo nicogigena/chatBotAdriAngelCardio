@@ -116,7 +116,7 @@ eq(R(`__sent[__sent.length-1]`), '[afiliado_invalido]', 'afiliado inválido');
 eq(R(`JSON.parse(C.c.datos).identificacion === undefined || JSON.parse(C.c.datos).identificacion.nro_afiliado === undefined`), true, 'nuevo paciente limpia y no guarda inválido');
 // urgencia por IA
 sim([{ respuesta: 'Entiendo.', listo: false, derivar: false, aviso_urgencia: true }]);
-R(`C.c.urgencia_ts = 0; pasoIA_(C)`);
+R(`C.c.urgencia_ts = 0; var __hist0=iaHistorial_; iaHistorial_=function(){return [{role:'user',content:'me duele la cabeza desde ayer y estoy preocupada'}];}; pasoIA_(C); iaHistorial_=__hist0;`); // 1.9.385: el aviso va por lo que dice ahora (con "hola" se frena)
 eq(R(`__sent.slice(-2)`), ['[urgencia]', 'Entiendo.'], 'aviso de urgencia antes de la respuesta');
 // sin número: sigue sin insistir
 sim([{ respuesta: 'No se preocupe, seguimos.', listo: false, derivar: false, datos: { nombre_apellido: 'Elsa Quiroga', nro_afiliado: 'no lo tengo' } }]);

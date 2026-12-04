@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.384';
+const BOT_VERSION = '1.9.385';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3107,6 +3107,13 @@ function pasoIA_(ctx) {
       if (sx) { mergeDatos_(cat, dS, c.tramite, { sexo: sx }); c.datos = JSON.stringify(dS); delete c._datos; }
     }
   } catch (e) { console.error('sexo: ' + e); }
+  // Bastón o andador: si hace actividad física (moderada o intensa, gimnasio, pilates, caminatas), no usa (Nico, 4 de diciembre: preguntárselo no tiene sentido). Queda "No (hace actividad física)".
+  try {
+    const dB = datos_(c), tB = c.tramite;
+    if (tB && cat[tB] && cat[tB].campos.some(function (f) { return f.campo === 'baston_andador'; }) && !String((dB[tB] || {}).baston_andador || '').trim() && haceActividad_((dB[tB] || {}).actividad_fisica)) {
+      mergeDatos_(cat, dB, tB, { baston_andador: 'No (hace actividad física)' }); c.datos = JSON.stringify(dB); delete c._datos;
+    }
+  } catch (e) { console.error('andador: ' + e); }
   // Estado civil: si quien escribe es la esposa o el marido de la persona atendida, ya se sabe que está casada o casado (no se pregunta).
   try {
     const dC = datos_(c), tC = c.tramite;
@@ -3178,6 +3185,23 @@ function pasoIA_(ctx) {
   // El paciente siguió escribiendo mientras la IA pensaba (la IA o Meta lentas): esta respuesta no tiene en cuenta lo nuevo. No se manda ni se anota nada de este turno:
   // el del mensaje nuevo, que espera este candado, contesta todo junto con el historial completo. Cuesta una llamada de IA, no un mensaje de más ni una respuesta vieja.
   if (turnoViejo_(ctx)) { logError_(c.wa_id, 'turno', 'rehecho', 'Siguió escribiendo mientras la IA respondía: contesta el turno siguiente, con todo junto.'); return; }
+  // Aviso de urgencia fuera de lugar (Nico, 4 de diciembre): una paciente contestó "Universitario" y salió el aviso por una caída que había contado mucho antes, con
+  // "Lamento que se haya caído". Y al contestar la pregunta de caídas de la ficha ("me caí dos veces, en septiembre y el mes pasado") salió otra vez. Lo que contesta a una
+  // pregunta de la ficha es historia, no urgencia (salvo los síntomas de alarma de URGENCIA_RE, que tienen su propio aviso), y si lo que escribió ahora no nombra ningún síntoma, tampoco.
+  try {
+    if (r.aviso_urgencia) {
+      const uU0 = msgs.filter(function (x) { return x.role === 'user'; }).pop(), tU0 = uU0 && typeof uU0.content === 'string' ? uU0.content : '';
+      const cF0 = cat[FICHA_T] || (cat.primera_vez ? { campos: cat.primera_vez.campos.filter(function (f) { return !/turno/i.test(f.tramo); }) } : null);
+      const deFicha = !!(fAntes && cF0 && cF0.campos.some(function (f) { return f.campo === fAntes.f.campo; }));
+      const sinSintoma = !/dol[oi]|duel|mare|v[oó]mit|aire|respir|fiebre|golpe|sangr|presi[oó]n|empeor|desmay|pecho|hinch|palpit|n[aá]use|d[eé]bil|guardia|urgen|ca[ií]d|me ca[ií]|\bcaigo|mal\b|asust|preocup/i.test(tU0);
+      if ((deFicha && !URGENCIA_RE.test(tU0)) || sinSintoma) {
+        r.aviso_urgencia = false;
+        logError_(c.wa_id, 'urgencia_ignorada', deFicha ? 'respuesta de la ficha (' + fAntes.f.campo + ')' : 'sin síntomas en lo que escribió', short_(tU0, 150));
+        const pr0 = String(r.respuesta || '').split('||'), sinE = pr0[0].replace(/^\s*(lamento|siento|lo siento|qu[eé] pena|cu[aá]nto lo siento)[^.!?]*[.!]\s*/i, '');
+        if (sinE.trim() && sinE !== pr0[0]) { pr0[0] = sinE; r.respuesta = pr0.join('||'); } // sin el "Lamento que se haya caído" de algo viejo
+      }
+    }
+  } catch (e) { console.error('urgencia: ' + e); }
   try { if (String(r.tramite || '') === 'primera_vez' && cat.control && turnoCorrecto_(c, 'primera_vez') === 'control') r.tramite = 'control'; } catch (e) {}
   // Turno sin saber si ya se atendió con la Dra. por PAMI: la IA a veces elegía primera_vez o control por su cuenta (y salía "Encontré su ficha" y la pregunta del motivo, sin el camino ni la pregunta clave). Se rehace una vez.
   try {
@@ -3913,6 +3937,8 @@ function campoCat_(cat, c, campo) {
 /** La pregunta de alimentación o de antecedentes familiares, armada por el código (ver pasoIA_). '' si no toca o la IA está hablando de otra cosa.
  *  Lo que la IA dijo antes de la pregunta (un "Gracias", el aviso de avance) queda; su pregunta se reemplaza. */
 const FAM_NOMBRE = { fam_cardiovascular: 'enfermedades del corazón', fam_diabetes: 'diabetes', fam_cancer: 'cáncer', fam_demencia: 'demencia (como Alzheimer)' };
+/** ¿Lo que dijo de la actividad física es hacer ejercicio de verdad? (moderada, intensa, gimnasio, pilates, caminatas...) */
+function haceActividad_(v) { return /moderad|intens|gimnas|pilates|camin|yoga|nata|bicic|baile|bailo|tenis|f[uú]tbol|aqua|zumba|entren/i.test(String(v || '')); }
 function preguntaBloque_(c, cat, respuesta, forzar) { // forzar: la IA preguntó otro tema; si el que toca es alimentación o antecedentes familiares, va esa pregunta igual
   const t = c.tramite, d = datos_(c), dt = d[t] || {};
   if (!cat[t]) return '';
@@ -3932,6 +3958,25 @@ function preguntaBloque_(c, cat, respuesta, forzar) { // forzar: la IA preguntó
     d._b11 = '1'; c.datos = JSON.stringify(d); delete c._datos;
     const q = [lleno('tipo_domicilio') ? '' : 'en qué tipo de lugar vive', 'qué actividades hace con otras personas', 'si tiene internación domiciliaria', lleno('usa_panales') ? '' : 'si usa pañales'].filter(String);
     return armar('Cuénteme' + (otro ? ', de ' + pac + ',' : '') + ' ' + q.slice(0, -1).join(', ') + ' y ' + q[q.length - 1] + '. Puede escribirme o mandarme un audio.');
+  }
+  // Peso y altura en una sola pregunta (Nico: la IA las preguntaba de a una, a ratos). Si ya dio una, lo pregunta la IA.
+  if ((campo === 'peso' || campo === 'altura') && tiene('peso') && tiene('altura') && !lleno('peso') && !lleno('altura') && (forzar || /pes[ao]|kilo|altura|mide/i.test(ult))) {
+    return armar('¿Cuánto ' + (otro ? 'pesa y cuánto mide ' + pac : 'pesa y cuánto mide') + ', aunque sea aproximado? Por ejemplo: 70 kilos y 1,60 metros.');
+  }
+  if (BLOQUES_FICHA.caida_ultimo_anio.indexOf(campo) >= 0) {
+    const blq = BLOQUES_FICHA.caida_ultimo_anio.filter(tiene), oblF = faltantes_(cat, d, t).map(function (x) { return x.f.campo; });
+    const PAL = { caida_ultimo_anio: 'si tuvo caídas en el último año', baston_andador: 'si usa bastón o andador', mareos: 'si tiene mareos', alteraciones_visuales: 'si tiene algún problema de la vista' };
+    const contoAlgo = blq.some(function (k) { return lleno(k) && !(k === 'baston_andador' && /actividad f/i.test(String(dt[k]))); }); // el "No" del andador por la actividad física lo puso el sistema
+    if (!contoAlgo && (forzar || /ca[ií]d/i.test(ult))) { // la pregunta abierta, sin "bastón o andador" si ya se sabe (hace actividad física)
+      return armar('¿' + (otro ? pac.charAt(0).toUpperCase() + pac.slice(1) + ' tuvo' : 'Tuvo') + ' caídas en el último año, mareos o problemas de la vista' + (lleno('baston_andador') ? '' : ', o usa bastón o andador') + '? Cuénteme como le resulte más cómodo, puede escribirme o mandarme un audio.');
+    }
+    const falta = blq.filter(function (k) { return !lleno(k) && oblF.indexOf(k) >= 0; });
+    const ses = String(c.sesion_ts || '1');
+    if (contoAlgo && falta.length >= 2 && d._caiQ !== ses && (forzar || /ca[ií]d|bast[oó]n|andador|mareo|vista/i.test(ult))) { // "¿Usa bastón?" y después "¿Problemas de la vista?": en un solo mensaje
+      d._caiQ = ses; c.datos = JSON.stringify(d); delete c._datos;
+      const ls = falta.map(function (k) { return PAL[k]; });
+      return armar('Me falta saber' + (otro ? ', de ' + pac + ',' : '') + ' ' + ls.slice(0, -1).join(', ') + ' y ' + ls[ls.length - 1] + '. Dígame sí o no a cada una.');
+    }
   }
   if (/^alim_/.test(campo)) {
     const alim = cat[t].campos.filter(function (f) { return /^alim_/.test(f.campo); }).map(function (f) { return f.campo; });
