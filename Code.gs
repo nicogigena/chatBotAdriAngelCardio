@@ -6,6 +6,8 @@
  *   WA_TOKEN        token permanente de WhatsApp (usuario del sistema)
  *   PHONE_ID        identificador del número de teléfono
  *   VERIFY_TOKEN    el mismo texto que pusiste en el webhook de Meta
+ *   CLAVE_WEBHOOK   (opcional, solo en Propiedades) clave que tiene que venir en la URL del webhook (...exec?k=CLAVE). Primero se cambia la URL en Meta y
+ *                   después se crea la propiedad: al revés, se descartan los mensajes. Vacía o sin crear = no se comprueba (como antes)
  *   ANTHROPIC_KEY   clave de la API de Claude. Sin esto el bot agradece y pasa cada chat a Pablo
  * Opcionales:
  *   GEMINI_KEY      clave de Google AI Studio (plan pago): transcribe audios y lee el número de la credencial de PAMI
@@ -73,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.395';
+const BOT_VERSION = '1.9.396';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -413,7 +415,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -810,8 +812,7 @@ function doGet(e) {
   }
   return HtmlService.createHtmlOutputFromFile('Hub')
     .setTitle('adriangelcardio bot')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1'); // sin ALLOWALL (desde la 1.9.396): otra página no puede meter el hub adentro y hacer tocar botones sin que se note
 }
 
 /** Cuánto espera un mensaje el candado antes de pasar a la cola. Si Meta reintenta mientras tanto, el reintento se descarta (marca "en proceso"). */
@@ -992,6 +993,21 @@ function drenarCola_() {
 }
 
 /** Todo error que se escape de doPost queda en la caja negra, con los pasos y el paciente, y se vuelve a tirar: como antes, Meta ve el error. */
+/** Meta no deja verificar su firma desde Apps Script (no se leen los headers): sin esto, cualquiera con la URL y el id del número podía meter mensajes
+ *  falsos (solicitudes y respuestas cobradas). Con CLAVE_WEBHOOK creada, el POST tiene que traer ?k=<clave> en la URL. Solo se lee de Propiedades:
+ *  en la hoja Config la vería cualquiera que abra la planilla. Lo descartado queda en Errores, una vez cada 10 minutos (si la URL de Meta quedó sin la clave, se nota). */
+function webhookClaveOk_(e) {
+  let k = '';
+  try { k = String(PropertiesService.getScriptProperties().getProperty('CLAVE_WEBHOOK') || '').trim(); } catch (x) { return true; }
+  if (!k) return true;
+  const dada = String(((e && e.parameter) || {}).k || '');
+  if (dada === k) return true;
+  try {
+    const ca = CacheService.getScriptCache();
+    if (!ca.get('webhook_sin_clave')) { ca.put('webhook_sin_clave', '1', 600); logError_('', 'webhook', 'sin clave', (dada ? 'Llegó un POST con una clave equivocada' : 'Llegó un POST sin la clave en la URL') + ' y se descartó. Si son mensajes de pacientes, la URL del webhook en Meta tiene que terminar en ?k= y la clave de CLAVE_WEBHOOK.'); }
+  } catch (x) {}
+  return false;
+}
 function doPost(e) {
   rastroNuevo_(); CON_CANDADO = false;
   try { return doPostAdentro_(e); }
@@ -1005,6 +1021,7 @@ function doPost(e) {
 }
 function doPostAdentro_(e) {
   const tDo = Date.now();
+  if (!webhookClaveOk_(e)) return ok_();
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return ok_(); }
   try { procesarEstados_(body); } catch (err) { console.error(err); }

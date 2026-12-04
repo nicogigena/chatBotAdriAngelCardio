@@ -37,7 +37,7 @@ Los pacientes escriben como escriben: audios, fotos de cajas, "1/2 a la noche", 
 ## 3. Seguridad y privacidad (no negociable)
 
 - **Nunca al repo:** datos de pacientes (nombres, teléfonos, DNI, números de afiliado) ni filas de las hojas Chats, Mensajes, Pacientes, Fichas, Padron o las `S_*`. En ejemplos, tests y commits usá datos inventados.
-- **Secretos solo en Propiedades del script:** `WA_TOKEN`, `ANTHROPIC_KEY`, `GEMINI_KEY`, `BREVO_KEY`, `VERIFY_TOKEN`, `CLAVE_*`. **Nunca en la hoja Config:** esa la ve cualquiera que abra la planilla. `propiedadesOrdenar` respeta esto (ver la sección 6).
+- **Secretos solo en Propiedades del script:** `WA_TOKEN`, `ANTHROPIC_KEY`, `GEMINI_KEY`, `BREVO_KEY`, `VERIFY_TOKEN`, `CLAVE_*` (incluida `CLAVE_WEBHOOK`, la clave que trae la URL del webhook desde la 1.9.396). **Nunca en la hoja Config:** esa la ve cualquiera que abra la planilla. `propiedadesOrdenar` respeta esto (ver la sección 6).
 - **Nunca escribas un token, una clave o un teléfono real** en código, tests o respuestas.
 
 ---
