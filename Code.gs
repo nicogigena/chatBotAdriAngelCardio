@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.401';
+const BOT_VERSION = '1.9.402';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4343,14 +4343,27 @@ function rcConsolidar_(ctx, st) {
 
 /** Junta los que resultaron ser el mismo remedio con otro nombre (marca y droga: "T4" escrito y la receta de "Levotiroxina 75 mcg").
  *  Queda el primero (las recetas e indicaciones van primero), completado con lo del otro, y el nombre con la droga: "T4 Montpellier (levotiroxina)". */
+/** "sacubitrilo + valsartán" y "sacubitril valsartan" son la misma droga: palabras plegadas a sus primeras 6 letras, en orden. */
+function rcPrinClave_(p) { return norm_(p).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3; }).map(function (w) { return w.slice(0, 6); }).sort().join(' '); }
 function rcUnirMismaDroga_(meds) {
   const mgN = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
   for (let i = 0; i < meds.length; i++) {
     for (let j = meds.length - 1; j > i; j--) {
       const a = meds[i], b = meds[j];
-      if (!a.principio || a.principio !== b.principio) continue;
-      if (mgN(a) && mgN(b) && mgN(a) !== mgN(b)) continue; // misma droga en otra dosis: son dos remedios
-      ['mg', 'forma', 'x_caja', 'por_dia', 'cajas', 'unidad', 'presentacion'].forEach(function (k) { if (!a[k] && b[k]) a[k] = b[k]; });
+      if (!a.principio || !b.principio || (a.principio !== b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio))) continue;
+      const deInd = function (x) { return x.origen === 'indicación' || x.origen === 'receta'; };
+      if (mgN(a) && mgN(b) && mgN(a) !== mgN(b)) {
+        // Misma droga en otra dosis: son dos remedios, salvo que uno venga de la indicación y el otro de lo que escribió o de la caja. Un paciente
+        // escribió "Entresto 50mg" y "Espirinolactona 25" y la indicación decía "Sacubitril-valsartán 25 mg, 2 por día" y "Espironolactona 12,5":
+        // el bot pidió 8 remedios en vez de 6. El hospital escribe la dosis de la toma (media pastilla de 25 son 12,5), el paciente la de la caja que compra.
+        if (deInd(a) === deInd(b)) continue;
+        const ind = deInd(a) ? a : b, pac = deInd(a) ? b : a;
+        a.mgDif = 'la ' + ind.origen + ' dice ' + [ind.mg, ind.por_dia ? ind.por_dia + ' por día' : ''].filter(String).join(', ') + '; ' + (pac.foto === 'si' ? 'la caja dice ' : 'el paciente escribió ') + pac.mg;
+        if (a === ind) { a.mg = pac.mg; delete a.por_dia; ['x_caja', 'cajas'].forEach(function (k) { if (pac[k]) a[k] = pac[k]; }); } // las cuentas de cajas van con la pastilla que compra: la toma la pregunta el bot
+        if (a === pac && !a.por_dia) a._sinPd = true;
+      }
+      ['mg', 'forma', 'x_caja', 'por_dia', 'cajas', 'unidad', 'presentacion'].forEach(function (k) { if (!a[k] && b[k] && !(k === 'por_dia' && a._sinPd)) a[k] = b[k]; });
+      delete a._sinPd;
       if (b.foto === 'si') a.foto = 'si';
       if (b.foto_ind === 'si' && !a.foto_ind) { a.foto_ind = 'si'; a.indico = a.indico || b.indico; }
       const na = norm_(a.droga), nb = norm_(b.droga);
@@ -5552,7 +5565,7 @@ function rcEnviar_(ctx, st, pre) {
   const aprobar = nuevos.length > 0 || quitados.length > 0;
   if (aprobar) d.receta.aprobacion_dra = 'pendiente: ' + nuevos.map(rcNom_).concat(quitados.map(function (q) { return 'dejó ' + q; })).join(', ');
   // Primera receta por el chat: todos cuentan como nuevos, pero no hay que decirle "remedios nuevos o cambios" (una paciente con la medicación de siempre contestó "no hay ningún remedio nuevo")
-  d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
+  d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
   delete d._receta;
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];
@@ -5566,6 +5579,7 @@ function rcEnviar_(ctx, st, pre) {
   st.lista.forEach(function (it) {
     if (RC_PSICO.test(it.droga)) alertas.push(it.droga + ': psicotrópico (receta especial).' + (it.nuevo === true ? ' Es nuevo o cambió: en general lo receta el psiquiatra; la Dra. solo si hace falta o es urgente.' : ''));
     if (it.mgPami && it.foto !== 'si' && it.mg !== 'única') alertas.push(it.droga + ': la concentración (' + it.mg + ') salió del listado de PAMI (es la única que cubre), el paciente no la dijo. Revisar.');
+    if (it.mgDif) alertas.push(it.droga + ': ' + it.mgDif + '. Se pidió con la concentración del paciente: revisar la dosis.');
     if (it.mgIA && it.foto !== 'si') alertas.push(it.droga + ': la concentración (' + it.mg + ') la propuso la IA, el paciente no la dijo. Revisar (y confirmarla en la hoja Medicamentos).');
     // Foto de la caja, quién lo indicó y la indicación del médico ya se ven en la tabla (columnas Foto y Cambio, en rojo si faltan): no van como aviso, que con 7 remedios eran 12 cartelitos amarillos (Nico, 3 de diciembre)
     if (it.nuevo === true && it.foto_ind === 'no sabe' && RC_PSICO.test(it.droga)) alertas.push(it.droga + ': no mandó la indicación del médico. Se le recomendó sacar turno con su psiquiatra.');
