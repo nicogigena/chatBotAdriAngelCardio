@@ -111,12 +111,39 @@ function exEvoEscenarios_() {
   return out;
 }
 
+/**
+ * Segunda vuelta: los escenarios donde Haiku falló al menos una vez en la última corrida, ahora con Sonnet (5 vueltas).
+ * Se suman a la misma hoja con modelo "sonnet", y el resumen dice si Sonnet los resuelve (el error es solo de Haiku) o si
+ * fallan los dos (hay que arreglar la regla, el código o el escenario). Cuesta centavos.
+ */
+function examenEvolucionSonnet() {
+  const sh = ss_().getSheetByName(EX3_HOJA);
+  if (!sh || sh.getLastRow() < 2) { Logger.log('No hay resultados en ' + EX3_HOJA + ': corré antes examenEvolucion.'); return; }
+  const ids = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(function (r) { if (String(r[3]) === 'haiku' && r[5] === 'NO' && ids.indexOf(String(r[0])) < 0) ids.push(String(r[0])); });
+  if (!ids.length) { Logger.log('Haiku no falló en ningún escenario: no hay nada para correr con Sonnet.'); return; }
+  exEvoConSonnet_(ids);
+}
+
+/** Los 3 que Haiku falló el 4 de diciembre (RP1 Coroval, RP2 Krytantek, CH2 caídas y mareos), con Sonnet, 5 vueltas. Unos US$ 0,15. */
+function examenEvolucionSonnet3() { exEvoConSonnet_(['RP1', 'RP2', 'CH2']); }
+
+function exEvoConSonnet_(ids) {
+  const p = PropertiesService.getScriptProperties();
+  if (!ss_().getSheetByName(EX3_HOJA)) Logger.log('No hay hoja ' + EX3_HOJA + ': se crea y queda solo con Sonnet.');
+  p.setProperties({ EX3_MOD: 'sonnet', EX3_FILTRO: ids.join(',') });
+  p.deleteProperty('EX3_POS'); p.deleteProperty('EX3_FIN');
+  Logger.log('Con Sonnet: ' + ids.join(', ') + ' (' + ids.length * EX3_VUELTAS + ' llamadas).');
+  examenEvolucionFrenar();
+  exEvolucionLote();
+}
+
 function examenEvolucionFrenar() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'exEvolucionLote') ScriptApp.deleteTrigger(t); }); }
 
 /** Empieza de cero (la corrida anterior queda con la fecha en el nombre de la hoja). */
 function examenEvolucion() {
   const p = PropertiesService.getScriptProperties();
-  ['EX3_POS', 'EX3_FIN'].forEach(function (k) { p.deleteProperty(k); });
+  ['EX3_POS', 'EX3_FIN', 'EX3_MOD', 'EX3_FILTRO'].forEach(function (k) { p.deleteProperty(k); });
   const ss = ss_();
   [EX3_HOJA, EX3_HOJA + '_resumen'].forEach(function (n) { const sh = ss.getSheetByName(n); if (sh) sh.setName(n + ' ' + Utilities.formatDate(new Date(), TZ, 'dd-MM HH.mm')); });
   examenEvolucionFrenar();
@@ -133,7 +160,9 @@ function exEvolucionLote() {
   let sh = ss.getSheetByName(EX3_HOJA);
   if (!sh) { sh = ss.insertSheet(EX3_HOJA); sh.getRange(1, 1, 1, 10).setValues([['escenario', 'grupo', 'qué se prueba', 'modelo', 'vuelta', 'aprueba', 'fallas', 'salida', 'costo US$', 'en producción']]).setFontWeight('bold'); sh.setFrozenRows(1); }
   const esc = exEvoEscenarios_(), c = { wa_id: 'examen' };
-  const trabajos = []; esc.forEach(function (e, i) { for (let r = 1; r <= EX3_VUELTAS; r++) trabajos.push({ i: i, rep: r }); });
+  const modN = String(p.getProperty('EX3_MOD') || 'haiku'), modX = IA_MODELOS[modN] || IA_MODELOS.haiku; // examenEvolucionSonnet: solo los que fallaron, con Sonnet
+  const filtro = String(p.getProperty('EX3_FILTRO') || '').split(',').filter(String);
+  const trabajos = []; esc.forEach(function (e, i) { if (filtro.length && filtro.indexOf(e.n) < 0) return; for (let r = 1; r <= EX3_VUELTAS; r++) trabajos.push({ i: i, rep: r }); });
   let pos = Number(p.getProperty('EX3_POS')) || 0;
   const prodCache = {};
   while (pos < trabajos.length) {
@@ -148,7 +177,7 @@ function exEvolucionLote() {
     let salida = null, fallas = [], usd = 0;
     for (let intento = 1; intento <= 3; intento++) { // si la API no contestó, se reintenta hasta 2 veces
       const usd0 = IA_USD; salida = null; fallas = [];
-      EX_MODELO_FORZADO = IA_MODELOS.haiku; EX_SIN_ESCRIBIR = true;
+      EX_MODELO_FORZADO = modX; EX_SIN_ESCRIBIR = true;
       try { salida = e.run(c); fallas = e.chk(salida || {}) || []; }
       catch (err) { fallas = ['error: ' + short_(String(err), 150)]; }
       finally { EX_MODELO_FORZADO = null; EX_SIN_ESCRIBIR = false; }
@@ -156,7 +185,7 @@ function exEvolucionLote() {
       if (usd > 0) break;
       Utilities.sleep(2000 * intento);
     }
-    sh.appendRow([e.n, e.grupo, e.d, 'haiku', j.rep, usd > 0 ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), short_(JSON.stringify(salida || {}), 900), Math.round(usd * 100000) / 100000, /sonnet/.test(prodCache[e.n]) ? 'Sonnet' : /opus/.test(prodCache[e.n]) ? 'Opus' : /haiku/.test(prodCache[e.n]) ? 'Haiku' : prodCache[e.n]]);
+    sh.appendRow([e.n, e.grupo, e.d, modN, j.rep, usd > 0 ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), short_(JSON.stringify(salida || {}), 900), Math.round(usd * 100000) / 100000, /sonnet/.test(prodCache[e.n]) ? 'Sonnet' : /opus/.test(prodCache[e.n]) ? 'Opus' : /haiku/.test(prodCache[e.n]) ? 'Haiku' : prodCache[e.n]]);
     p.setProperty('EX3_POS', String(pos));
   }
   p.setProperty('EX3_FIN', '1');
@@ -170,27 +199,35 @@ function examenEvolucionResumen() {
   if (!sh || sh.getLastRow() < 2) { Logger.log('Todavía no hay resultados.'); return; }
   const esc = {}; exEvoEscenarios_().forEach(function (e) { esc[e.n] = e; });
   const M = {}, orden = [];
+  let usdT = 0;
   sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues().forEach(function (r) {
-    const n = String(r[0]); if (!M[n]) { M[n] = { n: n, grupo: r[1], d: r[2], ok: 0, tot: 0, err: 0, usd: 0, fallas: {}, prod: String(r[9] || '') }; orden.push(n); }
-    const o = M[n]; o.usd += Number(r[8]) || 0;
+    const n = String(r[0]); if (!M[n]) { M[n] = { n: n, grupo: r[1], d: r[2], ok: 0, tot: 0, err: 0, usd: 0, fallas: {}, prod: String(r[9] || ''), sOk: 0, sTot: 0, sFallas: {} }; orden.push(n); }
+    const o = M[n]; o.usd += Number(r[8]) || 0; usdT += Number(r[8]) || 0;
+    if (String(r[3]) === 'sonnet') { // examenEvolucionSonnet
+      if (r[5] === 'ERROR API') return;
+      o.sTot++; if (r[5] === 'SÍ') o.sOk++; else String(r[6] || '').split(' | ').filter(String).forEach(function (f) { const k = short_(f, 80); o.sFallas[k] = (o.sFallas[k] || 0) + 1; });
+      return;
+    }
     if (r[5] === 'ERROR API') { o.err++; return; }
     o.tot++; if (r[5] === 'SÍ') o.ok++; else String(r[6] || '').split(' | ').filter(String).forEach(function (f) { const k = short_(f, 80); o.fallas[k] = (o.fallas[k] || 0) + 1; });
   });
   const filas = [['EXAMEN DE LA EVOLUCIÓN', EX3_VUELTAS + ' vueltas por escenario, todo con Haiku', '', '', '', '', Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm')], [],
-    ['escenario', 'grupo', 'qué se prueba', 'Haiku', 'en producción', 'veredicto', 'fallas más comunes']];
-  let arreglar = 0, porHaiku = 0, bien = 0, usdT = 0;
+    ['escenario', 'grupo', 'qué se prueba', 'Haiku', 'en producción', 'veredicto', 'fallas más comunes', 'Sonnet', 'fallas de Sonnet']];
+  let arreglar = 0, porHaiku = 0, bien = 0;
   orden.forEach(function (n) {
-    const o = M[n], e = esc[n] || {}, todo = o.tot > 0 && o.ok === o.tot; usdT += o.usd;
+    const o = M[n], e = esc[n] || {}, todo = o.tot > 0 && o.ok === o.tot;
     let v;
     if (!o.tot) v = 'Sin resultados (error de la API)';
     else if (todo) { v = 'Bien'; bien++; }
-    else if (/sonnet|opus/i.test(o.prod)) { v = 'Falla con Haiku, pero hoy lo contesta ' + o.prod + ': no afecta en producción (el error es por Haiku)'; porHaiku++; }
+    else if (o.sTot && o.sOk < o.sTot) { v = 'Falla también con Sonnet (' + o.sOk + '/' + o.sTot + '): hay que arreglar la regla, el código o el escenario'; arreglar++; }
+    else if (/sonnet|opus/i.test(o.prod)) { v = 'Falla con Haiku, pero hoy lo contesta ' + o.prod + ': no afecta en producción (el error es por Haiku)' + (o.sTot ? '. Sonnet lo confirmó: ' + o.sOk + '/' + o.sTot : ''); porHaiku++; }
     else { v = 'Falla y hoy también lo contesta Haiku: hay que arreglarlo' + (e.nota ? ' (' + e.nota + ')' : ''); arreglar++; }
     const top = Object.keys(o.fallas).sort(function (a, b) { return o.fallas[b] - o.fallas[a]; }).slice(0, 2).map(function (k) { return k + ' (' + o.fallas[k] + ')'; }).join(' · ');
-    filas.push([n, o.grupo, o.d, o.ok + '/' + o.tot + (o.err ? ' (+' + o.err + ' error API)' : ''), o.prod, v, top]);
+    const topS = Object.keys(o.sFallas).sort(function (a, b) { return o.sFallas[b] - o.sFallas[a]; }).slice(0, 2).map(function (k) { return k + ' (' + o.sFallas[k] + ')'; }).join(' · ');
+    filas.push([n, o.grupo, o.d, o.ok + '/' + o.tot + (o.err ? ' (+' + o.err + ' error API)' : ''), o.prod, v, top, o.sTot ? o.sOk + '/' + o.sTot : '', topS]);
   });
   filas.splice(1, 0, ['Resultado', bien + ' bien · ' + porHaiku + ' fallan solo por correr en Haiku · ' + arreglar + ' para arreglar', 'costo US$ ' + Math.round(usdT * 1000) / 1000, '', '', '', '']);
-  const ancho = 7, datos = filas.map(function (f) { const x = f.slice(); while (x.length < ancho) x.push(''); return x.slice(0, ancho); });
+  const ancho = 9, datos = filas.map(function (f) { const x = f.slice(); while (x.length < ancho) x.push(''); return x.slice(0, ancho); });
   let shR = ss.getSheetByName(EX3_HOJA + '_resumen');
   if (!shR) shR = ss.insertSheet(EX3_HOJA + '_resumen'); else shR.clear();
   shR.getRange(1, 1, datos.length, ancho).setValues(datos);
