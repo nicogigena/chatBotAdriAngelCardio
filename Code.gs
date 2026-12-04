@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.385';
+const BOT_VERSION = '1.9.386';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3661,6 +3661,7 @@ function pasoIA_(ctx) {
     if (respuesta && !r.listo && !r.derivar && !pv && c.tramite === 'derivacion_especialista') {
       const rO = ordenDerivacion_(respuesta, datos_(c), cat, !Object.keys(datos0Turno_ || {}).length);
       if (rO.campo) { logError_(c.wa_id, 'orden_derivacion', String(r.pregunta_campo || ''), respuesta.slice(0, 300)); respuesta = rO.texto; r.pregunta_campo = rO.campo; }
+      if (rO.fechaJunta || rO.fecha) { const dD = datos_(c), vD = dD.derivacion_especialista = dD.derivacion_especialista || {}; if (rO.fechaJunta) vD._fechaJunta = 1; if (rO.fecha) vD.fecha_limite = rO.fecha; c.datos = JSON.stringify(dD); delete c._datos; }
     }
   } catch (e) { console.error('orden derivación: ' + e); }
   // Turno de primera vez con la ficha completa: lo primero que falta es la modalidad. Si la IA pregunta otra cosa (el motivo, "¿en qué le puedo ayudar?"), se rehace una vez; si sigue igual, va la pregunta de la guía.
@@ -3903,9 +3904,23 @@ function ordenDerivacion_(respuesta, d, cat, inicio) {
   const partes = String(respuesta).split(/\s*\|\|?\s*/), ultP = partes[partes.length - 1];
   const sin = { texto: respuesta, campo: '' };
   if (!/\?/.test(ultP) || !String(dV.especialidad || '').trim()) return sin;
+  const esps = String(dV.especialidad).split(/\s*(?:,|;|\by\b|\be\b)\s*/).map(function (x) { return x.trim().toLowerCase(); }).filter(String);
+  // Varias especialidades: el motivo de cada una y si ya tiene fecha, en UN mensaje (Nico, 4 de diciembre: salían "¿Para qué Cardiología?", "¿ya tiene fecha?" y
+  // "¿Para qué Flebología?", tres mensajes cobrados; el último después de decir "ya tengo anotados los motivos de las dos").
+  if (!String(dV.motivo || '').trim() && esps.length >= 2) {
+    if (/para qu[eé]|motivo/i.test(ultP) && esps.every(function (e) { return norm_(ultP).indexOf(norm_(e)) >= 0; })) return sin; // ya las nombra a todas
+    const idD = d[ID_TRAMITE] || {}, qeD = String(idD.quien_escribe || ''), nomD = String(idD.nombre_apellido || '').trim().split(/\s+/);
+    const pers = qeD && !/^paciente/i.test(qeD) && nomD.length > 1 ? ' ' + nomD[nomD.length - 1].charAt(0).toUpperCase() + nomD[nomD.length - 1].slice(1).toLowerCase() : ''; // "Lopez Clara" -> Clara (el padrón trae APELLIDO NOMBRE)
+    const lista = esps.slice(0, -1).join(', ') + ' y ' + esps[esps.length - 1];
+    const ejE = function (e) { return e.charAt(0).toUpperCase() + e.slice(1); };
+    partes[partes.length - 1] = '¿Para qué necesita' + pers + ' cada derivación, ' + lista + '? Dígamelo por separado, y si ya tiene un turno o una fecha para alguna, también. Por ejemplo: "' + ejE(esps[0]) + ': control, turno el 15 de enero; ' + ejE(esps[1]) + ': várices, sin fecha".';
+    return { texto: partes.join(' || '), campo: 'motivo', fechaJunta: true };
+  }
+  // La fecha ya se preguntó con los motivos: si no la dijo, queda "no dijo" y no se pregunta sola (el caller lo guarda)
+  if (dV._fechaJunta && String(dV.motivo || '').trim() && !String(dV.fecha_limite || '').trim()) return { texto: respuesta, campo: '', fecha: 'no dijo' };
   if (!String(dV.motivo || '').trim()) {
     if (/para qu[eé]|motivo/i.test(ultP)) return sin;
-    const esp = String(dV.especialidad).split(/\s*(?:,|\by\b|\be\b)\s*/)[0].trim().toLowerCase();
+    const esp = esps[0] || String(dV.especialidad).trim().toLowerCase();
     partes[partes.length - 1] = '¿Para qué necesita la derivación a ' + esp + '?';
     return { texto: partes.join(' || '), campo: 'motivo' };
   }
