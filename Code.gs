@@ -66,7 +66,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.383';
+const BOT_VERSION = '1.9.384';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2952,10 +2952,16 @@ function sexoPorVinculo_(textosPaciente, textosBot) {
 }
 
 /** Consulta corta a la IA: sexo de la persona atendida, solo si se deduce de lo hablado (vínculo o lo que dijo). Devuelve Femenino, Masculino, Otro o '' si no se sabe. */
-function sexoPorIA_(wa, msgs) {
+function sexoPorIA_(wa, msgs, nombre) {
   const herr = { name: 'sexo', description: 'Sexo de la persona atendida, o desconocido si no se puede saber.', input_schema: { type: 'object', properties: { sexo: { type: 'string', enum: ['Femenino', 'Masculino', 'Otro', 'desconocido'] } }, required: ['sexo'] } };
-  const charla = msgs.slice(-14).map(function (m) { return (m.role === 'user' ? 'Paciente o familiar: ' : 'Asistente: ') + (typeof m.content === 'string' ? m.content : ''); }).join('\n');
-  const sistema = 'Leé la charla de un consultorio médico y decí el sexo de la PERSONA ATENDIDA (a quien se le pide el turno, que puede ser distinta de quien escribe). Respondé Femenino o Masculino solo si se deduce con claridad de lo que se dijo: el vínculo (tía, mamá, esposa, hija: Femenino; tío, papá, esposo, hijo: Masculino), o si la propia persona lo dice. NO lo deduzcas por el nombre. Si hay dudas, respondé desconocido.';
+  let charla = msgs.slice(-14).map(function (m) { return (m.role === 'user' ? 'Paciente o familiar: ' : 'Asistente: ') + (typeof m.content === 'string' ? m.content : ''); }).join('\n');
+  // Por el nombre también (Nico, 4 de diciembre: son casi todos adultos mayores y preguntarles el sexo sabiendo que se llama María es ridículo). Solo si es ambiguo se pregunta.
+  const sistema = 'Leé la charla de un consultorio médico y decí el sexo de la PERSONA ATENDIDA (a quien se le pide el turno, que puede ser distinta de quien escribe). ' +
+    'Respondé Femenino o Masculino si se deduce con claridad: por el vínculo (tía, mamá, esposa, hija: Femenino; tío, papá, esposo, hijo: Masculino), si la propia persona lo dice, ' +
+    'o por el NOMBRE de la persona atendida cuando es claramente de mujer o de varón en Argentina (María, Graciela, Norma: Femenino; Juan, Carlos, Osvaldo: Masculino). El nombre puede venir como APELLIDO NOMBRE; ' +
+    'en los compuestos manda el primer nombre (María José: Femenino; José María: Masculino). Si el nombre es ambiguo o no sabés si es nombre o apellido (Guadalupe, Trinidad, Cruz, Rosario, Noel, Alex, Ariel), si no hay nombre, ' +
+    'o si hay dudas, respondé desconocido. Lo que dice la charla manda sobre el nombre.';
+  if (String(nombre || '').trim()) charla = 'Nombre de la persona atendida: ' + String(nombre).trim() + '\n\n' + charla;
   const r = iaLlamar_(wa, iaModelo_(), sistema, [herr], [{ role: 'user', content: charla }], 'sexo');
   const v = r && String(r.sexo || '');
   return v === 'Femenino' || v === 'Masculino' || v === 'Otro' ? v : '';
@@ -3097,7 +3103,7 @@ function pasoIA_(ctx) {
       const qeS = String((dS[ID_TRAMITE] || {}).quien_escribe || '');
       let sx = qeS && !/^paciente/i.test(qeS) ? sexoPorVinculo_(txt('user'), txt('assistant')) : '';
       const primero = faltantes_(cat, dS, c.tramite)[0];
-      if (!sx && primero && primero.f.campo === 'sexo') sx = sexoPorIA_(c.wa_id, msgs);
+      if (!sx && primero && primero.f.campo === 'sexo') sx = sexoPorIA_(c.wa_id, msgs, String((dS[ID_TRAMITE] || {}).nombre_apellido || ''));
       if (sx) { mergeDatos_(cat, dS, c.tramite, { sexo: sx }); c.datos = JSON.stringify(dS); delete c._datos; }
     }
   } catch (e) { console.error('sexo: ' + e); }
