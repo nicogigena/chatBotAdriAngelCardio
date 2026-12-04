@@ -21,6 +21,9 @@ const METRICAS_MAX_FILAS = 20000; // al pasarse, se borran las 10000 más viejas
 // Llamadas que arrancan un turno (la respuesta normal al paciente). Todo lo demás dentro del turno es un ajuste o reintento.
 const MET_TURNO = ['conversación', 'cambio de tema', 'bloque', 'camino', 'abierta']; // 'abierta' es el turno con Sonnet por IA_ABIERTAS: es la respuesta, no un ajuste
 /** ¿Es el turno de charla (no un ajuste)? Desde la 1.9.393 la abierta lleva el motivo: abierta_tarde, abierta_varios, abierta_larga, abierta_lista, abierta_corta. */
+/** Las llamadas de los exámenes (wa "examen", "examen_rc", "examen_rn") y las del propio informe (wa "metricas") van a la hoja IA porque cuestan
+ *  plata de verdad (y cuentan para el tope del mes), pero no son de pacientes: sumadas, inflaban el gasto por rol y las llamadas del día (Nico, 4 de diciembre). */
+function metIaReal_(wa) { return !/^(examen|metricas)/i.test(String(wa || '').trim()); }
 function metEsTurno_(rol) { return MET_TURNO.indexOf(rol) >= 0 || /^abierta_/.test(String(rol || '')); }
 /** Registros de la hoja Errores que no son errores: cómo se cargó un bloque, preguntas repetidas (tienen su tabla), avisos de urgencia frenados. No suman en "errores". */
 const MET_NO_ERROR = /^(bloque_|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden|otro_paciente_nombre|nuevo_paciente_diferido|turno_sin_saber)/;
@@ -60,7 +63,7 @@ function metricasInforme() {
   const dias = Number(prop_('METRICAS_DIAS')) || 7;
   const desde = Date.now() - dias * 86400000;
   const ss = ss_();
-  const ia = metLeer_(ss, 'IA', 14, function (r) { return Number(r[0]) >= desde; }, desde);
+  const ia = metLeer_(ss, 'IA', 14, function (r) { return Number(r[0]) >= desde && metIaReal_(r[1]); }, desde);
   const raw = metLeer_(ss, METRICAS_HOJA, METRICAS_HEADERS.length, function (r) { return Number(r[0]) >= desde; }, desde);
   const err = metLeer_(ss, 'Errores', 5, function (r) { const t = r[0] instanceof Date ? r[0].getTime() : Date.parse(r[0]); return t >= desde; }, desde);
 
@@ -475,7 +478,7 @@ function metricasHoy() {
   const msgs = metLeer_(ss, 'Mensajes', 13, function (r) { const t = Number(r[0]); return t >= desde && t <= hasta && r[12] !== 'si'; }, desde)
     .filter(function (r) { return excl.indexOf(String(r[1]).replace(/\D/g, '')) < 0 && String(r[11]) !== 'en_espera'; });
   const was = {}; msgs.forEach(function (r) { was[String(r[1])] = 1; });
-  const ia = metLeer_(ss, 'IA', 12, function (r) { const t = Number(r[0]); return t >= desde && t <= hasta; }, desde);
+  const ia = metLeer_(ss, 'IA', 12, function (r) { const t = Number(r[0]); return t >= desde && t <= hasta && metIaReal_(r[1]); }, desde);
   const usd = ia.reduce(function (a, r) { return a + (Number(r[4]) || 0); }, 0);
   filas.push([]);
   filas.push(['Movimiento', 'cantidad', 'nota']);
