@@ -75,7 +75,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.404';
+const BOT_VERSION = '1.9.405';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4543,6 +4543,7 @@ function rcUnidad_(it, n) {
 /** ¿Hace falta este dato? De las pastillas, todo (mg, cuántas trae, cuántas por día). De lo demás (gotas, jarabes, cremas, ampollas), alcanza con cuántos frascos o pomos usa por mes:
  *  los ml o el tamaño del envase solo si la IA marcó que en ese remedio importa (it.envase). */
 function rcPide_(it, k) {
+  if (k === 'x_caja' && Array.isArray(it.xOpc) && it.xOpc.length) return false; // la hoja Medicamentos dice x30 o x60: lo elige Natalia, no se le pregunta
   const f = String(it.forma || '');
   if (!f || f === 'no sabe' || RC_PASTILLA.test(f)) return true;
   if (k === 'forma') return true;
@@ -4641,8 +4642,11 @@ function rcIA_(c, modo, texto, base) {
   const props = { droga: { type: 'string' }, generico: { type: 'string' }, nombre_real: { type: 'string' }, ej_mg: { type: 'string' }, formas: { type: 'array', items: { type: 'string' } }, mg: { type: 'string' }, forma: { type: 'string' }, x_caja: { type: 'string' }, por_dia: { type: 'string' }, cajas: { type: 'string' } };
   const herr = { name: 'remedios', description: 'Remedios.', input_schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: props } }, termino: { type: 'boolean' }, otra_cosa: { type: 'boolean' } }, required: ['items'] } };
   if (modo === 'corto') { props.indico = { type: 'string' }; herr.input_schema.properties.dias = { type: 'string' }; }
+  if (modo === 'lista') herr.input_schema.properties.duda = { type: 'string' };
   const sis = modo === 'corto' ? RC_SIS_CORTO : modo === 'lista'
-    ? 'Ayudás a armar un pedido de recetas. Te paso la lista actual de remedios (JSON) y lo que el paciente quiere cambiar. Devolvé la lista COMPLETA corregida en items, con los mismos campos. Si pide sacar uno, no lo incluyas. No inventes datos: lo que no dijo queda como estaba.'
+    ? 'Ayudás a armar un pedido de recetas. Te paso la lista actual de remedios (JSON) y lo que el paciente quiere cambiar. Devolvé la lista COMPLETA corregida en items, con los mismos campos. Si pide sacar uno, no lo incluyas. No inventes datos: lo que no dijo queda como estaba. ' +
+      'Si no queda claro qué remedio de la lista quiere cambiar o qué cambio pide (hay dos lecturas posibles), no adivines: devolvé la lista sin cambios y en duda una pregunta corta, de usted, que nombre las opciones con su número en la lista ' +
+      '(por ejemplo: "¿El Salbutamol en aerosol es el 1 (Frevia aerosol) o el 3 (Salbutral AC)?"). Si queda claro, duda vacío.'
     : 'Ayudás a armar un pedido de recetas. Leé el mensaje del paciente y devolvé en items cada remedio que nombra y TOMA AHORA (no incluyas los que dice que tomaba antes, que dejó, que le sacaron o que le cambiaron por otro: "Antes tomaba bisoprolol" no va), con lo que diga de cada uno: droga (nombre del remedio, como lo escribe, con mayúscula inicial, sin la droga entre paréntesis), generico (la droga que el paciente escribió junto a la marca, por ejemplo "Coroval 5 (amlodipina)" es "amlodipina"; vacío si no la escribió: no la deduzcas), mg (lo que va al lado del nombre: "10 mg", "2 mg/ml"), forma (comprimidos, cápsulas, gotas, jarabe, inhalador, crema...), x_caja (cuántas trae cada caja o envase), por_dia (cuántas toma por día, en sus palabras) y cajas (cuántas cajas necesita, solo el número). Dejá vacío lo que no dijo: no inventes ni completes con lo habitual. nombre_real: si el nombre parece mal escrito o no es un remedio que exista en Argentina ("Basartan", "losartan" sin tilde no cuenta), poné el remedio real más probable, bien escrito (droga o marca, por ejemplo "Valsartán"); si está bien escrito, dejalo vacío. ej_mg: la presentación más habitual y baja de ese remedio en Argentina, solo para usar de ejemplo (por ejemplo "0,5 mg" para clonazepam o "500 mg" para paracetamol); vacío si no la sabés. No la pongas en mg. formas: en qué presentaciones se vende ese remedio en Argentina, con estas palabras: pastillas, cápsulas, gotas, jarabe, inhalador, crema, parches o inyectable; la más común primero, como mucho 3; vacío si no lo sabés. En forma poné solo lo que dijo el paciente, nunca lo deduzcas del remedio. termino=true si dice que no necesita más remedios ("no, eso es todo", "nada más"). otra_cosa=true si el mensaje no habla de remedios (una pregunta, otro tema, un saludo).';
   const u = modo === 'corto' ? 'Remedios: ' + JSON.stringify((base || []).map(function (it, i) { return { n: i + 1, droga: it.droga, mg: it.mg || '', forma: it.forma || '', x_caja: it.x_caja || '', por_dia: it.por_dia || '', cajas: it.cajas || '', indico: it.indico || '' }; })) + '\nEl paciente contesta: ' + texto
     : modo === 'lista' ? 'Lista actual: ' + JSON.stringify(base || []) + '\nEl paciente dice: ' + texto : (base ? 'Remedio en curso: ' + JSON.stringify(base) + '\n' : '') + 'Mensaje del paciente: ' + texto;
@@ -5558,17 +5562,21 @@ function recetaChatPaso_(ctx, texto, foto) {
       if (cb) { rcResumen_(ctx, st); return true; }
     }
     const elige = paso === 'corregir_lista' && !!st.cincoN;
+    const firma = function (l) { return (l || []).map(function (it) { return norm_(rcTexto_(it)); }).join('|'); }, antes = firma(st.lista);
     const r = rcIA_(c, 'lista', (elige ? RC_ELEGIR5 + '\n' : '') + texto, st.lista);
     if (r.otra_cosa || !Array.isArray(r.items)) return false;
     const nueva = r.items.map(rcLimpio_).filter(function (it) { return it.droga; });
     const usados = [];
-    nueva.forEach(function (it) { // lo que la IA no devuelve (foto, quién lo indicó, si es nuevo) se conserva: antes, corregir la lista volvía a preguntar todo
+    const mismoLargo = nueva.length === st.lista.length;
+    nueva.forEach(function (it, i) { // lo que la IA no devuelve (foto, quién lo indicó, si es nuevo) se conserva: antes, corregir la lista volvía a preguntar todo
       if (typeof medCompletar_ === 'function') { try { medCompletar_(it); } catch (e) {} } // la droga del catálogo: "Entresto" es sacubitrilo + valsartán
-      const viejo = rcViejoDe_(st.lista, it, usados);
+      let viejo = rcViejoDe_(st.lista, it, usados), renombra = false;
+      // Mismo largo y en el mismo lugar uno que no se parece a ninguno: le cambió el nombre ("el 1 es Salbutamol"), no es un remedio nuevo
+      if (!viejo && mismoLargo && usados.indexOf(st.lista[i]) < 0 && !nueva.some(function (o, j) { return j !== i && rcViejoDe_([st.lista[i]], o, []); })) { viejo = st.lista[i]; renombra = true; }
       if (!viejo) return;
       usados.push(viejo); it._viejo = st.lista.indexOf(viejo);
       // Es uno de la lista: queda su nombre (el paciente escribe "Dapaglifosina" o la marca) y lo que ya se había preguntado no se vuelve a preguntar
-      it.droga = viejo.droga;
+      if (!renombra) it.droga = viejo.droga;
       ['_pq', '_pxc', '_pmg', 'cajas_auto', 'genFoto', 'mgDif', 'envase'].forEach(function (k) { if (viejo[k] != null && it[k] == null) it[k] = viejo[k]; });
       it.origen = viejo.origen;
       ['foto', 'foto_ind', 'indico'].forEach(function (k) { if (viejo[k] && !it[k]) it[k] = viejo[k]; });
@@ -5587,8 +5595,23 @@ function recetaChatPaso_(ctx, texto, foto) {
     const incompleto = nueva.filter(function (it) { return nuevoFalta(it).length; });
     st.lista = nueva.filter(function (it) { return !nuevoFalta(it).length; });
     nueva.forEach(function (it) { delete it._viejo; });
-    if (incompleto.length) { st.cola = incompleto.concat(st.cola); st.paso = 'item'; rcSeguir_(ctx, st, 'Anoté el cambio.'); return true; }
+    if (incompleto.length) { delete st.dudaN; st.cola = incompleto.concat(st.cola); st.paso = 'item'; rcSeguir_(ctx, st, 'Anoté el cambio.'); return true; }
     if (!st.lista.length) { st.paso = 'item'; rcGuardar_(c, st); botText_(ctx, 'La lista quedó vacía. Mándeme una foto de la caja o escríbame el nombre del remedio.'); return true; }
+    // Pidió un cambio y la lista quedó igual: no se le reenvía la misma lista como si se hubiera cambiado algo (caso real: "El primer medicamento que me
+    // anotó es Salbutamol en aerosol dos cajas" y volvió la lista idéntica). Se pregunta una vez; si sigue sin entenderse, va a Natalia como lo dijo.
+    if (firma(st.lista) === antes) {
+      if (!st.dudaN) {
+        st.dudaN = 1; st.paso = 'corregir_lista'; rcGuardar_(c, st);
+        const du = String(r.duda || '').trim();
+        botText_(ctx, du && /\?\s*$/.test(du) ? du : 'No entendí qué cambiar. Dígame el número del remedio en la lista y cómo tiene que quedar. Por ejemplo: "el 3 es Salbutamol en aerosol, 2 cajas".');
+        return true;
+      }
+      st.notas = (st.notas || []).concat([texto.slice(0, 200)]);
+      delete st.dudaN;
+      rcResumen_(ctx, st, 'No pude hacer ese cambio, pero se lo paso a Natalia tal como me lo dijo.');
+      return true;
+    }
+    delete st.dudaN;
     rcResumen_(ctx, st);
     return true;
   }
@@ -5610,7 +5633,7 @@ function rcEnviar_(ctx, st, pre) {
   const aprobar = nuevos.length > 0 || quitados.length > 0;
   if (aprobar) d.receta.aprobacion_dra = 'pendiente: ' + nuevos.map(rcNom_).concat(quitados.map(function (q) { return 'dejó ' + q; })).join(', ');
   // Primera receta por el chat: todos cuentan como nuevos, pero no hay que decirle "remedios nuevos o cambios" (una paciente con la medicación de siempre contestó "no hay ningún remedio nuevo")
-  d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
+  d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif', 'xOpc'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
   delete d._receta;
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];
@@ -5625,6 +5648,7 @@ function rcEnviar_(ctx, st, pre) {
     if (RC_PSICO.test(it.droga)) alertas.push(it.droga + ': psicotrópico (receta especial).' + (it.nuevo === true ? ' Es nuevo o cambió: en general lo receta el psiquiatra; la Dra. solo si hace falta o es urgente.' : ''));
     if (it.mgPami && it.foto !== 'si' && it.mg !== 'única') alertas.push(it.droga + ': la concentración (' + it.mg + ') salió del listado de PAMI (es la única que cubre), el paciente no la dijo. Revisar.');
     if (it.mgDif) alertas.push(it.droga + ': ' + it.mgDif + '. Se pidió con la concentración del paciente: revisar la dosis.');
+    if (Array.isArray(it.xOpc) && it.xOpc.length && !String(it.x_caja || '').trim()) alertas.push(it.droga + ': se vende x' + it.xOpc.join(', x') + ' (hoja Medicamentos) y el paciente no dijo cuál usa' + (it.por_dia ? '; toma ' + it.por_dia + ' por día' : '') + '. Elegir la caja.');
     if (it.mgIA && it.foto !== 'si') alertas.push(it.droga + ': la concentración (' + it.mg + ') la propuso la IA, el paciente no la dijo. Revisar (y confirmarla en la hoja Medicamentos).');
     // Foto de la caja, quién lo indicó y la indicación del médico ya se ven en la tabla (columnas Foto y Cambio, en rojo si faltan): no van como aviso, que con 7 remedios eran 12 cartelitos amarillos (Nico, 3 de diciembre)
     if (it.nuevo === true && it.foto_ind === 'no sabe' && RC_PSICO.test(it.droga)) alertas.push(it.droga + ': no mandó la indicación del médico. Se le recomendó sacar turno con su psiquiatra.');

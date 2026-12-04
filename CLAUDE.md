@@ -234,6 +234,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
   - **Aprende de las fotos, pero nunca pisa lo que editó el equipo.** La búsqueda por marca ignora la droga: antes, una edición del equipo creaba filas duplicadas.
   - **Columna `unica`:** `Sí` (confirmado), `PAMI: sí` (única en el listado de PAMI, con aviso a Natalia), `IA: sí` (lo propuso la IA, con aviso), `No` o vacío.
   - **La base inicial son unas 8590 presentaciones** del listado público de PAMI (datos.gob.ar).
+  - **Unidades por caja (desde la 1.9.405, `medXCaja_`):** con la concentración ya sabida, si la hoja tiene una sola presentación se completa y no se pregunta; con 2 a 4 (x30 y x60) tampoco se pregunta: van como opciones a Natalia en el mail (`xOpc`).
   - **Búsqueda tolerante a errores:** plegado fonético (`medFon_`) y Levenshtein (`medDist_`), con tolerancia de 1, 2 o 3 errores según el largo. Si hay dudas, Haiku elige entre 6 candidatos (rol `receta_catalogo`).
 
 ---

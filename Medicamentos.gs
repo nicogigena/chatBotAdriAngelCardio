@@ -165,10 +165,13 @@ function medFilas_(it) {
 }
 /**
  * Completa un remedio con el catálogo: la droga (confiable: la escribió el equipo o salió de una caja) y, si la concentración es única,
- * los mg. La forma, solo si todas las filas dicen la misma. Las unidades por caja no: suele haber x30 y x60.
+ * los mg. La forma, solo si todas las filas dicen la misma. Las unidades por caja (desde la 1.9.405), solo con la concentración ya sabida:
+ * si hay una sola, se completa y no se le pregunta "cuántas trae la caja"; si hay 2 a 4 (x30 y x60, lo común), tampoco se pregunta: van como
+ * opciones a Natalia (xOpc), que elige la caja con la dosis. Con más de 4 o sin filas, como antes (se pregunta una vez).
  */
 function medCompletar_(it) {
-  if (!it || !it.droga || it._medOk) return;
+  if (!it || !it.droga) return;
+  if (it._medOk) { medXCaja_(it); return; } // ya se completó: las unidades por caja pueden salir ahora que se sabe la concentración
   let fs = medFilas_(it);
   if (!fs.length) return;
   it._medOk = 1;
@@ -195,6 +198,21 @@ function medCompletar_(it) {
   } else { const fx = fs.filter(function (f) { return medConcNorm_(f.concentracion) === mgN; }); if (fx.length) fs = fx; }
   if (!String(it.forma || '').trim() || it.forma === 'no sabe') { const fo = dist(fs, 'forma'); if (fo.length === 1) it.forma = fo[0]; }
   if (!it.unidad) { const un = dist(fs, 'unidad'); if (un.length === 1 && RC_UNIDADES[un[0]]) it.unidad = un[0]; }
+  medXCaja_(it);
+}
+/** Unidades por caja del catálogo, solo con la concentración ya sabida (escrita, de la foto o única): una sola, se completa (xCat); 2 a 4, quedan como
+ *  opciones para Natalia (xOpc) y no se le pregunta al paciente. */
+function medXCaja_(it) {
+  if (String(it.x_caja || '').trim() || it.xOpc) return;
+  const mgN = String(it.mg || '').trim() && !/^(no sabe)$/.test(it.mg) ? (it.mg === 'única' ? 'única' : medConcNorm_(it.mg)) : '';
+  if (!mgN) return;
+  let fs = medFilas_(it);
+  if (mgN !== 'única') fs = fs.filter(function (f) { return medConcNorm_(f.concentracion) === mgN; });
+  if (it.forma && it.forma !== 'no sabe') fs = fs.filter(function (f) { return !f.forma || norm_(f.forma) === norm_(it.forma); });
+  const xs = fs.map(function (f) { return String(f.x_caja || '').replace(/\D/g, ''); }).filter(function (x) { return Number(x) > 0; })
+    .filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return Number(a) - Number(b); });
+  if (xs.length === 1) { it.x_caja = xs[0]; it.xCat = true; }
+  else if (xs.length >= 2 && xs.length <= 4) it.xOpc = xs;
 }
 /** La IA dijo que se vende en una sola concentración: queda en el catálogo como "IA: sí", para que el equipo lo confirme. */
 function medAnotarIA_(it) {

@@ -73,7 +73,7 @@ ctx.__add = [
   fila({ sku: 'COROVAL-AMLODIPINA-10MG-COMP-30', marca: 'Coroval 10', droga: 'amlodipina', concentracion: '10 mg', unica: 'No', forma: 'comprimidos', x_caja: '30' })];
 R("__add.forEach(function (f) { __rows.push(f); }); medOlvidar_();");
 R("var D1 = { droga: 'Deblax', cajas: '2' }; medCompletar_(D1);");
-eq([R('D1.mg'), R('D1.mgPami'), R('D1.principio'), R('rcTexto_(D1)')], ['única', true, 'vitamina d3', 'Deblax (vitamina d3) cápsulas, 2 cajas por mes'], 'Deblax: única, sin número');
+eq([R('D1.mg'), R('D1.mgPami'), R('D1.principio'), R('rcTexto_(D1)')], ['única', true, 'vitamina d3', 'Deblax (vitamina d3) cápsulas x2, 2 cajas por mes'], 'Deblax: única, sin número');
 eq(R("rcFaltasCorto_(D1).indexOf('mg')"), -1, 'Deblax: no pregunta los mg');
 R("var F1 = { droga: 'Calcimax Forte' }; medCompletar_(F1);");
 eq([R('F1.principio'), R('F1.mg')], ['citrato de calcio', 'única'], 'Calcimax Forte: la marca exacta, no Calcimax D3');
