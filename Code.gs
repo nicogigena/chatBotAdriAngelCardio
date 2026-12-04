@@ -57,6 +57,9 @@
  *   RECETA_FOTO_REPITE      "no": cuando repite un remedio igual que la vez anterior, no se pide la foto de la caja (por defecto se pide siempre)
  *   RECETA_MAIL_DRA         "si": el mail de una receta con remedios nuevos o cambios le llega también a la Dra. (por defecto solo a Natalia, que revisa en el sistema y le consulta lo que no se pueda)
  *   EXAMEN_FALLAS           (la escribe el examen de la charla en la hoja Config) escenarios donde falló Haiku; examenFallasSonnet los corre con Sonnet
+ *   EXAMEN_LISTA            (vacía) escenarios que corre examenLista: ids con coma (BA6,BA7), prefijo con asterisco (BA*) o un grupo (real_alimentacion)
+ *   EXAMEN_MODELO           bot  con qué corre examenLista: bot (el modelo que usaría producción), haiku, sonnet, o varios con coma
+ *   EXAMEN_VUELTAS          5    vueltas por escenario en examenLista (1 a 10)
  *   ENCUESTA                "no": no se manda la encuesta de conformidad (a los 30 minutos de mandarle una solicitud a Natalia; respuestas en la hoja Conformidad)
  *   FRUSTRACION             mientras las recetas están a prueba, si el paciente se frustra en una receta el bot le ofrece pasarlo con una persona. "no" lo apaga, "todo" lo usa en cualquier trámite
  *   RECETA_PRESENTACIONES   "no": al cerrar la lista de recetas no se consulta al modelo mayor cómo se presentan las gotas, jarabes, cremas o ampollas (frasco, pomo...)
@@ -70,7 +73,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.393';
+const BOT_VERSION = '1.9.394';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -410,7 +413,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -4068,8 +4071,21 @@ function preguntaBloque_(c, cat, respuesta, forzar) { // forzar: la IA preguntó
   }
   if (/^alim_/.test(campo)) {
     const alim = cat[t].campos.filter(function (f) { return /^alim_/.test(f.campo); }).map(function (f) { return f.campo; });
-    if (alim.some(lleno) || (!forzar && !/verdura|fruta|carne|aliment|come|comida/i.test(ult))) return ''; // ya contestó algo: lo que falte lo pregunta la IA
-    return armar('¿Cada cuánto come' + (otro ? ' ' + pac : '') + ' estos alimentos? Verduras, frutas, carne roja, pescado, legumbres, semillas, aceites (de oliva, girasol) y sal en las comidas. Por ejemplo: verduras todos los días, pescado una vez por semana, legumbres nunca. Puede contármelo escribiendo o con un audio.');
+    if (!forzar && !/verdura|fruta|carne|pescado|legumbre|aliment|come|comida|\bsal\b/i.test(ult)) return '';
+    if (!alim.some(lleno)) { // la pregunta abierta. Desde la 1.9.394 semillas y aceites van como "si come" (no son obligatorios) y la sal en cantidad, no en frecuencia
+      return armar('¿Cada cuánto come' + (otro ? ' ' + pac : '') + ' verduras, frutas, carne roja, pescado y legumbres? Si come semillas o usa aceite de oliva o de girasol, cuénteme también. Y la sal: ¿le pone poca, normal o mucha a las comidas? Por ejemplo: verduras todos los días, pescado una vez por semana, legumbres nunca, sal poca. Puede contármelo escribiendo o con un audio.');
+    }
+    // Ya contestó algo y faltan obligatorios: una sola repregunta por charla con todo lo que falta (antes la IA preguntaba de a uno, con botones: un mensaje cobrado por alimento)
+    const ses = String(c.sesion_ts || '1'); if (d._alimQ === ses) return ''; // la segunda vez lo pregunta la IA, con botones
+    const oblA = faltantes_(cat, d, t).map(function (x) { return x.f.campo; }).filter(function (k) { return /^alim_/.test(k); });
+    if (!oblA.length) return '';
+    d._alimQ = ses; c.datos = JSON.stringify(d); delete c._datos;
+    const NOM = { alim_verdura: 'verduras', alim_fruta: 'frutas', alim_carne_roja: 'carne roja', alim_pescado: 'pescado', alim_legumbres: 'legumbres', alim_semillas: 'semillas', alim_aceites_saludables: 'aceite de oliva o de girasol' };
+    const fr = oblA.filter(function (k) { return k !== 'alim_sal'; }).map(function (k) { return NOM[k] || k.replace(/^alim_/, '').replace(/_/g, ' '); }), sal = oblA.indexOf('alim_sal') >= 0;
+    const y = function (ls) { return ls.length > 1 ? ls.slice(0, -1).join(', ') + ' y ' + ls[ls.length - 1] : ls[0]; };
+    const qSal = otro ? '¿' + pac.charAt(0).toUpperCase() + pac.slice(1) + ' le pone poca, normal o mucha sal a las comidas?' : '¿Le pone poca, normal o mucha sal a las comidas?';
+    if (!fr.length) return armar('¿Y ' + (otro ? pac + ' ' : '') + 'le pone poca, normal o mucha sal a las comidas?');
+    return armar('Me falta saber cada cuánto come' + (otro ? ' ' + pac : '') + ' ' + y(fr) + ': todos los días, 3 o más veces por semana, 2 veces, 1 vez o nunca.' + (sal ? ' ' + qSal : ''));
   }
   if (/^fam_/.test(campo)) {
     const fam = BLOQUES_FICHA.fam_cardiovascular.filter(tiene), falta = fam.filter(function (k) { return !lleno(k); });
@@ -8129,8 +8145,8 @@ function informeHtml_(nombre, ahora, etiqueta, secciones) {
   const sinTilde = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim(); };
   // Semáforo: g verde (lo mejor), y amarillo, r rojo, n neutro. Según cada dato, porque "Sí" es bueno en vacunas y malo en caídas.
   const SI_NO = function (si, no, nr) { return { 'si': si, 'no': no, 'no recuerdo': nr || 'n' }; };
-  const BUENA = { 'diario': 'g', '3 o mas veces': 'g', '1 vez por semana': 'y', 'nunca': 'r' };
-  const MALA = { 'diario': 'r', '3 o mas veces': 'y', '1 vez por semana': 'g', 'nunca': 'g' };
+  const BUENA = { 'diario': 'g', '3 o mas veces': 'g', '2 veces por semana': 'y', '1 vez por semana': 'y', 'nunca': 'r' }; // "2 veces por semana" desde la 1.9.394: regular, igual que 1 vez
+  const MALA = { 'diario': 'r', '3 o mas veces': 'y', '2 veces por semana': 'y', '1 vez por semana': 'g', 'nunca': 'g' };
   const REGLA = function (campo) {
     if (campo === 'alim_sal') return Object.assign({ 'bajo': 'g', 'normal': 'y', 'elevado': 'r' }, MALA); // la sal en escala (bajo, normal, elevado); las fichas viejas con frecuencia siguen con sus colores
     if (campo === 'alim_carne_roja') return MALA;
@@ -8143,7 +8159,7 @@ function informeHtml_(nombre, ahora, etiqueta, secciones) {
       mareos: SI_NO('r', 'g'), alteraciones_visuales: SI_NO('y', 'g'), internacion_domiciliaria: SI_NO('y', 'g'), usa_panales: SI_NO('y', 'g'),
       convivencia: { 'solo/a': 'y', 'con familia': 'g', 'con cuidador': 'g', 'en institucion': 'n' } }[campo] || null;
   };
-  const TXT = { 'bajo': 'Bajo', 'normal': 'Normal', 'elevado': 'Elevado', 'diario': 'Diario', '3 o mas veces': '3 o más veces', '1 vez por semana': '1 vez por semana', 'nunca': 'Nunca', 'no recuerdo': 'No recuerdo' };
+  const TXT = { 'bajo': 'Bajo', 'normal': 'Normal', 'elevado': 'Elevado', 'diario': 'Diario', '3 o mas veces': '3 o más veces', '2 veces por semana': '2 veces por semana', '1 vez por semana': '1 vez por semana', 'nunca': 'Nunca', 'no recuerdo': 'No recuerdo' };
   const valor = function (v, campo) {
     const x = String(v || '').trim();
     if (!x) return '<span class="vacio">Sin dato</span>';

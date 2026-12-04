@@ -52,7 +52,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 | `Hub.html` | El hub (HTML, CSS y JS en un solo archivo). Lo sirve `doGet`. |
 | `Medicamentos.gs` | Catálogo propio de remedios que aprende de las fotos, con búsqueda tolerante a errores de tipeo. |
 | `Metricas.gs` | Informes: autonomía del bot, gasto por rol de IA, mensajes de WhatsApp del día y proyección del mes. |
-| `Examen.gs` | Examen de la charla: unos 117 escenarios contra la IA real. Entradas: `examenHaikuCompleto`, `examenComoBot`, `examenFallasSonnet` (los de `EXAMEN_FALLAS` en la hoja Config, que llena sola la corrida completa con Haiku), `examenFallasConSonnet`, `examenFallasComoBot`. Columna "en producción" y fila "LE LLEGAN AL PACIENTE" en el resumen. Desde la 1.9.389 en el repo, sin las corridas puntuales viejas (Opus, P1, T4/T5...). |
+| `Examen.gs` | Examen de la charla: unos 117 escenarios contra la IA real. Entradas: `examenHaikuCompleto`, `examenComoBot`, `examenFallasSonnet` (los de `EXAMEN_FALLAS` en la hoja Config, que llena sola la corrida completa con Haiku), `examenFallasConSonnet`, `examenFallasComoBot` y `examenLista` (corre lo que diga `EXAMEN_LISTA` en Config: ids, `BA*` o un grupo; con `EXAMEN_MODELO` = bot, haiku o sonnet, y `EXAMEN_VUELTAS`). Columna "en producción" y fila "LE LLEGAN AL PACIENTE" en el resumen. Desde la 1.9.389 en el repo, sin las corridas puntuales viejas (Opus, P1, T4/T5...). |
 | `ExamenModelos.gs` | Exámenes de 10 vueltas para decidir qué partes pasan a Haiku (ver la sección 8). |
 | `ExamenEvolucion.gs` | Examen de 5 vueltas, todo con Haiku, de los cambios de la 1.9.375 en adelante (recetas, sexo por el nombre y casos reales de la charla). Dice qué modelo atiende cada escenario hoy en producción. Se corre con `examenEvolucion`; después, `examenEvolucionSonnet` vuelve a correr con Sonnet solo lo que Haiku falló y el resumen suma la columna Sonnet (`examenEvolucionSonnet3`: fijo RP1, RP2 y CH2). No necesita `Examen.gs`. |
 | `ExamenRecetas.gs`, `ExamenRecetasNuevo.gs` | Charlas enteras de recetas con la IA real, sin WhatsApp. |
@@ -107,6 +107,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 
 ### Preguntas de bloque de la ficha armadas por código (desde la 1.9.355)
 - **Alimentación y antecedentes familiares** (`preguntaBloque_`): la IA partía los antecedentes en una pregunta por enfermedad y sacaba el ejemplo de alimentación. Ahora el código arma la pregunta con la lista (y el ejemplo) y, en antecedentes, una sola pregunta más con lo que falte, como mucho dos veces por charla (`_famQ`). Si escribe un familiar, nombra a la persona atendida ("la paciente"). Si el patrón se repite en otros bloques (vacunas, autonomía, caídas), se suma acá.
+- **Alimentación (desde la 1.9.394):** semillas y aceites no son obligatorios (se preguntan como "si come"), la sal va en cantidad (BAJO, NORMAL, ELEVADO; se pregunta "poca, normal o mucha") y las frecuencias suman 2 VECES POR SEMANA (en el PDF, amarillo como 1 vez). Lo obligatorio que falte se repregunta **una sola vez por charla, todo junto** (`_alimQ`); después lo pregunta la IA.
 
 ### Hojas
 - **Configuración:** Config, Reglas y Conocimiento (el prompt del bot), Tramites (campos de cada trámite), Textos (textos que pisan los del código), Respuestas (respuestas rápidas del hub), Medicamentos.

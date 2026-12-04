@@ -34,7 +34,7 @@ txt=turno({respuesta:'Gracias. ¿Con qué frecuencia come verdura, fruta, carne 
 eq([/familia directa/.test(txt),/verdura/.test(txt)],[true,false],'va la pregunta de antecedentes familiares, la que toca');
 pv=hasta(8); pon(pv,'',{_av:{t:'primera_vez',tema:2,mitad:true}});
 txt=turno({respuesta:'Gracias. ¿Cada cuánto come verduras, frutas y carne roja?',listo:false,derivar:false,datos:{}},[{role:'user',content:'No fuma'}]);
-eq(/Cada cuánto come (la paciente )?estos alimentos/.test(txt),true,'camino de siempre: alimentación cuando toca');
+eq(/Cada cuánto come (la paciente )?verduras/.test(txt),true,'camino de siempre: alimentación cuando toca');
 // 2) al cerrar, sigue directo con el próximo pedido, sin "¿Seguimos con eso ahora?"
 R(`C.c.tramite='insumos'; C.c.nota=''; C.c.pendientes='["estudios"]'; C.c.datos=JSON.stringify({identificacion:${JSON.stringify(Object.assign({},id,{ficha_clinica:'si (bot)'}))},insumos:{tipo_insumo:'Pañales',descripcion:'elastizado G',domicilio_entrega:'Calle Falsa 123',peso:'60',situacion:'Crónico',incontinencia:'4',autonomia:'Dependiente',intolerancia:'No',vive_en:'En domicilio con familia'}}); delete C.c._datos;`);
 R(`__resp.push({respuesta:'Listo, se lo paso a Natalia.',listo:true,derivar:false,datos:{}});`);

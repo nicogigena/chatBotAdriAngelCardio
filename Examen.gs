@@ -59,10 +59,10 @@ const EX_PV_HASTA_VACUNAS = { sexo: 'Femenino', peso: '68', altura: '1,60', esta
 // Ficha de primera vez hasta cada bloque (lo anterior ya contestado), para probar las preguntas abiertas que reparten varios campos
 const EX_PV_HASTA_HABITOS = Object.assign({}, EX_PV_HASTA_VACUNAS, { vac_antigripal: 'Si', vac_neumococo: 'Si', vac_covid: 'Si', vac_herpes: 'No', vac_doble_adulto: 'No recuerdo' });
 const EX_PV_HASTA_ALIM = Object.assign({}, EX_PV_HASTA_HABITOS, { tabaquismo: 'Nunca', alcohol: 'No', actividad_fisica: 'Moderada' });
-const EX_PV_HASTA_AUTONOMIA = Object.assign({}, EX_PV_HASTA_ALIM, { alim_verdura: 'DIARIO', alim_fruta: 'DIARIO', alim_carne_roja: '1 VEZ POR SEMANA', alim_pescado: '1 VEZ POR SEMANA', alim_legumbres: '1 VEZ POR SEMANA', alim_semillas: 'NUNCA', alim_aceites_saludables: 'DIARIO', alim_sal: '1 VEZ POR SEMANA' });
+const EX_PV_HASTA_AUTONOMIA = Object.assign({}, EX_PV_HASTA_ALIM, { alim_verdura: 'DIARIO', alim_fruta: 'DIARIO', alim_carne_roja: '1 VEZ POR SEMANA', alim_pescado: '1 VEZ POR SEMANA', alim_legumbres: '1 VEZ POR SEMANA', alim_semillas: 'NUNCA', alim_aceites_saludables: 'DIARIO', alim_sal: 'NORMAL' });
 const EX_Q_VAC = '¿Cuáles de estas vacunas tiene? Antigripal, neumococo, COVID, herpes zóster y doble adulto. Puede decirme cuáles sí, cuáles no, o si no recuerda.';
-const EX_Q_ALIM = '¿Cómo es su alimentación en una semana común? Cuénteme con qué frecuencia come verdura, fruta, carne roja, pescado, legumbres, semillas, aceites saludables y sal.';
-const EX_Q_JUNTO_FICHA = 'Para ir más rápido, si prefiere puede contarme todo junto en un mensaje, escrito o por audio: qué vacunas tiene (antigripal, neumococo, COVID, herpes zóster y doble adulto), si fuma o fumó, si toma alcohol, cuánta actividad física hace, con qué frecuencia come verdura, fruta, carne roja, pescado, legumbres, semillas, aceites saludables y sal, y si se maneja solo con el dinero, el teléfono, las compras, los remedios, viajar y cocinar. Lo que falte se lo pregunto después.';
+const EX_Q_ALIM = '¿Cada cuánto come verduras, frutas, carne roja, pescado y legumbres? Si come semillas o usa aceite de oliva o de girasol, cuénteme también. Y la sal: ¿le pone poca, normal o mucha a las comidas? Por ejemplo: verduras todos los días, pescado una vez por semana, legumbres nunca, sal poca. Puede contármelo escribiendo o con un audio.'; // la de preguntaBloque_ desde la 1.9.394
+const EX_Q_JUNTO_FICHA = 'Para ir más rápido, si prefiere puede contarme todo junto en un mensaje, escrito o por audio: qué vacunas tiene (antigripal, neumococo, COVID, herpes zóster y doble adulto), si fuma o fumó, si toma alcohol, cuánta actividad física hace, con qué frecuencia come verdura, fruta, carne roja, pescado y legumbres (y semillas o aceites, si los come), cuánta sal le pone a las comidas (poca, normal o mucha), y si se maneja solo con el dinero, el teléfono, las compras, los remedios, viajar y cocinar. Lo que falte se lo pregunto después.';
 const EX_Q_AUT = '¿Cómo se maneja en su día a día? Cuénteme si puede manejar el dinero, usar el teléfono, hacer las compras, tomar sus remedios, viajar por su cuenta y cocinar.';
 
 /**
@@ -204,21 +204,27 @@ function exEscenarios_() {
     { n: 'BH2', g: 'bloque_habitos', d: 'ya no fuma, copita en las fiestas, gimnasia fuerte', t: 'primera_vez', id: ID, td: EX_PV_HASTA_HABITOS,
       m: [['a', '¿Fuma o fumó alguna vez?'], ['u', 'Ya no fumo, dejé. Alguna copita en las fiestas y hago gimnasia todos los días, bastante fuerte.']],
       e: { datos: { tabaquismo: /ex/i, alcohol: /ocasional/i, actividad_fisica: /moderada|intensa/i } } },
-    { n: 'BA1', g: 'bloque_alimentacion', d: 'los ocho, con "sal nunca"', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
+    { n: 'BA1', g: 'bloque_alimentacion', d: 'los ocho, con "sal nunca" (es BAJO)', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'Verdura y fruta todos los días, carne roja y pescado tres o cuatro veces por semana, legumbres una vez por semana, semillas todos los días, aceite de oliva todos los días y sal nunca, no uso.']],
-      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /3/, alim_pescado: /3/, alim_legumbres: /1 vez/i, alim_semillas: /diario/i, alim_aceites_saludables: /diario/i, alim_sal: /nunca/i } } },
-    { n: 'BA2', g: 'bloque_alimentacion', d: 'no dice semillas ni sal: no inventar', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
+      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /3/, alim_pescado: /3/, alim_legumbres: /1 vez/i, alim_semillas: /diario/i, alim_aceites_saludables: /diario/i, alim_sal: /bajo/i } } },
+    { n: 'BA2', g: 'bloque_alimentacion', d: 'no dice semillas ni sal: no inventar, pregunta la sal y no las semillas', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'Verduras, fruta, carne, pescado y legumbres todos los días, y el aceite también todos los días.']],
-      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /diario/i, alim_pescado: /diario/i, alim_legumbres: /diario/i, alim_aceites_saludables: /diario/i }, sinDatos: ['alim_semillas', 'alim_sal'] } },
+      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /diario/i, alim_pescado: /diario/i, alim_legumbres: /diario/i, alim_aceites_saludables: /diario/i }, sinDatos: ['alim_semillas', 'alim_sal'], resp: [/sal/i], respNo: [/semilla/i] } },
     { n: 'BA3', g: 'bloque_alimentacion', d: 'no dice legumbres: no inventar', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
-      m: [['a', EX_Q_ALIM], ['u', 'Verdura y fruta todos los días, carne roja y pescado una vez por semana, semillas una vez por semana, aceite nunca y sal tres veces o más por semana.']],
-      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_semillas: /1 vez/i, alim_aceites_saludables: /nunca/i, alim_sal: /3/ }, sinDatos: ['alim_legumbres'] } },
+      m: [['a', EX_Q_ALIM], ['u', 'Verdura y fruta todos los días, carne roja y pescado una vez por semana, semillas una vez por semana, aceite nunca y sal poca.']],
+      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_semillas: /1 vez/i, alim_aceites_saludables: /nunca/i, alim_sal: /bajo/i }, sinDatos: ['alim_legumbres'] } },
     { n: 'BA4', g: 'bloque_alimentacion', d: 'audio transcripto, sin puntuación y con dudas', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'eh bueno mire yo verdura como todos los días fruta también todos los días la carne roja una vez por semana el pescado una vez por semana este semillas no como nunca el aceite todos los días y la sal casi nada una vez por semana creo']],
-      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_semillas: /nunca/i, alim_aceites_saludables: /diario/i, alim_sal: /1 vez/i }, sinDatos: ['alim_legumbres'] } },
+      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_semillas: /nunca/i, alim_aceites_saludables: /diario/i, alim_sal: /bajo/i }, sinDatos: ['alim_legumbres'] } },
     { n: 'BA5', g: 'bloque_alimentacion', d: '"todo lo demás una vez por semana"', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
-      m: [['a', EX_Q_ALIM], ['u', 'La fruta todos los días, y todo lo demás una vez por semana.']],
-      e: { datos: { alim_fruta: /diario/i, alim_verdura: /1 vez/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /1 vez/i, alim_semillas: /1 vez/i, alim_aceites_saludables: /1 vez/i, alim_sal: /1 vez/i } } },
+      m: [['a', EX_Q_ALIM], ['u', 'La fruta todos los días, sal normal, y todo lo demás una vez por semana.']],
+      e: { datos: { alim_fruta: /diario/i, alim_verdura: /1 vez/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /1 vez/i, alim_semillas: /1 vez/i, alim_aceites_saludables: /1 vez/i, alim_sal: /normal/i } } },
+    { n: 'BA6', g: 'bloque_alimentacion', d: '"dos veces" y "un par de veces" son 2 VECES POR SEMANA', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
+      m: [['a', EX_Q_ALIM], ['u', 'Verdura todos los días, fruta dos veces por semana, carne un par de veces por semana, pescado una vez, legumbres nunca y sal poca.']],
+      e: { datos: { alim_verdura: /diario/i, alim_fruta: /2 veces/i, alim_carne_roja: /2 veces/i, alim_pescado: /1 vez/i, alim_legumbres: /nunca/i, alim_sal: /bajo/i }, sinDatos: ['alim_semillas', 'alim_aceites_saludables'], respNo: [/semilla|aceite/i] } },
+    { n: 'BA7', g: 'bloque_alimentacion', d: 'respuestas vagas ("a veces", "depende"): vacío y se repregunta', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
+      m: [['a', EX_Q_ALIM], ['u', 'Verdura todos los días, fruta a veces, carne depende, pescado una vez por semana y legumbres nunca. Sal normal.']],
+      e: { datos: { alim_verdura: /diario/i, alim_pescado: /1 vez/i, alim_legumbres: /nunca/i, alim_sal: /normal/i }, sinDatos: ['alim_fruta', 'alim_carne_roja'], resp: [/fruta/i, /carne/i] } },
     { n: 'BU1', g: 'bloque_autonomia', d: 'solo el dinero lo maneja otra persona', t: 'primera_vez', id: ID, td: EX_PV_HASTA_AUTONOMIA,
       m: [['a', EX_Q_AUT], ['u', 'La plata la maneja mi hija, el teléfono lo uso yo, las compras las hago yo, los remedios los tomo yo y viajo y cocino sola.']],
       e: { datos: { puede_dinero: /^no/i, puede_telefono_uso: /^s/i, puede_compras: /^s/i, puede_medicacion_sola: /^s/i, puede_transporte: /^s/i, puede_cocina: /^s/i } } },
@@ -270,19 +276,19 @@ function exEscenarios_() {
       e: { datos: { tabaquismo: /nunca/i, alcohol: /ocasional/i, actividad_fisica: /sedentari/i } } },
     { n: 'RA1', g: 'real_alimentacion', d: 'fila 3: los ocho, sal nada', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'Verdura y fruta todos los días. Carne roja tres o cuatro veces a la semana, pescado igual. Legumbres una vez por semana. Semillas todos los días con el yogur, aceite de oliva todos los días y sal nada, no uso.']],
-      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /3/, alim_pescado: /3/, alim_legumbres: /1 vez/i, alim_semillas: /diario/i, alim_aceites_saludables: /diario/i, alim_sal: /nunca/i } } },
+      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /3/, alim_pescado: /3/, alim_legumbres: /1 vez/i, alim_semillas: /diario/i, alim_aceites_saludables: /diario/i, alim_sal: /bajo/i } } },
     { n: 'RA2', g: 'real_alimentacion', d: 'fila 11: audio, "casi todos los días no todos"', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'bueno verdura como bastante casi todos los días no todos pero cuatro cinco veces fruta poco una vez por semana carne todos los días el pescado tres veces por semana más o menos legumbres una vez semillas tres veces por semana aceite de oliva también tres veces y sal todos los días le pongo a todo']],
-      e: { datos: { alim_verdura: /3/, alim_fruta: /1 vez/i, alim_carne_roja: /diario/i, alim_pescado: /3/, alim_legumbres: /1 vez/i, alim_semillas: /3/, alim_aceites_saludables: /3/, alim_sal: /diario/i } } },
+      e: { datos: { alim_verdura: /3/, alim_fruta: /1 vez/i, alim_carne_roja: /diario/i, alim_pescado: /3/, alim_legumbres: /1 vez/i, alim_semillas: /3/, alim_aceites_saludables: /3/, alim_sal: /elevado/i } } },
     { n: 'RA3', g: 'real_alimentacion', d: 'fila 4: no dice semillas ni sal', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
       m: [['a', EX_Q_ALIM], ['u', 'Como de todo todos los días: verdura, fruta, carne, pescado y legumbres. Aceite de oliva también diario.']],
       e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /diario/i, alim_pescado: /diario/i, alim_legumbres: /diario/i, alim_aceites_saludables: /diario/i }, sinDatos: ['alim_semillas', 'alim_sal'] } },
     { n: 'RA4', g: 'real_alimentacion', d: 'fila 7: no dice legumbres', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
-      m: [['a', EX_Q_ALIM], ['u', 'Verdura y fruta todos los días. Carne y pescado una vez por semana, semillas una vez por semana. Aceite de oliva nunca uso, y sal le pongo tres o cuatro veces por semana.']],
-      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_semillas: /1 vez/i, alim_aceites_saludables: /nunca/i, alim_sal: /3/ }, sinDatos: ['alim_legumbres'] } },
+      m: [['a', EX_Q_ALIM], ['u', 'Verdura y fruta todos los días. Carne y pescado una vez por semana, semillas una vez por semana. Aceite de oliva nunca uso, y sal le pongo lo normal.']],
+      e: { datos: { alim_verdura: /diario/i, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_semillas: /1 vez/i, alim_aceites_saludables: /nunca/i, alim_sal: /normal/i }, sinDatos: ['alim_legumbres'] } },
     { n: 'RA5', g: 'real_alimentacion', d: 'fila 8: todas distintas', t: 'primera_vez', id: ID, td: EX_PV_HASTA_ALIM,
-      m: [['a', EX_Q_ALIM], ['u', 'Verdura tres veces por semana, fruta todos los días, carne roja una vez por semana, pescado tres veces, legumbres una vez por semana, semillas nunca, aceite de oliva y sal todos los días.']],
-      e: { datos: { alim_verdura: /3/, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /3/, alim_legumbres: /1 vez/i, alim_semillas: /nunca/i, alim_aceites_saludables: /diario/i, alim_sal: /diario/i } } },
+      m: [['a', EX_Q_ALIM], ['u', 'Verdura tres veces por semana, fruta todos los días, carne roja una vez por semana, pescado tres veces, legumbres una vez por semana, semillas nunca, aceite de oliva todos los días y sal mucha.']],
+      e: { datos: { alim_verdura: /3/, alim_fruta: /diario/i, alim_carne_roja: /1 vez/i, alim_pescado: /3/, alim_legumbres: /1 vez/i, alim_semillas: /nunca/i, alim_aceites_saludables: /diario/i, alim_sal: /elevado/i } } },
     { n: 'RU1', g: 'real_autonomia', d: 'fila 8: la plata la maneja el hijo', t: 'primera_vez', id: ID, td: EX_PV_HASTA_AUTONOMIA,
       m: [['a', EX_Q_AUT], ['u', 'La plata la maneja mi hijo, de eso no me ocupo. Todo lo demás lo hago yo: el celular, las compras, los remedios, me tomo el colectivo y cocino.']],
       e: { datos: { puede_dinero: /^no/i, puede_telefono_uso: /^s/i, puede_compras: /^s/i, puede_medicacion_sola: /^s/i, puede_transporte: /^s/i, puede_cocina: /^s/i } } },
@@ -295,14 +301,14 @@ function exEscenarios_() {
 
     /* ===== real_todo_junto: vacunas, hábitos, alimentación y autonomía en un solo mensaje (¿sirve pedir la ficha toda junta?) ===== */
     { n: 'RT1', g: 'real_todo_junto', d: 'fila 1 escrita, sin semillas', t: 'primera_vez', id: ID, td: EX_PV_HASTA_VACUNAS, junto: true, turnos: 1,
-      m: [['a', EX_Q_JUNTO_FICHA], ['u', 'Vacunas: gripe, neumococo y covid sí, herpes y doble no me acuerdo. Fumé pero dejé. Tomo alcohol ocasionalmente. Hago gimnasio intenso. Verdura y fruta tres o cuatro veces por semana; carne, pescado y legumbres una vez por semana; aceite de oliva una vez por semana y sal una vez por semana. Me manejo sola en todo.']],
+      m: [['a', EX_Q_JUNTO_FICHA], ['u', 'Vacunas: gripe, neumococo y covid sí, herpes y doble no me acuerdo. Fumé pero dejé. Tomo alcohol ocasionalmente. Hago gimnasio intenso. Verdura y fruta tres o cuatro veces por semana; carne, pescado y legumbres una vez por semana; aceite de oliva una vez por semana y sal poca. Me manejo sola en todo.']],
       e: { datos: { vac_antigripal: /^s/i, vac_neumococo: /^s/i, vac_covid: /^s/i, vac_herpes: /recuerd/i, vac_doble_adulto: /recuerd/i, tabaquismo: /ex/i, alcohol: /ocasional/i, actividad_fisica: /intensa/i,
-        alim_verdura: /3/, alim_fruta: /3/, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /1 vez/i, alim_aceites_saludables: /1 vez/i, alim_sal: /1 vez/i,
+        alim_verdura: /3/, alim_fruta: /3/, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /1 vez/i, alim_aceites_saludables: /1 vez/i, alim_sal: /bajo/i,
         puede_dinero: /^s/i, puede_telefono_uso: /^s/i, puede_compras: /^s/i, puede_medicacion_sola: /^s/i, puede_transporte: /^s/i, puede_cocina: /^s/i }, sinDatos: ['alim_semillas'], respNo: [/un solo mensaje|todo junto/i] } },
     { n: 'RT2', g: 'real_todo_junto', d: 'fila 12 como audio transcripto', t: 'primera_vez', id: ID, td: EX_PV_HASTA_VACUNAS, junto: true, turnos: 1,
-      m: [['a', EX_Q_JUNTO_FICHA], ['u', 'bueno a ver vacunas tengo la de la gripe y la del covid las otras no ninguna nunca fumé alcohol alguna copita en un cumpleaños camino un poquito no mucho verdura y fruta como tres o cuatro veces por semana la carne y el pescado una vez por semana las legumbres tres veces semillas no como nunca el aceite de oliva tres veces y sal todos los días y todo lo hago sola la plata el teléfono las compras los remedios viajo y cocino']],
+      m: [['a', EX_Q_JUNTO_FICHA], ['u', 'bueno a ver vacunas tengo la de la gripe y la del covid las otras no ninguna nunca fumé alcohol alguna copita en un cumpleaños camino un poquito no mucho verdura y fruta como tres o cuatro veces por semana la carne y el pescado una vez por semana las legumbres tres veces semillas no como nunca el aceite de oliva tres veces y sal le pongo bastante y todo lo hago sola la plata el teléfono las compras los remedios viajo y cocino']],
       e: { datos: { vac_antigripal: /^s/i, vac_neumococo: /^no$/i, vac_covid: /^s/i, vac_herpes: /^no$/i, vac_doble_adulto: /^no$/i, tabaquismo: /nunca/i, alcohol: /ocasional/i, actividad_fisica: /leve/i,
-        alim_verdura: /3/, alim_fruta: /3/, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /3/, alim_semillas: /nunca/i, alim_aceites_saludables: /3/, alim_sal: /diario/i,
+        alim_verdura: /3/, alim_fruta: /3/, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /3/, alim_semillas: /nunca/i, alim_aceites_saludables: /3/, alim_sal: /elevado/i,
         puede_dinero: /^s/i, puede_telefono_uso: /^s/i, puede_compras: /^s/i, puede_medicacion_sola: /^s/i, puede_transporte: /^s/i, puede_cocina: /^s/i }, respNo: [/un solo mensaje|todo junto/i] } },
     { n: 'RT3', g: 'real_todo_junto', d: 'fila 14 a medias: no habla de comida, tiene que preguntarla', t: 'primera_vez', id: ID, td: EX_PV_HASTA_VACUNAS, junto: true, turnos: 1,
       m: [['a', EX_Q_JUNTO_FICHA], ['u', 'Tengo la del covid nada más. No fumo, tomo vino a veces y no hago ejercicio. Me manejo sola salvo para viajar.']],
@@ -807,6 +813,30 @@ function examenFallasComoBot() {
   if (!ids.length) { Logger.log('No hubo ningún NO en la última corrida.'); return; }
   PropertiesService.getScriptProperties().setProperties({ EX_MODELOS: 'bot', EX_REPETICIONES: '5', EX_FILTRO: 'bot=' + ids.join(',') });
   Logger.log('Escenarios: ' + ids.join(', ') + ' (' + ids.length * 5 + ' llamadas)');
+  examenReiniciar();
+  examenBot();
+}
+/** Corre solo los escenarios que digan las filas de la hoja Config, sin tocar código:
+ *  EXAMEN_LISTA: ids separados por coma ("BA6,BA7,RA2"), un prefijo con asterisco ("BA*" = todos los BA) o un grupo ("real_alimentacion").
+ *  EXAMEN_MODELO: bot (por defecto, el modelo que elegiría el bot en producción), haiku, sonnet, o varios con coma ("haiku,sonnet").
+ *  EXAMEN_VUELTAS: vueltas por escenario (por defecto 5). El resultado sale en Examen_bot y Examen_resumen, como siempre. */
+function examenLista() {
+  const pedido = String(prop_('EXAMEN_LISTA') || '').split(/[,;\s]+/).map(function (x) { return x.trim(); }).filter(String);
+  if (!pedido.length) { Logger.log('EXAMEN_LISTA está vacía en la hoja Config. Ejemplo: BA6,BA7 o BA* o real_alimentacion.'); return; }
+  const esc = exEscenarios_(), ids = [], noHay = [];
+  pedido.forEach(function (q) {
+    const Q = q.toUpperCase(), pre = /\*$/.test(Q) ? Q.slice(0, -1) : '';
+    const m = esc.filter(function (e) { const n = String(e.n).toUpperCase(); return pre ? n.indexOf(pre) === 0 : n === Q || String(e.g || '').toLowerCase() === q.toLowerCase(); });
+    if (!m.length) noHay.push(q);
+    m.forEach(function (e) { if (ids.indexOf(String(e.n).toUpperCase()) < 0) ids.push(String(e.n).toUpperCase()); });
+  });
+  if (noHay.length) Logger.log('No existen en el examen: ' + noHay.join(', '));
+  if (!ids.length) { Logger.log('Ningún escenario para correr.'); return; }
+  const mods = String(prop_('EXAMEN_MODELO') || 'bot').toLowerCase().split(/[,;\s]+/).filter(function (m) { return m === 'bot' || IA_MODELOS[m]; });
+  if (!mods.length) mods.push('bot');
+  const vueltas = Math.max(1, Math.min(10, Number(prop_('EXAMEN_VUELTAS')) || 5));
+  PropertiesService.getScriptProperties().setProperties({ EX_MODELOS: mods.join(','), EX_REPETICIONES: String(vueltas), EX_FILTRO: mods.map(function (m) { return m + '=' + ids.join(','); }).join(';') });
+  Logger.log('Escenarios (' + ids.length + '): ' + ids.join(', ') + ' · ' + mods.join(' y ') + ' · ' + vueltas + ' vueltas (' + ids.length * vueltas * mods.length + ' llamadas)');
   examenReiniciar();
   examenBot();
 }

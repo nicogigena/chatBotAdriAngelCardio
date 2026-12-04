@@ -56,7 +56,7 @@ const __catP=R('__cat');
 let pv0=antesDe(8); pv0.sexo='Femenino';
 R(`C.c.tramite='primera_vez'; C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'paciente',nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000',atendido_dra:'no'},primera_vez:pv0,_ficha_intro:'1'}))}; delete C.c._datos;`);
 txt=turno({respuesta:'Gracias. ¿Cada cuánto come verduras, frutas, carne roja, pescado, legumbres, semillas, aceites saludables y sal? Puede contarme en general cómo come en una semana común.',listo:false,derivar:false,datos:{}},[{role:'user',content:'No'}]);
-eq([/^Gracias\. ¿Cada cuánto come estos alimentos\?/.test(txt),/Por ejemplo: verduras todos los días, pescado una vez por semana, legumbres nunca/.test(txt),/semana común/.test(txt)],[true,true,false],'alimentación: la pregunta fija, con el ejemplo');
+eq([/^Gracias\. ¿Cada cuánto come verduras, frutas, carne roja, pescado y legumbres\?/.test(txt),/Por ejemplo: verduras todos los días, pescado una vez por semana, legumbres nunca/.test(txt),/semana común/.test(txt)],[true,true,false],'alimentación: la pregunta fija, con el ejemplo');
 let pv1=antesDe(5); pv1.sexo='Femenino'; pv1.fam_cardiovascular='No'; pv1.fam_diabetes='Si';
 R(`C.c.datos=${JSON.stringify(JSON.stringify({identificacion:{quien_escribe:'hija',nombre_apellido:'Ana Prueba',nro_afiliado:'150000000000',atendido_dra:'no'},primera_vez:pv1,_ficha_intro:'1'}))}; delete C.c._datos;`);
 txt=turno({respuesta:'Anotado. ¿Tiene algún familiar directo (padres, hermanos o hijos) con cáncer? Puede contestarme escribiendo o con un audio.',listo:false,derivar:false,datos:{}},[{role:'user',content:'Toma clonazepam'}]);
