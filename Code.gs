@@ -73,7 +73,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.394';
+const BOT_VERSION = '1.9.395';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -8131,7 +8131,7 @@ function hubGuardarDatos(wa, tramite, datos, cerrar, para, forzar, extra) {
   } finally { lock.releaseLock(); }
 }
 
-/** Teléfono del chat con el formato de WhatsApp: 5491177415947 -> +54 9 11 7741-5947. */
+/** Teléfono del chat con el formato de WhatsApp: 5491100000000 -> +54 9 11 0000-0000. */
 function telChat_(wa) {
   const w = String(wa).replace(/\D/g, '');
   return /^5491\d{9}$/.test(w) ? '+54 9 ' + w.slice(3, 5) + ' ' + w.slice(5, 9) + '-' + w.slice(9) : '+' + w;
