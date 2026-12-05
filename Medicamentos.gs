@@ -38,14 +38,20 @@ function medHoja_() {
   else if (String(sh.getRange(1, 1).getValue() || '') !== 'sku') sh.getRange(1, 1, 1, H_MED.length).setValues([H_MED]).setFontWeight('bold');
   return sh;
 }
-/** Concentración comparable: "100.000 UI" -> "100000UI", "2,5 mg" -> "2.5MG", "5" -> "5MG". */
+/** Concentración comparable: "100.000 UI" -> "100000UI", "2,5 mg" -> "2.5MG", "5" -> "5MG", "0.50 mg" -> "0.5MG".
+ *  Las combinaciones quedan iguales se escriban como se escriban: "160/12,5 mg", "160 mg / 12,5 mg" y "160 mg + 12,5 mg" -> "160MG/12.5MG"
+ *  (antes eran distintas y la misma caja de Sarval D quedó en tres filas). "100 mcg/dosis" no cambia. */
 function medConcNorm_(c) {
   let s = String(c || '').trim().toUpperCase().replace(/\b([1-9]\d{0,2})[.,](?=\d{3}\b)/g, '$1').replace(/,/g, '.').replace(/\s+/g, ''); // separador de miles fuera
   if (/^\d+(\.\d+)?$/.test(s)) s += 'MG';
-  return s.replace(/[^A-Z0-9.\/%]/g, '');
+  s = s.replace(/[^A-Z0-9.\/%+]/g, '').replace(/(\.\d*?)0+(?=[^\d]|$)/g, '$1').replace(/\.(?=[^\d]|$)/g, ''); // 0.50 -> 0.5, 22.0 -> 22
+  const ps = s.split(/[\/+]/);
+  if (ps.length < 2 || !ps.every(function (p) { return /^\d/.test(p); })) return s.replace(/\+/g, '/');
+  const u = (ps[ps.length - 1].match(/[A-Z%]+$/) || [''])[0]; // la unidad del último vale para los que no la tienen
+  return ps.map(function (p) { return /[A-Z%]$/.test(p) ? p : p + u; }).join('/');
 }
 /** Marca sin el número de la dosis ni lo que va entre paréntesis: "Coroval 5 (amlodipina)" -> "Coroval". */
-function medMarca_(m) { return String(m || '').replace(/\([^)]*\)/g, ' ').replace(/\s+\d+(?:[.,]\d+)?\s*(mg|mcg|g|ui)?\s*$/i, '').replace(/\s+/g, ' ').trim(); }
+function medMarca_(m) { return String(m || '').replace(/\([^)]*\)/g, ' ').replace(/\s+\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)*\s*(mg|mcg|g|ui)?\s*$/i, '').replace(/\s+/g, ' ').trim(); } // también "Sarval D 160/12,5" -> "Sarval D" (antes quedaba como otra marca)
 /**
  * La regla del sku: MARCA-DROGA-CONCENTRACION-FORMA-UNIDADES, en mayúsculas, sin espacios ni tildes; X si falta un dato.
  * Ejemplos: COROVAL-AMLODIPINA-5MG-COMP-30, DEBLAX-VITAMINAD3-100000UI-CAPS-2, X-LOSARTAN-50MG-COMP-30 (genérico).
