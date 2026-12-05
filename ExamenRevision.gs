@@ -18,6 +18,8 @@
  *  EX_REPETICIONES  vueltas por escenario (por defecto 2; con Opus cada llamada ronda US$ 0,02 y unos 5 a 15 s).
  *  EX_FILTRO_REV    ids a correr, separados por coma ("P1,P7,N2"). Vacío = todos.
  *  EX_REV_MODELO    opus, sonnet o haiku para obligar a ese modelo (sirve para comparar). Vacío = el que usaría el bot (Opus, o el de MODELO_RECETA_REVISION).
+ * En cada vuelta se ve también lo que PROPUSO el modelo y si una regla del código lo frenó (dosis distintas, drogas sabidas distintas): así se mide al modelo solo,
+ * no a las reglas que lo cubren.
  * Corta a los 5 minutos, con escenarios completos, y dice cuáles faltaron: se vuelve a correr con EX_FILTRO_REV.
  */
 
@@ -75,9 +77,9 @@ function examenRevision() {
   const modX = IA_MODELOS[String(prop_('EX_REV_MODELO') || '').toLowerCase().trim()] || null;
   const esc = exRevEscenarios_().filter(function (e) { return !filtro.length || filtro.indexOf(e.id) >= 0; });
   const origLog = logError_, origIA = iaLlamar_;
-  let llamadas = 0, hechosLog = [];
+  let llamadas = 0, hechosLog = [], ultimaIA = null;
   logError_ = function (w, t, a, b) { hechosLog.push(String(b || '')); };
-  iaLlamar_ = function () { llamadas++; return origIA.apply(this, arguments); };
+  iaLlamar_ = function () { llamadas++; ultimaIA = origIA.apply(this, arguments); return ultimaIA; }; // se guarda lo que propuso el modelo, para ver aparte lo que frenó una regla
   const filas = [], porEsc = [], faltaron = [];
   EX_SIN_ESCRIBIR = true; if (modX) EX_MODELO_FORZADO = modX;
   try {
@@ -85,11 +87,11 @@ function examenRevision() {
       const e = esc[i];
       if (Date.now() - inicio > 5 * 60 * 1000) { faltaron.push(e.id); continue; }
       const esperado = {}; e.juntar.forEach(function (g) { g.slice(1).forEach(function (n) { esperado[n] = 1; }); });
-      let bien = 0, deMas = 0, deMenos = 0, llam = 0, juntoAlgo = 0;
+      let bien = 0, deMas = 0, deMenos = 0, llam = 0, juntoAlgo = 0, propuso = 0;
       for (let r = 1; r <= reps; r++) {
         const M = e.meds.map(function (x, k) { return Object.assign({}, x, { _n: k + 1 }); });
         const lista = M.map(function (x, k) { return (k + 1) + '. ' + [x.droga, x.mg, x.principio ? 'droga: ' + x.principio : ''].filter(String).join(' | ') + ' (de ' + (x.origen === 'indicación' ? 'indicación' : x.foto === 'si' ? 'caja' : 'escrito') + ')'; }).join(' / ');
-        hechosLog = []; const antes = llamadas; let err = '';
+        hechosLog = []; ultimaIA = null; const antes = llamadas; let err = '';
         try { rcRevisarRepetidos_({ wa_id: 'examen_rev' }, M); } catch (x) { err = 'ERROR: ' + x; }
         const quedan = {}; M.forEach(function (x) { quedan[x._n] = 1; });
         const sacados = e.meds.map(function (x, k) { return k + 1; }).filter(function (n) { return !quedan[n]; });
@@ -105,9 +107,13 @@ function examenRevision() {
         else if (demas.length) res = 'NO, JUNTÓ DE MÁS';
         else if (faltan.length) res = 'NO, no juntó lo que debía';
         if (!e.gris) { if (res === 'sí') bien++; else if (demas.length) deMas++; else deMenos++; }
-        filas.push([e.id, r, lista, hechosLog.join(' | ') || (sacados.length ? '(juntó sin anotar)' : '(no juntó nada)'), res]);
+        // Lo que PROPUSO el modelo, antes de las reglas del código: si propone juntar y no se junta, lo frenó una regla (dosis distintas, drogas sabidas distintas)
+        const prop = (ultimaIA && Array.isArray(ultimaIA.grupos) ? ultimaIA.grupos : []).filter(function (g) { return g && Array.isArray(g.nros) && g.nros.length > 1; });
+        if (prop.length) propuso++;
+        const txtProp = !llamo ? '(no se llamó)' : prop.length ? 'propuso juntar ' + prop.map(function (g) { return g.nros.join('+'); }).join(' y ') : 'no propuso juntar nada';
+        filas.push([e.id, r, lista, hechosLog.join(' | ') || (sacados.length ? '(juntó sin anotar)' : '(no juntó nada)'), res, txtProp, prop.length && !sacados.length ? 'lo frenó una regla del código' : '']);
       }
-      porEsc.push([e.id, e.gris ? 'gris' : e.juntar.length ? 'debe juntar' : 'no debe juntar', e.desc, e.gris ? '(no cuenta)' : bien + ' de ' + reps, e.gris ? juntoAlgo + ' de ' + reps + ' juntó' : deMas, e.gris ? '' : deMenos, llam + ' llamadas']);
+      porEsc.push([e.id, e.gris ? 'gris' : e.juntar.length ? 'debe juntar' : 'no debe juntar', e.desc, e.gris ? '(no cuenta)' : bien + ' de ' + reps, e.gris ? juntoAlgo + ' de ' + reps + ' juntó' : deMas, e.gris ? '' : deMenos, llam + ' llamadas, el modelo propuso juntar en ' + propuso]);
     }
   } finally { logError_ = origLog; iaLlamar_ = origIA; EX_SIN_ESCRIBIR = false; EX_MODELO_FORZADO = null; }
 
@@ -121,8 +127,8 @@ function examenRevision() {
     ['JUNTÓ DE MÁS (el error grave)', graves, 'no juntó lo que debía (tolerable)', dMenos, faltaron.length ? 'Cortó por tiempo, faltaron: ' + faltaron.join(', ') : '', '', ''],
     ['', '', '', '', '', '', ''], ['escenario', 'tipo', 'qué prueba', 'bien', 'juntó de más', 'no juntó', 'llamadas']];
   porEsc.forEach(function (x) { out.push(x); });
-  out.push(['', '', '', '', '', '', '']); out.push(['escenario', 'vuelta', 'lista que vio el modelo', 'qué juntó y por qué', 'resultado', '', '']);
-  filas.forEach(function (f) { out.push([f[0], f[1], f[2], f[3], f[4], '', '']); });
+  out.push(['', '', '', '', '', '', '']); out.push(['escenario', 'vuelta', 'lista que vio el modelo', 'qué juntó y por qué', 'resultado', 'lo que propuso el modelo', 'regla']);
+  filas.forEach(function (f) { out.push(f); });
   sh.getRange(1, 1, out.length, 7).setValues(out);
   sh.getRange(1, 1, 1, 7).setFontWeight('bold'); sh.getRange(2, 1, 1, 7).setFontWeight('bold'); sh.getRange(4, 1, 1, 7).setFontWeight('bold');
   sh.setColumnWidth(3, 420); sh.setColumnWidth(4, 360);

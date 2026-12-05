@@ -25,7 +25,9 @@ eq(R('typeof EX_MODELO_FORZADO==="undefined"||EX_MODELO_FORZADO===null'),true,'n
 celdas.length=0; R(`__modo='todo'`); R('examenRevision()');
 const r2=celdas.find(r=>/JUNTÓ DE MÁS/.test(r[0]));
 eq(r2[1]>0,true,'juntar todo da errores graves');
+// con la IA que junta todo se ve lo que propuso y la regla que lo frenó en alguna vuelta
+eq(celdas.some(r=>r[6]==='lo frenó una regla del código'),true,'se distingue lo que frenó una regla');
 // los dos escenarios sin llamada no llaman a la IA aunque la IA diga que junte
 const fila=id=>celdas.find(r=>r[0]===id&&r[3]!==undefined&&/llamadas/.test(String(r[6])));
-eq([fila('N5')[6],fila('N6')[6]],['0 llamadas','0 llamadas'],'una sola fuente: no se llama a la IA');
+eq([fila('N5')[6],fila('N6')[6]].map(x=>x.slice(0,10)),['0 llamadas','0 llamadas'],'una sola fuente: no se llama a la IA');
 console.log(ok+' ok, '+fa+' fallas');
