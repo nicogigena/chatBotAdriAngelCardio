@@ -4,10 +4,10 @@ const vm = require('vm'), fs = require('fs');
 let ok = 0, fail = 0; const eq = (a, b, m) => { if (JSON.stringify(a) === JSON.stringify(b)) ok++; else { fail++; console.log('FALLA', m, '\n  got:', JSON.stringify(a), '\n  exp:', JSON.stringify(b)); } };
 const props = { SHEET_ID: 'x', HUB_USERS: 'pablo@x.com, Natalia@x.com' };
 let quien = '', config = [['propiedad', 'valor'], ['MAIL_CUENTA', 'consultorio@x.com']];
-const filas = {}, errores = [];
+const filas = {}, errores = [], mensajes = [];
 const hoja = n => ({ getLastRow: () => n === 'Config' ? config.length : 1, getLastColumn: () => 30,
   getRange: (r, c, nr, nc) => ({ getValues: () => n === 'Config' ? config.slice(r - 1, r - 1 + nr).map(x => x.slice(c - 1, c - 1 + nc)) : [[]], setValues: v => { const k = n + r; filas[k] = filas[k] || []; v[0].forEach((x, i) => { filas[k][c - 1 + i] = x; }); }, setFontWeight() { return this; } }),
-  appendRow: f => { if (n === 'Errores') errores.push(f); } });
+  appendRow: f => { if (n === 'Errores') errores.push(f); if (n === 'Mensajes') mensajes.push(f); } });
 const ctx = { console, JSON, Date, Math, Number, String, Object, Array, RegExp, isNaN,
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] == null ? null : props[k], getProperties: () => Object.assign({}, props) }) },
   CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove() {} }) },
@@ -35,4 +35,8 @@ const f = filas['Chats5'], H = R('H_CHAT');
 eq([f[H.indexOf('nombre')], f[H.indexOf('ultimo_texto')], f[H.indexOf('ultimo_ts')], f[H.indexOf('estado')], f[0]], ["'=HYPERLINK(\"x\")", "'=1+1", 7, 'bot', '5491100000001'], 'Chats: nombre de perfil y último texto sin fórmula, el resto igual');
 R("logError_('5491100000001', 'bloque', '=x', '=IMPORTDATA(\"https://x\")')");
 eq(errores[0].slice(3), ["'=x", "'=IMPORTDATA(\"https://x\")"], 'Errores: el recorte del mensaje sin fórmula');
+// v1.9.418: caso real, un "=1+1" quedó como fórmula en la hoja Mensajes (se veía 2) aunque la columna tiene formato de texto
+props.FMT_TEXTO = '1'; R("PROPS_MEMO = null; logMsg_({ ts: 1796595999000, wa_id: '5491100000001', dir: 'in', autor: 'paciente', tipo: 'text', texto: '=1+1', msg_id: 'wamid.X' })");
+eq([mensajes[0][0], mensajes[0][1], mensajes[0][5], mensajes[0][6]], [1796595999000, '5491100000001', "'=1+1", 'wamid.X'], 'Mensajes: el texto sin fórmula, lo demás igual');
+R("logMsg_({ ts: 1796595999000, wa_id: '5491100000001', dir: 'in', texto: 'Gracias' })"); eq(mensajes[1][5], 'Gracias', 'un mensaje común no cambia');
 console.log(ok + ' ok, ' + fail + ' fallas');

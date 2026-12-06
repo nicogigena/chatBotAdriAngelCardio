@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.417';
+const BOT_VERSION = '1.9.418';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -7183,7 +7183,7 @@ function logMsg_(o) {
   const sh = sheet_('Mensajes');
   if (!MSG_HDR_OK) { try { if (sh.getLastColumn() < H_MSG.length) sh.getRange(1, 1, 1, H_MSG.length).setValues([H_MSG]).setFontWeight('bold'); } catch (e) {} MSG_HDR_OK = true; } // hoja vieja: suma las columnas nuevas
   sh.appendRow([o.ts, String(o.wa_id), o.dir, o.autor || '', o.tipo || 'text', o.texto || '', o.msg_id || '', o.estado || '', o.media_id || '',
-    Utilities.formatDate(new Date(o.ts), TZ, 'yyyy-MM-dd HH:mm:ss'), o.tramite || '', o.etapa || '', o.test ? 'si' : '', o.origen || '', o.n_turno || '']);
+    Utilities.formatDate(new Date(o.ts), TZ, 'yyyy-MM-dd HH:mm:ss'), o.tramite || '', o.etapa || '', o.test ? 'si' : '', o.origen || '', o.n_turno || ''].map(sinFormula_)); // el formato de texto de la columna F no alcanza: un "=1+1" de un paciente quedó como fórmula (se veía 2)
   if (o.dir === 'in') { try { CacheService.getScriptCache().put('nout_' + o.wa_id, '0', 21600); } catch (e) {} } // escribió el paciente: empieza otro turno
 }
 
@@ -7195,7 +7195,7 @@ function actualizarTextoMsg_(msgId, texto) {
     if (last < 2 || !msgId) return;
     const from = Math.max(2, last - 200 + 1);
     const f = sh.getRange(from, 7, last - from + 1, 1).createTextFinder(String(msgId)).matchEntireCell(true).findNext();
-    if (f) sh.getRange(f.getRow(), 6).setNumberFormat('@').setValue(texto);
+    if (f) sh.getRange(f.getRow(), 6).setNumberFormat('@').setValue(sinFormula_(texto));
   } catch (e) { console.error('actualizarTextoMsg_: ' + e); }
 }
 
