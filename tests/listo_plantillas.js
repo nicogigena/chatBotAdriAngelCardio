@@ -39,4 +39,12 @@ eq(api[2].texto!==undefined,true,'mensaje común con ventana abierta: texto');
 rows.push(['x','549',Date.now()-1000,'','oftalmología','Natalia','',0,'pendiente','','orden']);
 R("__abierta=false; enviarProgramados_()"); eq([api[3].template&&api[3].template.name,api[3].template.components[0].parameters[0].text,rows[4][8]],['orden_emitida','Natalia','enviado'],'ventana cerrada: la misma plantilla, sin aviso ni cola');
 eq(api.filter(x=>x.aviso!==undefined).length,0,'nunca el aviso con botón para recetas u órdenes');
+// 1.9.415: recetas por 3 meses, diferidas mes a mes (plantilla receta_emitida_3meses), desde el hub y programadas
+api.length=0;
+eq(R("hubSendListo('549','','', 'Nico','receta3','Natalia').ok"),true,'hub: recetas por 3 meses salen sin detalle');
+eq([api[0].template.name,api[0].template.components[0].parameters.map(p=>p.text)],['receta_emitida_3meses',['Natalia']],'3 meses: plantilla y solo la firma');
+eq(/por 3 meses: una para cada mes/.test(R("textoListo_('receta3','','','Natalia')")),true,'3 meses: el texto lo dice');
+eq(R("hubProgramar('549','','Natalia',"+(Date.now()+3600000)+",'receta3').ok"),true,'3 meses: se puede programar sin texto');
+const it3=R("hubProgramados('549')"), p3=it3.items.filter(x=>x.tipo==='receta3')[0];
+eq([!!p3,p3&&p3.sobre,!!it3.listos.receta3],[true,'recetas por 3 meses',true],'3 meses: en la lista de programados, con su vista previa');
 console.log(ok+' ok, '+f+' fallas');

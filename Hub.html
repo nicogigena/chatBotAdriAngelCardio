@@ -320,7 +320,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.48</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.49</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -378,7 +378,7 @@
       <label class="chk" id="aviso24listochk"><input type="checkbox" id="aviso24listo"><span><b>Ya está hecho</b>: avisarle ahora, en un solo mensaje <small>Recetas emitidas, orden emitida u otra cosa lista. No espera que responda (más barato).</small></span></label>
       <label class="chk" id="aviso24chk"><input type="checkbox" id="aviso24msg"><span><b>Falta algo del paciente</b>: le llega el aviso y, cuando toque «Sí, continuar», mi mensaje <small>Para pedirle un dato, una foto o una respuesta.</small></span></label>
       <div id="aviso24tipobox" hidden><label for="aviso24tipo">Qué está listo</label>
-      <select id="aviso24tipo"><option value="receta">Recetas emitidas</option><option value="orden">Orden emitida</option><option value="">Otra cosa</option></select></div>
+      <select id="aviso24tipo"><option value="receta">Recetas emitidas</option><option value="receta3">Recetas por 3 meses (mes a mes)</option><option value="orden">Orden emitida</option><option value="">Otra cosa</option></select></div>
       <div id="aviso24sel"><label for="aviso24ped">Pedido del que habla el aviso</label>
       <select id="aviso24ped"></select>
       <div id="aviso24otrobox" hidden><label for="aviso24otro">Completá: «Para avanzar con …»</label><input id="aviso24otro" type="text" maxlength="60" placeholder="su solicitud de receta"><div style="font-size:.74rem;color:var(--suave);margin-top:.2rem">Si lo dejás vacío, el aviso sale genérico.</div></div></div>
@@ -479,7 +479,7 @@
     <div class="cab"><b style="flex:1">⏰ Programar mensaje</b><button class="btn" id="progCerrar" aria-label="Cerrar">✕</button></div>
     <div class="cuerpo">
       <div class="grid">
-        <div><label for="progTipo">Qué mandás</label><select id="progTipo"><option value="">Un mensaje escrito por mí</option><option value="receta">Recetas emitidas (plantilla)</option><option value="orden">Orden emitida (plantilla)</option></select></div>
+        <div><label for="progTipo">Qué mandás</label><select id="progTipo"><option value="">Un mensaje escrito por mí</option><option value="receta">Recetas emitidas (plantilla)</option><option value="receta3">Recetas por 3 meses, mes a mes (plantilla)</option><option value="orden">Orden emitida (plantilla)</option></select></div>
         <div><label for="progCuando">Cuándo sale</label><input type="datetime-local" id="progCuando"></div>
         <div><label for="progFirma">A nombre de</label><select id="progFirma"></select></div>
         <div id="progSobreBox"><label for="progSobre">Sobre qué es</label><select id="progSobre"></select></div>
@@ -1033,8 +1033,8 @@ function mostrarError(t) { $('err').textContent = t || ''; $('err').hidden = !t;
 var AVISO_PEDIDOS = [['derivacion_especialista', 'su derivación a especialista'], ['insumos', 'su solicitud de pañales'], ['estudios', 'su solicitud de estudios'], ['primera_vez', 'su turno de primera vez']];
 var AVISO_OTROS = { receta: 'su solicitud de receta', otra_orden: 'su solicitud de orden', traslado: 'su solicitud de traslado', control: 'su turno de control', ficha_clinica: 'su ficha médica', padron_diabeticos: 'su inscripción de diabetes', otra_consulta: 'su consulta' };
 /* Plantillas fijas de recetas y órdenes emitidas ({{1}} = quién firma, {{2}} = de qué son). El texto real lo manda el servidor (hubAvisoTxt, hubProgramados). */
-var LISTO_LBL = { receta: 'De qué son las recetas: completa «Ya se emitieron sus recetas de …»', orden: 'De qué es la orden: completa «Ya se emitió su orden de …»' };
-var LISTO_PH = { receta: 'los próximos 3 meses / Levotiroxina por 3 meses', orden: 'oftalmología / cardiología y espirometría' };
+var LISTO_LBL = { receta3: 'De qué son las recetas', receta: 'De qué son las recetas: completa «Ya se emitieron sus recetas de …»', orden: 'De qué es la orden: completa «Ya se emitió su orden de …»' };
+var LISTO_PH = { receta3: '', receta: 'los próximos 3 meses / Levotiroxina por 3 meses', orden: 'oftalmología / cardiología y espirometría' };
 /** ¿La plantilla pide completar algo? La de recetas ya no lleva {{2}} (dice "sus recetas"): no hay que escribir nada. */
 function sinDetalle(tipo, txts) { var b = String((txts || {})[tipo] || ''); return !!tipo && !!b && b.indexOf('{{2}}') < 0; }
 /** Cómo le llega la plantilla al paciente, igual que lo arma el servidor (firmaListo_ y listoParam_). */
@@ -1317,7 +1317,7 @@ $('progGuardar').addEventListener('click', function () {
   var tx = tipo ? t : progTextoFinal();
   var wa = S.sel, cuandoTxt = new Date(cuando).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   var vis = tipo ? (function () { var d = document.createElement('div'); d.innerHTML = vistaListo(tipo, t, $('progFirma').value, S.progListos); return d.textContent; })() : tx;
-  var temp = { id: 't' + Date.now(), ts: cuando, cuando: cuandoTxt, texto: vis, sobre: tipo ? (tipo === 'receta' ? 'recetas emitidas' : 'orden emitida') : sobre, tipo: tipo, estado: 'guardando…', temp: true };
+  var temp = { id: 't' + Date.now(), ts: cuando, cuando: cuandoTxt, texto: vis, sobre: tipo ? ({ receta: 'recetas emitidas', receta3: 'recetas por 3 meses', orden: 'orden emitida' })[tipo] || tipo : sobre, tipo: tipo, estado: 'guardando…', temp: true };
   var quitar = function () { S.progTemp[wa] = (S.progTemp[wa] || []).filter(function (x) { return x !== temp; }); };
   if (fondoOcupado('prog:' + wa)) return;
   deFondo({ fn: 'hubProgramar', args: [wa, tx, sobre, cuando, tipo], clave: 'prog:' + wa, wa: wa, btn: $('progGuardar'), error: 'No se pudo programar. Probá de nuevo.',
