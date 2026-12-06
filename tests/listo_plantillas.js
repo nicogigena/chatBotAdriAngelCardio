@@ -43,7 +43,7 @@ eq(api.filter(x=>x.aviso!==undefined).length,0,'nunca el aviso con botón para r
 api.length=0;
 eq(R("hubSendListo('549','','', 'Nico','receta3','Natalia').ok"),true,'hub: recetas por 3 meses salen sin detalle');
 eq([api[0].template.name,api[0].template.components[0].parameters.map(p=>p.text)],['receta_emitida_3meses',['Natalia']],'3 meses: plantilla y solo la firma');
-eq(/por 3 meses: una para cada mes/.test(R("textoListo_('receta3','','','Natalia')")),true,'3 meses: el texto lo dice');
+eq(/por un periodo de 3 meses\. Se encuentran/.test(R("textoListo_('receta3','','','Natalia')")),true,'3 meses: el texto lo dice');
 eq(R("hubProgramar('549','','Natalia',"+(Date.now()+3600000)+",'receta3').ok"),true,'3 meses: se puede programar sin texto');
 const it3=R("hubProgramados('549')"), p3=it3.items.filter(x=>x.tipo==='receta3')[0];
 eq([!!p3,p3&&p3.sobre,!!it3.listos.receta3],[true,'recetas por 3 meses',true],'3 meses: en la lista de programados, con su vista previa');

@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.415';
+const BOT_VERSION = '1.9.416';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -7963,8 +7963,8 @@ function listoParam_(t, max) { return String(t || '').replace(/\s*[\r\n\t]+\s*/g
  * de verdad recién llegaba si lo tocaba: dos mensajes cobrados, y si no tocaba nada se quedaba sin saber que la receta estaba.
  * Con texto fijo Meta las aprueba como Utilidad (con todo el texto en una variable puede pasarlas a Marketing, que sale más del doble). */
 const AVISO_RECETA_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitieron sus recetas. Las puede retirar en cualquier farmacia de la red PAMI. Si tiene alguna duda, puede responder este mensaje.';
-// Recetas por 3 meses, diferidas mes a mes (Natalia, 6 de diciembre): el paciente tiene que saber que no van todas juntas, una por mes
-const AVISO_RECETA3_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitieron sus recetas por 3 meses: una para cada mes. Las puede retirar en cualquier farmacia de la red PAMI. Si tiene alguna duda, puede responder este mensaje.';
+// Recetas por 3 meses, diferidas mes a mes (Natalia, 6 de diciembre). El texto es el que se mandó a aprobar en Meta
+const AVISO_RECETA3_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitieron sus recetas por un periodo de 3 meses. Se encuentran en todas las farmacias de la red PAMI. Si tiene alguna duda, puede responder este mensaje.';
 const AVISO_ORDEN_TXT = 'Hola, le escribe {{1}} del consultorio de la Dra. Angel. Ya se emitió su orden de {{2}}. Para usarla, pida un turno con el prestador que elija de su cartilla de PAMI. Si tiene alguna duda, puede responder este mensaje.';
 const TIPO_LISTO = /^(receta|receta3|orden)$/; // las plantillas de texto fijo con quién firma en {{1}}
 /** tipo: receta | receta3 | orden | (otro = gestion_lista). Devuelve el nombre de la plantilla y su texto con {{1}} y {{2}}. */
