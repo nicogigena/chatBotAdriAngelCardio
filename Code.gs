@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.416';
+const BOT_VERSION = '1.9.417';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -730,7 +730,7 @@ function alerta_(clave, asunto, cuerpo, segundos) {
 function logError_(wa, origen, codigo, detalle) {
   if (EX_SIN_ESCRIBIR) return; // en un examen no se ensucia la hoja Errores
   const fila = [new Date(), String(wa || ''), origen, String(codigo || ''), String(detalle || '').slice(0, 500)];
-  try { sheet_('Errores').appendRow(fila); } catch (e) { console.error(e); cajaGuardar_(fila); } // la planilla no respondió: la pasa colaWebhook
+  try { sheet_('Errores').appendRow(fila.map(sinFormula_)); } catch (e) { console.error(e); cajaGuardar_(fila); } // la planilla no respondió: la pasa colaWebhook
 }
 
 /** Quién firma en el hub según a quién le llega el mail (el link abre el hub con esa firma elegida). */
@@ -812,7 +812,7 @@ function doGet(e) {
     let quien = '';
     try { quien = Session.getActiveUser().getEmail(); } catch (x) {}
     return ContentService.createTextOutput('adriangelcardio bot v' + BOT_VERSION + '\n' +
-      (quien ? 'Te veo como ' + quien + ', que no tiene acceso al hub.' : 'Sesión anónima: esta es la implementación pública (webhook) o la del hub quedó en "Ejecutar como: yo". El hub tiene que estar en "Ejecutar como: usuario que accede" y "Cualquier usuario con cuenta de Google".'));
+      (quien ? 'Te veo como ' + quien + ', que no tiene acceso al hub. Para darlo, agregá ese mail a la propiedad HUB_USERS (Propiedades del script, separados por coma).' : 'Sesión anónima: esta es la implementación pública (webhook) o la del hub quedó en "Ejecutar como: yo". El hub tiene que estar en "Ejecutar como: usuario que accede" y "Cualquier usuario con cuenta de Google".'));
   }
   return HtmlService.createHtmlOutputFromFile('Hub')
     .setTitle('adriangelcardio bot')
@@ -918,7 +918,7 @@ function cajaVaciar_() {
   const ca = CacheService.getScriptCache(), v = ca.get('caja'); if (!v) return;
   let l = []; try { l = JSON.parse(v) || []; } catch (x) {}
   ca.remove('caja'); if (!l.length) return;
-  try { sheet_('Errores').getRange(sheet_('Errores').getLastRow() + 1, 1, l.length, 5).setValues(l.map(function (r) { return [new Date(r[0]), r[1], r[2], r[3], ('(anotado después: la planilla no respondía) ' + r[4]).slice(0, 500)]; })); }
+  try { sheet_('Errores').getRange(sheet_('Errores').getLastRow() + 1, 1, l.length, 5).setValues(l.map(function (r) { return [new Date(r[0]), r[1], r[2], r[3], ('(anotado después: la planilla no respondía) ' + r[4]).slice(0, 500)].map(sinFormula_); })); }
   catch (e) { cajaVolver_(l); return; } // sigue colgada: vuelve a la caja para la próxima vuelta
   const murio = l.filter(function (r) { return r[3] === 'falló'; })[0];
   if (murio) alerta_('caja_fallo', 'El bot tuvo un error y no pudo anotarlo', 'Una ejecución falló' + (murio[1] ? ' con el paciente +' + murio[1] : '') + '. Revisá si le contestó, y si no, respondele desde el hub.\n\n' + String(murio[4]).slice(0, 600), 900);
@@ -2604,7 +2604,7 @@ function iaLlamar_(wa, mod, system, tools, msgs, rol) {
     });
     body = JSON.parse(res.getContentText());
   } catch (err) {
-    try { sheet_('IA').appendRow([Date.now(), String(wa), 0, 0, 0, 'error', short_(String(err), 300), mod.id, '', '', '', rol, fechaIA_(), ultimo]); } catch (e) {}
+    try { sheet_('IA').appendRow([Date.now(), String(wa), 0, 0, 0, 'error', short_(String(err), 300), mod.id, '', '', '', rol, fechaIA_(), ultimo].map(sinFormula_)); } catch (e) {}
     alerta_('ia_error', 'La IA falló', 'Error: ' + short_(String(err), 300), 3600);
     return null;
   }
@@ -2619,7 +2619,7 @@ function iaLlamar_(wa, mod, system, tools, msgs, rol) {
   try {
     PropertiesService.getScriptProperties().setProperty(gastoKey_(), String(gastoMes_() + usd));
     chequearTope_();
-    sheet_('IA').appendRow([Date.now(), String(wa), tin, tout, usd, tool ? 'ok' : 'error', detalle, mod.id, (body && body.model) || '', tcr, tcw, rol, fechaIA_(), ultimo]);
+    sheet_('IA').appendRow([Date.now(), String(wa), tin, tout, usd, tool ? 'ok' : 'error', detalle, mod.id, (body && body.model) || '', tcr, tcw, rol, fechaIA_(), ultimo].map(sinFormula_));
   } catch (e) {}
   if (!tool || !tool.input) {
     alerta_('ia_error', 'La IA no devolvió la ficha', detalle + '\nSi dice "credit balance", no queda crédito en la Console de Anthropic.', 3600);
@@ -6395,7 +6395,7 @@ function registrarGemini_(wa, modelo, body, ok, rol, texto, res) {
   const usd = (tin * AUDIO_USD_IN + tout * AUDIO_USD_OUT) / 1e6;
   try {
     PropertiesService.getScriptProperties().setProperty(gastoKey_(), String(gastoMes_() + usd));
-    sheet_('IA').appendRow([Date.now(), String(wa), tin, tout, usd, ok ? 'ok' : 'error', ok ? '' : short_('HTTP ' + (res ? res.getResponseCode() + ' ' + res.getContentText() : '?'), 300), modelo, modelo, '', '', rol, fechaIA_(), rol === 'credencial' ? '(número de afiliado)' : short_(texto, 120)]);
+    sheet_('IA').appendRow([Date.now(), String(wa), tin, tout, usd, ok ? 'ok' : 'error', ok ? '' : short_('HTTP ' + (res ? res.getResponseCode() + ' ' + res.getContentText() : '?'), 300), modelo, modelo, '', '', rol, fechaIA_(), rol === 'credencial' ? '(número de afiliado)' : short_(texto, 120)].map(sinFormula_));
   } catch (e) {}
 }
 
@@ -6677,7 +6677,7 @@ function encuestaRespuesta_(ctx, p) {
   if (e && e.est === 'c' && !p.btn && (p.tipo === 'text' || (p.tipo === 'audio' && p.transcripto)) && String(p.texto || '').trim()) {
     if (Date.now() - e.ts > ENC_COMENTARIO_MS) { c.encuesta = 'u:' + e.ts + ':' + e.t; return false; }
     const tx = String(p.texto || '').replace(/^🎤\s*/, '').trim();
-    try { if (e.fila) encuestaHoja_().getRange(e.fila, H_CONF.indexOf('comentario') + 1).setValue(tx); } catch (er) { logError_(c.wa_id, 'encuesta', 'comentario', String(er)); }
+    try { if (e.fila) encuestaHoja_().getRange(e.fila, H_CONF.indexOf('comentario') + 1).setValue(sinFormula_(tx)); } catch (er) { logError_(c.wa_id, 'encuesta', 'comentario', String(er)); }
     c.encuesta = 'u:' + e.ts + ':' + e.t;
     // Si además pide algo ("necesito un turno"), queda anotado igual y sigue el camino de siempre
     if (/\b(receta|recetas|turno|orden|estudio|estudios|necesito|quiero|pedir|pido|pañales|derivaci)/i.test(norm_(tx))) return false;
@@ -6701,7 +6701,7 @@ function encuestaRespuesta_(ctx, p) {
   try {
     const sh = encuestaHoja_();
     sh.appendRow([Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), String(c.wa_id), id.nombre_apellido || c.nombre || '', id.nro_afiliado ? id.nro_afiliado + (id.par ? '/' + id.par : '') : '',
-      e.t ? etiquetaTramite_(e.t) : '', op.title, puntaje, Math.round((Date.now() - e.ts) / 60000), Utilities.formatDate(new Date(e.ts), TZ, 'yyyy-MM-dd HH:mm'), e.test ? 'si' : '', 'esfuerzo', '']);
+      e.t ? etiquetaTramite_(e.t) : '', op.title, puntaje, Math.round((Date.now() - e.ts) / 60000), Utilities.formatDate(new Date(e.ts), TZ, 'yyyy-MM-dd HH:mm'), e.test ? 'si' : '', 'esfuerzo', ''].map(sinFormula_));
     fila = sh.getLastRow();
   } catch (er) { logError_(c.wa_id, 'encuesta', 'hoja', String(er)); }
   if (puntaje <= 2 && c.estado === 'bot' && fila) { // le costó: se pregunta qué, una sola vez
@@ -7087,9 +7087,13 @@ function chatDeValores_(v) {
 /** Escribe la fila del chat. La etiqueta (columna revisar_dra) NO se toca: la cambia solo hubSetEtiqueta, en su celda. Antes cada escritura
  *  (el bot, la vuelta de cada 10 minutos, la encuesta) reescribía la fila entera con lo que había leído antes, y una etiqueta recién puesta "rebotaba". */
 const COL_ETIQ = H_CHAT.indexOf('revisar_dra');
+/** Un texto que empieza con = + - o @ Sheets lo toma como fórmula: un paciente (su mensaje o su nombre de perfil de WhatsApp) podía meter una fórmula
+ *  en la planilla (=IMAGE(...) saca datos de otras celdas), y un "=)" o un "+54 11..." dejaban #ERROR! o un número en la lista del hub.
+ *  Con el apóstrofo adelante queda como texto; Sheets no lo muestra ni lo devuelve al leer. */
+function sinFormula_(x) { return typeof x === 'string' && /^[=+\-@]/.test(x) ? "'" + x : x; }
 function writeChat_(sh, row, o) {
   if (o._datos) { o.datos = JSON.stringify(o._datos); }
-  const v = H_CHAT.map(function (k) { return o[k] === undefined ? '' : o[k]; });
+  const v = H_CHAT.map(function (k) { return sinFormula_(o[k] === undefined ? '' : o[k]); });
   if (COL_ETIQ < 0) { sh.getRange(row, 1, 1, H_CHAT.length).setValues([v]); return; }
   sh.getRange(row, 1, 1, COL_ETIQ).setValues([v.slice(0, COL_ETIQ)]);
   if (COL_ETIQ + 1 < H_CHAT.length) sh.getRange(row, COL_ETIQ + 2, 1, H_CHAT.length - COL_ETIQ - 1).setValues([v.slice(COL_ETIQ + 1)]);
@@ -7210,12 +7214,15 @@ function actualizarEstado_(s) {
 
 /* ===================== API del hub (dueño + HUB_USERS) ===================== */
 
+/** Entra solo quien figura en HUB_USERS (Propiedades) o es la cuenta del consultorio (MAIL_CUENTA). Antes (hasta la 1.9.416) también entraba quien
+ *  fuera "el dueño", comparando el usuario activo con el efectivo: pero el hub corre como "usuario que accede" y ahí los dos son siempre el mismo,
+ *  así que pasaba cualquier cuenta de Google que tuviera la URL (lo único que la frenaba era no tener la planilla compartida). */
 function autorizado_() {
   try {
-    const a = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+    const a = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
     if (!a) return false;
-    if (a === String(Session.getEffectiveUser().getEmail() || '').toLowerCase()) return true;
-    return String(prop_('HUB_USERS')).toLowerCase().split(',').map(function (x) { return x.trim(); }).indexOf(a) >= 0;
+    if (a === mailCuenta_()) return true;
+    return String(prop_('HUB_USERS')).toLowerCase().split(/[,;\s]+/).indexOf(a) >= 0;
   } catch (e) { return false; }
 }
 function assertOwner_() { if (!autorizado_()) throw new Error('No autorizado'); }
@@ -7424,7 +7431,7 @@ function fichaUpsert_(f, id, afil, val, campos, d, crear) {
     }
     const iF = f.hd.indexOf('faltan'), fl = falta(f.o);
     if (iF >= 0 && fl !== String(f.o.faltan || '')) cambios.push([iF, fl]);
-    cambios.forEach(function (x) { f.sh.getRange(f.row, x[0] + 1).setValue(x[1]); });
+    cambios.forEach(function (x) { f.sh.getRange(f.row, x[0] + 1).setValue(sinFormula_(x[1])); });
     return f.row;
   }
   if (!crear && !campos.some(function (x) { return val[x.campo]; })) return 0;
@@ -7443,7 +7450,7 @@ function fichaUpsert_(f, id, afil, val, campos, d, crear) {
   Object.keys(val).forEach(function (k) { d._fw[k] = val[k]; });
   const row = Math.max(sh.getLastRow(), 1) + 1;
   sh.getRange(row, 1, 1, 4).setNumberFormat('@'); // afiliado, par, nombre y dni como texto (si no, "00" queda en 0)
-  sh.getRange(row, 1, 1, hd.length).setValues([fila]);
+  sh.getRange(row, 1, 1, hd.length).setValues([fila.map(sinFormula_)]);
   try { cache.remove('fichas3'); } catch (e) {}
   return row;
 }
@@ -7457,7 +7464,7 @@ function fichaGuardarFila__sinCandado(id, val, cat) {
   f.hd.forEach(function (h, i) { if (h && !String(fila[i]).trim() && String(val[h] || '').trim()) fila[i] = String(val[h]); });
   const iF = f.hd.indexOf('faltan');
   if (iF >= 0) fila[iF] = cat[FICHA_T].campos.filter(function (x) { const i = f.hd.indexOf(x.campo); return x.obl && (i < 0 || !String(fila[i]).trim()); }).map(function (x) { return x.campo; }).join(', ');
-  f.sh.getRange(f.row, 1, 1, fila.length).setValues([fila]);
+  f.sh.getRange(f.row, 1, 1, fila.length).setValues([fila.map(sinFormula_)]);
 }
 /** Palabras del nombre (sin tildes, más de 2 letras) que también están en el otro nombre; acepta una letra de diferencia en palabras largas. */
 function nombreFicha_(dicho, ficha) {
@@ -7518,7 +7525,7 @@ function moverFicha__sinCandado(afilViejo, afilNuevo) {
   const iF = hd.indexOf('faltan');
   try { const cat = catalogo_(); if (iF >= 0 && cat[FICHA_T]) nueva[iF] = cat[FICHA_T].campos.filter(function (x) { const j = hd.indexOf(x.campo); return x.obl && j >= 0 && !String(nueva[j] || '').trim(); }).map(function (x) { return x.campo; }).join(', '); } catch (e) {}
   sh.getRange(rN + 1, 1, 1, 4).setNumberFormat('@');
-  sh.getRange(rN + 1, 1, 1, hd.length).setValues([nueva]);
+  sh.getRange(rN + 1, 1, 1, hd.length).setValues([nueva.map(sinFormula_)]);
   sh.deleteRow(rV + 1);
   try { CacheService.getScriptCache().remove('fichas3'); } catch (e) {}
   return 'unida';

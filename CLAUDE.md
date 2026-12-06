@@ -39,6 +39,8 @@ Los pacientes escriben como escriben: audios, fotos de cajas, "1/2 a la noche", 
 - **Nunca al repo:** datos de pacientes (nombres, teléfonos, DNI, números de afiliado) ni filas de las hojas Chats, Mensajes, Pacientes, Fichas, Padron o las `S_*`. En ejemplos, tests y commits usá datos inventados.
 - **Secretos solo en Propiedades del script:** `WA_TOKEN`, `ANTHROPIC_KEY`, `GEMINI_KEY`, `BREVO_KEY`, `VERIFY_TOKEN`, `CLAVE_*` (incluida `CLAVE_WEBHOOK`, la clave que trae la URL del webhook desde la 1.9.396). **Nunca en la hoja Config:** esa la ve cualquiera que abra la planilla. `propiedadesOrdenar` respeta esto (ver la sección 6).
 - **Nunca escribas un token, una clave o un teléfono real** en código, tests o respuestas.
+- **Acceso al hub (desde la 1.9.417):** entra solo quien está en `HUB_USERS` (Propiedades) o es `MAIL_CUENTA`. Antes `autorizado_()` dejaba pasar al "dueño" comparando el usuario activo con el efectivo, pero el hub corre como "usuario que accede" y ahí los dos son siempre el mismo: pasaba cualquier cuenta de Google con la URL. No volver a usar esa comparación.
+- **Fórmulas (desde la 1.9.417):** todo texto que venga del paciente y se escriba en una hoja sin formato de texto pasa por `sinFormula_` (apóstrofo adelante si empieza con = + - @). Ya lo usan Chats, Errores, IA, Conformidad y Fichas; Mensajes, Pacientes y las `S_*` tienen formato de texto.
 - **El repo es público.** El 4 de diciembre se anonimizaron en las pruebas y en los comentarios unos 80 números de afiliado, teléfonos y DNI con forma de reales (se cambiaron los dígitos 2, 3, 6, 7, 8 y 9 entre sí, para que sigan valiendo las variantes con errores de tipeo). Siguen en el historial de git.
 
 ---
@@ -275,7 +277,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 ```
 
 - **Cómo funcionan:** cada prueba carga los `.gs` en un `vm` de Node con mocks de los servicios de Google (`PropertiesService`, `CacheService`, hojas en memoria, `UrlFetchApp`) y compara resultados.
-- **Fallas que ya estaban (no las arreglaste ni las rompiste vos):** `botonviejo.js` (1), `cambio.js` (1), `escala.js` (3), `ordinal.js` (1), `queue.js` (1), `autonomia_run.js` (3). También dan error las que cargan archivos que no están en el repo, y las que arman un script en `/tmp` y lo corren desde ahí (buscan `/Code.gs`): `algomas_run.js`, `avance_run.js`, `despedida_run.js`, `virtual_run.js`, entre otras.
+- **Fallas que ya estaban (no las arreglaste ni las rompiste vos):** `botonviejo.js` (1), `cambio.js` (1), `escala.js` (3), `ordinal.js` (1), `queue.js` (1), `autonomia_run.js` (3), `metricas_examen.js` (1). También dan error las que cargan archivos que no están en el repo, y las que arman un script en `/tmp` y lo corren desde ahí (buscan `/Code.gs`): `algomas_run.js`, `avance_run.js`, `despedida_run.js`, `virtual_run.js`, entre otras.
 - **El catálogo de Trámites de las pruebas** es `config/tramites.csv`. Lo que importa es que el `diff` no muestre nada nuevo.
 - **Cada arreglo lleva su prueba,** con el caso real que falló, anonimizado. Y probá también el camino feliz que podría romperse.
 - **Si agregás un servicio de Google nuevo, envolvelo en `try`** o mockealo: un `CacheService` faltante en un mock rompió `configHoja_`.
