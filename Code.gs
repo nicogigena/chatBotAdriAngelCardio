@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.418';
+const BOT_VERSION = '1.9.419';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4316,6 +4316,7 @@ function rcFotosSesion_(c) {
   return out.slice(-10);
 }
 const RC_SON_ESAS = /\b(necesito|quiero|pido|preciso)\b.{0,25}\b(est[aá]s|esas|estos|esos|las|los|todas|todos)(?![a-záéíóúñ]).{0,20}\b(recetas?|remedios?|medicamentos?|pastillas)\b|\b(son|eran) (esas|esos|est[aá]s|estos|todas|todos)(?![a-záéíóúñ])|\b(esas|esos|est[aá]s|estos) (son|nom[aá]s|solamente|solas?)\b/i; // "Necesito estas recetas", "son esas": la lista está completa
+const RC_MESES_RE = /\b(varios|\d+|dos|tres|cuatro|seis)\s+meses\b|\bmes a mes\b|\bdiferid|\bpara (los )?(pr[oó]ximos|otros) meses\b/i; // pide recetas por más de un mes
 const RC_LISTO_RE = /^\s*(listo|ya est[aá]|es todo|eso es todo|nada m[aá]s|ya (te |le )?mand[eé] todo|ya mand[eé]|termin[eé]|eso nom[aá]s|eso)\b/i;
 /** Lo que entendió de una foto, en una línea. */
 function rcLeidoTxt_(r) {
@@ -5462,7 +5463,12 @@ function recetaChatPaso_(ctx, texto, foto) {
     const cuerpo = listoAl ? lin.slice(0, -1).join('\n') : texto;
     // "Ok" o "gracias" con la lista ya empezada: el mensaje anterior ya pidió las fotos o el *Listo*, con el botón. Antes iba a la charla y la IA
     // contestaba "Perfecto, sigo con lo que tengo…" (un mensaje cobrado que no agregaba nada). Se reacciona con 👍 (caso real, 4 de diciembre)
-    if ((st.adjs || []).length && soloCortesia_(texto, true)) { reaccionCortesia_(c); return true; }
+    if ((st.adjs || []).length && soloCortesia_(texto, true)) {
+      // Con fotos que todavía no se le contestaron, el "gracias" es su "ya está": antes se reaccionaba con 👍 y la lista quedaba abierta
+      // para siempre, sin mail a Natalia (caso real, 7 de diciembre: foto, audio y "Muchísimas gracias")
+      if ((st.nuevas || []).length) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
+      reaccionCortesia_(c); return true;
+    }
     const r = rcIA_(c, 'item', cuerpo, null);
     const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, cuerpo); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
     if (r.termino || listoAl) {
@@ -5471,6 +5477,11 @@ function recetaChatPaso_(ctx, texto, foto) {
     }
     // "Necesito estas recetas" después de la lista es su "Listo": antes iba a la charla, que contestaba "Natalia le va a preparar las recetas" sin haber cerrado la lista
     if (!its.length && !r.otra_cosa && (st.adjs || []).length && RC_SON_ESAS.test(texto)) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
+    // "Necesito las recetas para varios meses" con las fotos ya mandadas: es un pedido sobre la receta, no otro tema. Antes iba a la charla, la IA
+    // contestaba "Natalia lo tendrá en cuenta" sin cerrar la lista y nunca salía el mail (caso real, 7 de diciembre). Ahora va como nota a Natalia y se arma la lista
+    if (!its.length && (st.adjs || []).length && (RC_MESES_RE.test(texto) || (r.otra_cosa && RC_SON_ESAS.test(texto)))) {
+      st.notas = (st.notas || []).concat([short_(texto, 200)]).slice(-5); st.nuevas = []; rcConsolidar_(ctx, st); return true;
+    }
     if (!its.length || r.otra_cosa) return false;
     // "Las gotas del glaucoma se llaman Krytantek": le pone nombre a uno que ya escribió, no es otro remedio (antes quedaban los dos)
     if (its.length === 1 && /se llama|se llaman|el nombre|la marca|\bes (el|la)\b|\bson (las|los)\b/i.test(texto)) {
