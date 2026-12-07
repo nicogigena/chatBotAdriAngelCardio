@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.419';
+const BOT_VERSION = '1.9.420';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -131,6 +131,7 @@ const TXT = {
   seguir_ficha: 'Tenemos que seguir con la ficha, es un requisito de la Dra. que sus pacientes la tengan completa. ¿Seguimos?',
   turno_aviso_ficha: 'Gracias por avisar. Para su consulta, la doctora necesita tener su ficha clínica completa: es obligatoria. Le hago unas preguntas sobre su salud y cómo vive.',
   turno_ya_tiene: 'Perfecto, gracias por avisar. Entonces no le pido otro turno: queda el que ya tiene.',
+  turno_ya_tiene_otros: 'Lo otro que me pidió ({pedidos}) ya está enviado: le escriben por este chat.',
   turno_aviso_ok: 'Gracias por avisar. Su ficha ya está completa, así que la doctora la va a tener para la consulta. ¿Necesita algo más?',
   ficha_lista_turno: 'Muchas gracias, ya completamos su ficha. La doctora la va a tener para su consulta. Cualquier cosa que necesite, Pablo y Natalia, del equipo, están para ayudarlo por este chat.',
   recordatorio_receta: 'Le recuerdo que todavía no le mandé la solicitud de recetas a Natalia: me faltan los datos que le pregunté arriba. En cuanto me los pase, se la mando.',
@@ -2954,7 +2955,10 @@ function avisoTurnoEnCurso_(ctx, cat, msgs) {
   let i = ms.length - 1; while (i >= 0 && ms[i].role === 'user') i--;
   const u = ms.slice(i + 1).map(function (x) { return typeof x.content === 'string' ? x.content : ''; }).join(' \n ');
   const n = norm_(u);
-  if (!RE_AVISO_TURNO.test(n) || RE_PIDE_TURNO.test(n)) return false;
+  // "Ya tengo turno con la Dra. el 17. Quiero turno para los otros médicos": el pedido es de otros médicos, no de este turno. Antes eso frenaba
+  // el aviso y la IA preguntaba "¿qué especialidad necesita?" con las derivaciones ya mandadas (caso real, 7 de diciembre)
+  const pide = u.split(/[\n.!?;]+/).some(function (x) { const y = norm_(x); return RE_PIDE_TURNO.test(y) && !/\b(otr[oa]s?|demas|resto|especialistas?)\b/.test(y); });
+  if (!RE_AVISO_TURNO.test(n) || pide) return false;
   d._aviso_turno = ses; d._turno_dado = short_(u.replace(/\s+/g, ' '), 200);
   delete d[t];
   c.tramite = '';
@@ -2962,7 +2966,10 @@ function avisoTurnoEnCurso_(ctx, cat, msgs) {
   c.nota = 'turno_ya_tiene';
   c.datos = JSON.stringify(d); delete c._datos;
   logError_(c.wa_id, 'turno_ya_tiene', t, short_(u, 200));
-  botText_(ctx, txt_('turno_ya_tiene'));
+  // Lo que ya pidió y se mandó en esta charla (las derivaciones): se le dice en el mismo mensaje, para que no crea que falta pedirlo
+  const hace12 = Date.now() - 12 * 3600000, hechos = (Array.isArray(d._pedidos) ? d._pedidos : []).filter(function (x) { return Number(x.ts) > hace12 && !esTurno_(x.t); })
+    .map(function (x) { return etiquetaTramite_(x.t); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+  botText_(ctx, txt_('turno_ya_tiene') + (hechos.length ? ' ' + txt_('turno_ya_tiene_otros').replace('{pedidos}', hechos.join(', ')) : ''));
   return true;
 }
 
