@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.420';
+const BOT_VERSION = '1.9.421';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -193,7 +193,7 @@ const TXT_RESPALDO = 'Gracias por escribir. Pablo le responde en cuanto pueda.';
 
 const URGENCIA_RE = /(dolor|presi[oó]n|opresi[oó]n|puntada)[^.?!\n]{0,20}pecho|pecho[^.?!\n]{0,15}(duele|dolor|doliendo|aprieta)|(duele|doliendo|doli[oó])[^.?!\n]{0,15}pecho|falta de aire|no puedo respirar|me ahogo|me cuesta respirar|desmay|perd[ií] el conocimiento|no siento (el|la|los|las) (brazo|pierna|cara|mano)|cara torcida|no puedo hablar|convulsi|me estoy muriendo|sangr[oóa] mucho|(se (me|le) (est[aá] )?(termin|acab)[a-záéíóú]*|sin|no (tengo|tiene|queda|hay)( m[aá]s)?) (el )?ox[ií]geno|ox[ií]geno[^.?!\n]{0,20}(se (me|le) )?(termin|acab|vac[ií])|(concentrador|respirador|tubo)[^.?!\n]{0,25}no (anda|funciona)|no (anda|funciona)[^.?!\n]{0,20}(concentrador|respirador)/i;
 const BAJA_RE = /^\s*baja\s*[.!]*\s*$/i;
-const SI_ACEPTO_RE = /^\s*(s[ií]|acepto|s[ií],? acepto|de acuerdo|estoy de acuerdo|ok|okey|dale|bueno|claro)[\s.!👍🙂]*$/i;
+const SI_ACEPTO_RE = /^\s*(s[ií]|acepto|s[ií],? (acepto|estoy de acuerdo|de acuerdo)|de acuerdo|estoy de acuerdo|ok|okey|dale|bueno|claro)[\s.!👍🙂]*$/i;
 // Pide una persona. Nombrar a Pablo no alcanza: "Hola buenas tardes Pablo, necesito turno" es un saludo (antes lo pasaba al equipo sin el aviso de privacidad y el bot no podía seguir)
 const QUIERE_PERSONA_RE = /\b(hablar|comunicarme|comunicarse|p[aá]s[ae]me|contactar|contactarme|que me (llame|atienda|escriba|conteste))\b[^.?!]{0,25}\b(pablo|secretari[oa]|alguien|una persona|un humano|un operador)\b|^\s*(pablo|secretari[oa])\s*[.!?]*\s*$|\b(un humano|alguien de la secretar[ií]a|hablar con alguien|no acepto|no estoy de acuerdo)\b/i;
 const BORRAR_RE = /borr(ar|en|e) (mis|todos mis) datos/i;
@@ -1401,7 +1401,7 @@ function onInbound_(ctx, m, p) {
   // Consentimiento: nada se manda a la IA antes de que el paciente acepte
   if (!c.consentimiento) {
     if (p.tipo === 'text' && QUIERE_PERSONA_RE.test(p.texto)) { derivar_(ctx, 'pidió hablar con una persona antes de aceptar', txt_('pablo_toma')); return; }
-    if (p.btn === 'acepto' || (p.tipo === 'text' && c.nota === 'consentimiento_pedido' && SI_ACEPTO_RE.test(p.texto))) {
+    if (p.btn === 'acepto' || (p.tipo === 'text' && c.nota === 'consentimiento_pedido' && consAcepta_(p.texto))) {
       c.consentimiento = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss');
       try { CacheService.getScriptCache().put('consok_' + c.wa_id, '1', 21600); } catch (e) {}
       try { saveChat_(ctx); } catch (e) { console.error('consentimiento: ' + e); } // se guarda ya: si algo falla en el paso siguiente, no se le vuelve a pedir el permiso
@@ -1548,6 +1548,17 @@ function botonesConsentimiento_() {
 }
 
 /** Pide el permiso: la bienvenida completa si todavía no le llegó, o el recordatorio corto con el botón. */
+/** ¿Aceptó el permiso con lo que escribió? Antes valía solo si el mensaje entero era "sí" o "acepto": una paciente escribió "Si estoy de acuerdo /
+ *  Que te tengo q pasar", "Acepto / Soy … DNI …" y "Okey / Cuando van a estar…" y recibió 8 veces el mismo recordatorio (caso real, 7 de diciembre).
+ *  Ahora vale si la primera línea es un sí, o si dice "acepto" o "estoy de acuerdo" en cualquier parte (sin un "no" adelante). */
+function consAcepta_(t) {
+  const lin = String(t || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(String);
+  if (!lin.length) return false;
+  if (SI_ACEPTO_RE.test(lin[0])) return true;
+  const n = norm_(t);
+  if (/\bno (lo )?(acepto|estoy de acuerdo)\b/.test(n)) return false;
+  return /\b(acepto|estoy de acuerdo)\b/.test(n);
+}
 function consRecordar_(ctx) {
   if (ctx.c.nota === 'consentimiento_pedido') botButtons_(ctx, txt_('consentimiento_pendiente'), botonesConsentimiento_());
   else pedirConsentimiento_(ctx);
@@ -8797,7 +8808,10 @@ function extraerDatos_(wa, tramite, texto, esChat) {
 function rcDespuesDeEnviada_(ctx, extra, conIA) {
   const c = ctx.c; let cache = null, ya = false;
   try { cache = CacheService.getScriptCache(); ya = !!cache.get('rcpost_' + c.wa_id); } catch (e) {}
-  if (ya) { if (!conIA) reaccionCortesia_(c); return; }
+  // Lo que escribe (conIA) va siempre a Natalia, hasta 6 avisos cada 6 h: antes, dentro de los 15 minutos se perdía, y la IA le decía "le aviso a Natalia"
+  // sin que le llegara nada (caso real, 7 de diciembre: "que sean al 100 por ciento, como eran antes" no le llegó)
+  if (ya && conIA) { let n = 0; try { n = Number(cache.get('rcpostN_' + c.wa_id)) || 0; cache.put('rcpostN_' + c.wa_id, String(n + 1), 21600); } catch (e) {} if (n < 6 && !EX_SIN_ESCRIBIR) notify_(ctx, 'Mandó algo más para la receta', 'Natalia', extra); return; }
+  if (ya) { reaccionCortesia_(c); return; }
   try { if (cache) cache.put('rcpost_' + c.wa_id, '1', 900); } catch (e) {}
   if (!EX_SIN_ESCRIBIR) notify_(ctx, 'Mandó algo más para la receta', 'Natalia', extra);
   if (!conIA) botText_(ctx, txt_('receta_post_envio'));
