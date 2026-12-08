@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.424';
+const BOT_VERSION = '1.9.425';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4406,11 +4406,23 @@ function rcLeidoTxt_(r) {
   }
   return '📦 ' + it.map(uno).join('; ') + '.';
 }
-/** Lo leído en las fotos que todavía no se le contestó, una línea por foto (la misma foto dos veces va una sola vez). */
+/** Lo leído en las fotos que todavía no se le contestó, una línea por foto (la misma foto dos veces va una sola vez).
+ *  Las que no se pudieron leer no van como una línea más: caso real, 3 fotos, y entre las dos leídas salió "Recibí la foto, pero no pude leer
+ *  bien los remedios. Si puede, mándela de nuevo…": a la paciente le resultó contradictorio. Ahora van al final, en una frase ("Una foto no la pude leer bien.").
+ *  Si ya escribió sus remedios no se le pide que la reenvíe: de una foto que no se leyó no se sabe qué remedio era, así que no se puede comparar
+ *  con lo escrito (la foto igual le llega a Natalia). Con todas ilegibles y nada escrito, sigue como antes: se le pide de nuevo. */
+const RC_ILEGIBLE_RE = /^Recibí (la indicación|la foto), pero no pude leer bien los remedios\./;
 function rcFotosTxt_(st) {
   const cuenta = {}, orden = [];
-  (st.nuevas || []).forEach(function (l) { if (!cuenta[l]) orden.push(l); cuenta[l] = (cuenta[l] || 0) + 1; });
-  return orden.map(function (l) { return l + (cuenta[l] > 1 ? ' (me llegó ' + cuenta[l] + ' veces)' : ''); }).join('\n');
+  let malas = 0;
+  (st.nuevas || []).forEach(function (l) { if (RC_ILEGIBLE_RE.test(l)) { malas++; return; } if (!cuenta[l]) orden.push(l); cuenta[l] = (cuenta[l] || 0) + 1; });
+  const leidas = orden.map(function (l) { return l + (cuenta[l] > 1 ? ' (me llegó ' + cuenta[l] + ' veces)' : ''); });
+  if (!malas) return leidas.join('\n');
+  const frase = malas === 1 ? 'Una foto no la pude leer bien' : malas + ' fotos no las pude leer bien';
+  if (leidas.length) return leidas.concat([frase + '.']).join('\n');
+  const escritos = (st.adjs || []).some(function (a) { return a.tipo === 'texto' && (a.items || []).length; });
+  if (escritos) return frase + ', pero se ' + (malas === 1 ? 'la' : 'las') + ' paso igual a Natalia.';
+  return (st.nuevas || []).filter(function (l) { return RC_ILEGIBLE_RE.test(l); })[0] + (malas > 1 ? ' (me llegó ' + malas + ' veces)' : ''); // nada leído y nada escrito: como antes
 }
 /** Contesta de una vez todas las fotos que mandó seguidas. */
 function rcAvisarFotos_(ctx, st) {
