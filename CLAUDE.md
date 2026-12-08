@@ -177,6 +177,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
   - **La encuesta sale igual,** sea quien sea el que mandó el último mensaje.
 - **En el hub:** se reacciona a un mensaje con ☺, y hay un aviso en gris que recuerda reaccionar cuando alcanza.
 - **La plantilla `gestion_lista`** para "ya está hecho" pasadas las 24 h.
+- **El aviso de la ficha va con la primera pregunta (desde la 1.9.428):** al empezar un pedido que necesita ficha, el aviso (`ficha_previa*`) queda en `ctx._previo` y `botText_`, `botButtons_` y `botLista_` lo pegan adelante del próximo mensaje (`previoJuntar_`, hasta `PARTIR_BOTONES` letras). Antes eran dos mensajes seguidos. Si el turno no manda nada más, sale solo (`previoSuelto_`).
 - **Pedidos en cola (desde la 1.9.365):** al cerrar uno, el bot sigue directo con el próximo, sin "¿Seguimos con eso ahora?" (`PEDIDO_ENCADENAR` = no vuelve a preguntar con botones). Solo desde la charla del bot, no desde el hub. El aviso de avance de la ficha suma "Después seguimos con…", en el mismo mensaje.
 - **Dirección, con quién vive y otro teléfono en una sola pregunta** (`pregunta_direccion`, 1.9.363), interpretada por Sonnet.
 - **`metricasHoy`:** muestra los mensajes del día y del mes contra los 1000 gratis, y la proyección en dólares (`MSG_COSTO_USD`, `MSG_GRATIS`).
@@ -244,7 +245,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
 - **Lo que nombró al pedir la receta no se pierde en la ficha (desde la 1.9.422):** al pasar la receta a la ficha, los remedios de sus últimos mensajes quedan en `datos._receta_pedida` (`recetaPedidaGuardar_`, vencen a las 48 h) y `recetaChatInicio_` arranca con "Anoté: …" en vez de `receta_juntar`. Falta el caso de quien pide la receta en medio de una ficha ya empezada.
 - **El bloque de preguntas sale una sola vez (desde la 1.9.423):** con el bloque ya mandado, una foto se contesta con un mensaje corto (`rcPreguntaAgregado_`, `rep = 'foto'` en `rcSeguirCorto_`): "Agregué Enalapril (4). De ese, dígame…". No se reenvía la lista ni se repregunta lo ya preguntado.
 - **Fotos que no se leen (desde la 1.9.425, `rcFotosTxt_`):** van al final de la respuesta de la tanda, en una frase. Si ya escribió sus remedios no se le pide que la reenvíe.
-- **Venta libre (desde la 1.9.426, `rcVentaLibre_`, `rcDemanda_`):** un remedio de venta libre nunca pregunta quién lo indicó; si además se toma a demanda ("solo si tengo malestar"), tampoco las cajas: va al mail como "a demanda". Se marca en la columna `venta_libre` de la hoja Medicamentos (Sí o vacío; hay que agregarla a mano al final) y, por defecto, paracetamol e ibuprofeno (`RC_VENTA_LIBRE`). El omeprazol no va por defecto.
+- **Venta libre (desde la 1.9.427, `rcVentaLibre_`, `rcDemanda_`):** un remedio de venta libre nunca pregunta quién lo indicó; si además se toma a demanda ("solo si tengo malestar"), tampoco las cajas: va al mail como "a demanda". Se marca en la columna `venta_libre` de la hoja Medicamentos (Sí o vacío; hay que agregarla a mano al final) y, por defecto, paracetamol e ibuprofeno (`RC_VENTA_LIBRE`). El omeprazol no va por defecto.
 - **Revisión de repetidos con Opus (desde la 1.9.411, `rcRevisarRepetidos_`):** al juntar la lista, si los remedios vienen de fuentes distintas (escrito, caja, indicación), Opus (Sonnet si el gasto del mes pasó el 90% del tope) marca solo los que está seguro de que son el mismo con otro nombre (caso real: "Sarvalde" escrito y la caja "Starval D"). Las reglas mandan sobre la IA: dos drogas sabidas distintas no se juntan, y la misma droga en otra dosis solo si una es de una indicación. Rol `receta_revision`; se apaga con `RECETA_REVISION` = no.
 
 ---
@@ -320,9 +321,10 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
 
 **A confirmar con Natalia**
-- **Remedios de venta libre (1.9.426):** cuáles son (hoy, por defecto, solo paracetamol e ibuprofeno), y si PAMI los cubre con receta o no se piden. Si no se piden, el bot tendría que avisarle al paciente en vez de anotarlos: **no hacerlo hasta que se confirme**.
+- **Remedios de venta libre (1.9.427):** cuáles son (hoy, por defecto, solo paracetamol e ibuprofeno), y si PAMI los cubre con receta o no se piden. Si no se piden, el bot tendría que avisarle al paciente en vez de anotarlos: **no hacerlo hasta que se confirme**.
 
 **A confirmar con Nico**
-- Corregir las fichas que quedaron con antecedentes familiares o vacunas mal anotados antes de la 1.9.424 (hoja Errores, `bloque_lista`). Se hace aparte.
+- **`FICHA_OBSERVACIONES` (1.9.428):** si la Dra. usa el campo de la última pregunta de la ficha ("¿Quiere agregar alguna otra observación para su ficha?"). Hoy se pregunta siempre (`si`). Con `no`, no se pregunta cuando la ficha se hace por un pedido concreto (receta, orden); en la ficha sola y en el turno de primera vez sigue.
+- Corregir las fichas que quedaron con antecedentes familiares o vacunas mal anotados antes de la 1.9.424: `revisarAntecedentes` (`Revisar.gs`) arma la lista; corregirlas se hace aparte.
 - Qué plantillas de Meta están aprobadas y con qué texto.
 - Reglas de la Dra. que estén solo en su cabeza.

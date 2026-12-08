@@ -1,4 +1,4 @@
-// 1.9.426, caso real (datos inventados): a un paracetamol que toma "solo si tengo algún malestar" el bot le preguntó, solo a él, quién se lo
+// 1.9.427, caso real (datos inventados): a un paracetamol que toma "solo si tengo algún malestar" el bot le preguntó, solo a él, quién se lo
 // indicó y cuántas cajas usa por mes. Regla: un remedio de venta libre NUNCA pregunta quién lo indicó; si se toma a demanda, tampoco las cajas.
 const fs=require('fs'),vm=require('vm'),path=require('path');
 let ok=0,fail=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)){ok++;} else {fail++;console.log('FALLA',m,'\n  got:',JSON.stringify(a),'\n  exp:',JSON.stringify(b));} };

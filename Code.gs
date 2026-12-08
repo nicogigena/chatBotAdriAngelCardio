@@ -34,6 +34,8 @@
  *   PLANTILLA_ORDEN   lo mismo para "orden emitida" (por defecto orden_emitida). {{1}} = quién firma, {{2}} = de qué es la orden
  *   PLANTILLA_ORDEN_TXT   el texto aprobado de esa plantilla (por defecto AVISO_ORDEN_TXT)
  *   PARTIR_BOTONES  hasta cuántas letras lo de antes de una pregunta con botones va en el mismo mensaje (por defecto 1000)
+ *   FICHA_OBSERVACIONES  si (por defecto): la ficha termina con "¿Quiere agregar alguna otra observación para su ficha?" | no: no se pregunta cuando
+ *                   la ficha se hace por un pedido concreto (receta, orden). Falta confirmar con Nico si la Dra. usa ese campo
  *   HAIKU_GUIA      si: suma la guía corta para Haiku al final del prompt del turno
  *   MODELO_<ROL>    haiku | sonnet | opus: cambia el modelo de un rol (ver modeloPara_)
  *   AUDIO_MAX_KB    tamaño máximo de un audio para transcribirlo, en KB (por defecto 1500, unos 15 minutos)
@@ -78,7 +80,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.427';
+const BOT_VERSION = '1.9.428';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -420,7 +422,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -872,7 +874,7 @@ function turnoHub_(wa) {
 }
 /** Desde onInbound_ (con el candado general): el turno de IA sale después, con el del paciente. Se llevan las marcas de este mensaje. */
 function diferirIA_(ctx) {
-  if (!ctx.pendientes || !ctx.mid) { pasoIA_(ctx); return; }
+  if (!ctx.pendientes || !ctx.mid) { pasoIA_(ctx); previoSuelto_(ctx); return; }
   const fl = {};
   Object.keys(ctx.c).forEach(function (k) { if (/^_/.test(k) && k !== '_datos') fl[k] = ctx.c[k]; });
   ctx.pendientes.push({ wa: String(ctx.c.wa_id), mid: ctx.mid, ya: true, fl: fl });
@@ -1149,6 +1151,7 @@ function iaTurno_(pd) {
   IA_CALLS = 0; IA_ROLES = []; IA_USD = 0;
   const tIa = Date.now();
   pasoIA_(ctx);
+  previoSuelto_(ctx); // el aviso de la ficha que no encontró mensaje al que pegarse sale igual
   saveChat_(ctx);
   bump_();
   met_({ wa_id: pd.wa, evento: 'iaTurno', dur_ms: Date.now() - tIa, ia_calls: IA_CALLS, estado: 'ok', tramite: String(ctx.c.tramite || (/^cerrado:/.test(String(ctx.c.nota || '')) ? 'cerró ' + String(ctx.c.nota).slice(8) : '-')), roles: IA_ROLES.join(' + '), usd: IA_USD, detalle: 'mid=' + pd.mid });
@@ -1489,7 +1492,7 @@ function onInbound_(ctx, m, p) {
       if (iaActiva_()) {
         // Varias fotos seguidas (un álbum): se contesta una sola vez, al final, como con los mensajes de texto
         if (ctx.pendientes && ctx.mid && esperaMs_() > 0) ctx.pendientes.push({ wa: String(c.wa_id), mid: ctx.mid, texto: '[foto]' });
-        else pasoIA_(ctx);
+        else { pasoIA_(ctx); previoSuelto_(ctx); }
         return;
       }
       botText_(ctx, txt_('adjunto_ok'));
@@ -3136,7 +3139,7 @@ function pasoIA_(ctx) {
   ctx._enPaso = true; // cerrarTramite_ sigue solo con el próximo pedido únicamente desde la charla del bot
   try { TEST_CHAT = testActivo_(ctx.c); } catch (e) { TEST_CHAT = false; } // también cuando la IA corre después (cola, espera)
   const c = ctx.c;
-  const cat = catalogo_();
+  const cat = fichaSinObservaciones_(c, catalogo_());
   const reglas = reglas_(), conoc = conocimiento_();
   const turnos = Number(c.ia_turnos) || 0;
   if (!iaActiva_() || iaLimiteDia_(c.wa_id) || (turnos >= IA_MAX_TURNOS && !sinLimite_(c.wa_id)) || !reglas || !conoc || !cat[ID_TRAMITE]) {
@@ -3557,7 +3560,9 @@ function pasoIA_(ctx) {
 
   if (fichaSoporte) { derivar_(ctx, 'ficha clínica: no coinciden nombre y afiliado después de preguntar (' + id.ficha_conflicto + '). Lo que dijo: ' + id.nombre_apellido + ', afiliado ' + id.nro_afiliado, txt_('ficha_soporte'), 'Soporte'); return; }
   if (r.aviso_urgencia) avisoUrgencia_(ctx, false); // el aviso sale primero y la respuesta sigue su camino normal, así la pregunta queda última y conserva sus botones
-  if (avisoFicha) botText_(ctx, avisoFicha); // el aviso sale antes de la primera pregunta del pedido
+  // El aviso de la ficha va en el MISMO mensaje que la primera pregunta (antes eran dos seguidos: "Antes de empezar: para pedir recetas necesitamos su
+  // ficha…" y "Bien, Natalia le va a preparar las recetas. ¿Ya se atendió…?"). Queda en ctx._previo y se pega adelante del próximo mensaje que salga
+  if (avisoFicha) ctx._previo = avisoFicha;
   if (fichaSinc && !r.derivar && (fichaSinc.aviso || (fichaSinc.nuevos.length && fichaSinc.nuevos.indexOf(String(r.pregunta_campo || '')) >= 0))) { // se encontró su ficha: se le avisa (primera vez) y la próxima pregunta es la primera que falte (la que armó la IA puede ser un dato que ya estaba)
     if (fichaSinc.aviso) botText_(ctx, fichaSinc.aviso);
     const faltF = faltantes_(cat, datos_(c), c.tramite);
@@ -3904,6 +3909,7 @@ function pasoIA_(ctx) {
     } catch (e) {}
   }
   try { if (respuesta && !r.listo && !r.derivar) { const av = avanceFicha_(c, cat); if (av) respuesta = av + '\n\n' + respuesta; } } catch (e) { console.error('avance ficha: ' + e); }
+  if (ctx._previo) { respuesta = ctx._previo + (respuesta ? ' || ' + respuesta : ''); ctx._previo = ''; } // el aviso de la ficha: una parte más, que se junta con la pregunta si entra
   const partesR = juntarPartes_(String(respuesta || '').split(/\s*\|\|?\s*/).map(function (x) { return x.trim(); }).filter(Boolean));
   // Lo que va antes de la pregunta entra en el mismo mensaje si todo junto no pasa de 1000 letras (el texto de un mensaje con botones admite 1024): un mensaje menos que pagar
   if (partesR.length > 1 && partesR.join('\n\n').length <= (Number(prop_('PARTIR_BOTONES')) || 1000)) { const todo = partesR.join('\n\n'); partesR.length = 0; partesR.push(todo); }
@@ -4277,6 +4283,7 @@ function enviarConOpciones_(ctx, campo, texto) {
 
 /** Menú de WhatsApp (hasta 10 opciones). */
 function botLista_(ctx, texto, filas, boton) {
+  if (ctx && ctx._previo) texto = previoJuntar_(ctx, texto);
   const r = api_({
     messaging_product: 'whatsapp', to: ctx.c.wa_id, type: 'interactive',
     interactive: { type: 'list', body: { text: String(texto || '').slice(0, 4096) },
@@ -7077,7 +7084,19 @@ function juntarPartes_(partes) {
   });
   return out;
 }
+/** Un aviso que tiene que salir antes del próximo mensaje (hoy, el de la ficha clínica al empezar un pedido): si entra, va pegado adelante de ese
+ *  mensaje (hasta PARTIR_BOTONES letras, 1000); si no entra, sale antes, aparte, como hasta ahora. Cada mensaje se cobra. */
+function previoJuntar_(ctx, texto) {
+  const pv = String(ctx._previo || ''); ctx._previo = '';
+  if (!pv) return texto;
+  if (String(texto || '').trim() && (pv + '\n\n' + texto).length <= (Number(prop_('PARTIR_BOTONES')) || 1000) && !/\|\|/.test(String(texto))) return pv + '\n\n' + texto;
+  botText_(ctx, pv);
+  return texto;
+}
+/** Al terminar el turno: si el aviso no encontró un mensaje al que pegarse (el turno no mandó nada más), sale solo. Nunca se pierde. */
+function previoSuelto_(ctx) { try { if (ctx && ctx._previo) { const pv = ctx._previo; ctx._previo = ''; botText_(ctx, pv); } } catch (e) { console.error('previo suelto: ' + e); } }
 function botText_(ctx, texto) {
+  if (ctx && ctx._previo) texto = previoJuntar_(ctx, texto);
   // Si la respuesta trae "||", son varios mensajes seguidos (por ejemplo una aclaración y después otra para otro tema); los cortos van juntos
   const partes = juntarPartes_(String(texto || '').split(/\s*\|\|?\s*/).map(function (x) { return x.trim(); }).filter(Boolean));
   if (partes.length > 1) { let ok = true; partes.forEach(function (x, i) { PARTE_ = i > 0; ok = botText_(ctx, x) && ok; }); PARTE_ = false; return ok; }
@@ -7088,6 +7107,7 @@ function botText_(ctx, texto) {
 }
 
 function botButtons_(ctx, texto, botones) {
+  if (ctx && ctx._previo) texto = previoJuntar_(ctx, texto);
   const r = api_({
     messaging_product: 'whatsapp', to: ctx.c.wa_id, type: 'interactive',
     interactive: { type: 'button', body: { text: String(texto || '').slice(0, 1024) }, action: { buttons: botones.map(function (b) { return { type: 'reply', reply: { id: b.id, title: short_(b.title, 20) } }; }) } }
@@ -7451,6 +7471,17 @@ function fichaFila_(id, hint) {
     }
   } catch (e) { console.error('fichaFila: ' + e); }
   return null;
+}
+/** FICHA_OBSERVACIONES = no: cuando la ficha se hace por un pedido concreto (una receta, una orden: datos._espera), no se hace la última pregunta
+ *  "¿Quiere agregar alguna otra observación para su ficha?" (campo observaciones_form, opcional). Devuelve el catálogo sin ese campo, solo para este
+ *  turno; la hoja Fichas y el PDF no cambian. Por defecto ("si") se pregunta como siempre: falta que Nico confirme si la Dra. usa ese campo. */
+function fichaSinObservaciones_(c, cat) {
+  try {
+    if (!/^no/i.test(String(prop_('FICHA_OBSERVACIONES') || '')) || c.tramite !== FICHA_T || !cat[FICHA_T] || !String(datos_(c)._espera || '')) return cat;
+    const copia = Object.assign({}, cat);
+    copia[FICHA_T] = Object.assign({}, cat[FICHA_T], { campos: cat[FICHA_T].campos.filter(function (f) { return f.campo !== 'observaciones_form'; }) });
+    return copia;
+  } catch (e) { return cat; }
 }
 /** Aviso previo al empezar un pedido que necesita ficha (orden, receta, insumos): sin ficha completa no se manda nada. Una sola vez por charla; '' si la ficha ya está completa. */
 function fichaAvisoPrevio_(c, cat, d, id) {
