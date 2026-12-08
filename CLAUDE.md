@@ -268,6 +268,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
 - **Autonomía (`metAutonomia_`):** cada solicitud se clasifica como Bot solo, Con ayuda, Derivada o La cargó el equipo. Es la métrica de si el bot escala.
   - **Primer día:** 60% bot solo (75% sin contar recetas).
   - **Recetas:** el punto flojo, solo 3 de 10 sin ayuda.
+  - **Automática (sale de la ficha), desde la 1.9.434:** la derivación a especialista sin ningún mensaje (la genera el bot al cerrar la ficha) va aparte, fuera del porcentaje y del promedio de mensajes (`MET_AUTO`, `metCuentan_`). Antes contaba como "Bot solo" con 0 mensajes.
 - **Fechas en las hojas:** Sheets devuelve `Date`, no texto, así que hay que usar `metDia_`. Un filtro por fecha falló por eso.
 
 ---

@@ -57,4 +57,28 @@ eq(hoy.some(r => r[0] === '  Comentario' && r[3] === 'muy largo'), true, 'muestr
 const wa = hoy.filter(r => r[0] === 'Salieron hoy (entregados)')[0];
 eq(wa && wa[1], 9, 'cuenta los mensajes que salieron hoy (bot y equipo)');
 eq(hoy.filter(r => r[0] === 'En el mes, hasta hoy')[0][3], 'quedan 991 gratis', 'el mes contra los 1000 gratis');
+// 1.9.434: la derivación a especialista que sale de la ficha (sin ningún mensaje) se cuenta aparte, fuera del porcentaje y del promedio.
+// Antes entraba como "Bot solo" con 0 mensajes: subía el porcentaje y bajaba el promedio de mensajes. Datos inventados.
+{
+  const s = (t, cat, msgs, wa) => ({ s: { t: t, wa: wa || '1', ts: m(0), nombre: 'Paciente De Prueba', motivo: '' }, cat: cat, msgs: msgs, deP: 0, deBot: msgs, deEq: 0, instr: 0, quienes: {}, min: 0 });
+  ctx.__L = [s('receta', 'Bot solo', 10), s('receta', 'Con ayuda', 20), s('derivacion_especialista', 'Bot solo', 6), s('derivacion_especialista', 'Automática (sale de la ficha)', 0), s('derivacion_especialista', 'Automática (sale de la ficha)', 0), s('ficha_clinica', 'Bot solo', 40)];
+  const t = R("metTablaAutonomia_(__L, 'Solicitudes')");
+  eq(t.filter(r => r[0] === 'Bot solo')[0], ['Bot solo', 2, '66.7%', 8], 'bot solo: 2 de 3, sin las automáticas (antes 4 de 5, promedio 4)');
+  eq(t.filter(r => /^Total/.test(r[0]))[0], ['Total (sin la ficha clínica ni las automáticas)', 3, '', 12], 'el total y el promedio, sin las automáticas');
+  eq(t.filter(r => r[0] === 'Automática (sale de la ficha)')[0].slice(0, 3), ['Automática (sale de la ficha)', 2, 'aparte'], 'las automáticas, en su fila');
+  eq(R("metTablaAutonomia_(__L.slice(0, 3), 'Solicitudes')").map(r => r[0]), ['Solicitudes', 'Bot solo', 'Con ayuda', 'Derivada', 'La cargó el equipo', 'Total (sin la ficha clínica)'], 'sin automáticas, la tabla es la de siempre');
+  // metAutonomia_ la clasifica sola: derivación sin mensajes, justo después de la ficha del mismo chat. Las fechas van como fecha de Sheets
+  // (no como texto), para que la prueba no dependa de la zona horaria de la máquina. Otro paciente pide la derivación charlando: esa sí es "Bot solo".
+  R("__hojas['Mensajes']._v.push([" + m(110) + ", '888', 'in', 'paciente', 'text', 'Necesito ver al oculista', '', 'sent', '', '', '', '', '', '', ''], [" + m(111) + ", '888', 'out', 'bot', 'text', 'Listo.', '', 'sent', '', '', '', '', '', '', '']);");
+  R("__hojas['Mensajes']._v.push([" + m(100) + ", '666', 'in', 'paciente', 'text', 'Quiero hacer la ficha', '', 'sent', '', '', '', '', '', '', ''], [" + m(101) + ", '666', 'out', 'bot', 'text', 'Listo, ficha completa.', '', 'sent', '', '', '', '', '', '', '']);");
+  ctx.__SF = [['fecha', 'id', 'estado', 'wa_id', 'nombre_apellido', 'motivo'], [new Date(m(101)), 'FIC-1', 'nueva', '666', 'Fabio', '']];
+  ctx.__SD = [['fecha', 'id', 'estado', 'wa_id', 'nombre_apellido', 'motivo'], [new Date(m(104)), 'DER-1', 'nueva', '666', 'Fabio', ''], [new Date(m(111)), 'DER-3', 'nueva', '888', 'Hugo', ''], [new Date(m(120)), 'DER-2', 'cargada por el equipo', '777', 'Gina', '']];
+  R("__sh('S_ficha_clinica', __SF); __sh('S_derivacion_especialista', __SD);");
+  const L2 = R("metAutonomia_(__ss, __d, __d + 86400000 - 1).filter(function (x) { return ['666', '777', '888'].indexOf(x.s.wa) >= 0; }).map(function (x) { return [x.s.t, x.cat, x.msgs]; })");
+  eq(L2, [['ficha_clinica', 'Bot solo', 2], ['derivacion_especialista', 'Automática (sale de la ficha)', 0], ['derivacion_especialista', 'Bot solo', 2], ['derivacion_especialista', 'La cargó el equipo', 0]], 'la derivación sin mensajes es automática; la que se pidió charlando es del bot, y la que cargó el equipo, del equipo');
+  R('metricasHoy()');
+  const h2 = R("__hojas['Metricas_hoy']._v");
+  eq(h2.some(r => r[2] === 'Fabio' && r[4] === 'Automática (sale de la ficha)' && r[5] === 0), true, 'se ve en el detalle de solicitudes');
+  eq(h2.filter(r => r[0] === 'Automática (sale de la ficha)')[0][1], 1, 'y en la tabla del día, aparte');
+}
 console.log(ok + ' ok, ' + fail + ' fallas');

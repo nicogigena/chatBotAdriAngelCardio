@@ -402,6 +402,9 @@ function metAutonomia_(ss, desde, hasta) {
     const eq = tramo.filter(function (m) { return m.dir === 'out' && m.autor === 'equipo' && !esRapida(m.texto); });
     const ins = instr.filter(function (x) { return x.wa === s.wa && x.ts > ini && x.ts <= fin; });
     let cat = s.est === 'derivada' ? 'Derivada' : s.est === 'cargada por el equipo' ? 'La cargó el equipo' : (eq.length || ins.length) ? 'Con ayuda' : 'Bot solo';
+    // Derivación a especialista sin ningún mensaje (1.9.434): la genera el bot al cerrar la ficha, con lo que la ficha ya dice. No es una charla, así que no
+    // habla de la autonomía: antes contaba como "Bot solo" con 0 mensajes, y subía el porcentaje y bajaba el promedio de mensajes. Va aparte.
+    if (cat === 'Bot solo' && s.t === 'derivacion_especialista' && !tramo.length) cat = MET_AUTO;
     const quienes = {};
     eq.forEach(function (m) { const q = quien(m); quienes[q] = (quienes[q] || 0) + 1; });
     out.push({ s: s, cat: cat, msgs: tramo.length, deP: tramo.filter(function (m) { return m.dir === 'in'; }).length, deBot: tramo.filter(function (m) { return m.dir === 'out' && m.autor === 'bot'; }).length,
@@ -409,14 +412,18 @@ function metAutonomia_(ss, desde, hasta) {
   });
   return out;
 }
+const MET_AUTO = 'Automática (sale de la ficha)';
+/** Las solicitudes que cuentan para la autonomía: sin la ficha clínica y sin las automáticas. */
+function metCuentan_(lista) { return lista.filter(function (x) { return x.s.t !== FICHA_T && x.cat !== MET_AUTO; }); }
 function metTablaAutonomia_(lista, titulo) {
   const filas = [[titulo, 'solicitudes', '%', 'mensajes promedio']];
-  const sinFicha = lista.filter(function (x) { return x.s.t !== FICHA_T; }), tot = sinFicha.length;
+  const sinFicha = metCuentan_(lista), tot = sinFicha.length, auto = lista.filter(function (x) { return x.cat === MET_AUTO; }).length;
   ['Bot solo', 'Con ayuda', 'Derivada', 'La cargó el equipo'].forEach(function (k) {
     const g = sinFicha.filter(function (x) { return x.cat === k; });
     filas.push([k, g.length, metPct_(g.length, tot), g.length ? Math.round(g.reduce(function (a, x) { return a + x.msgs; }, 0) / g.length * 10) / 10 : '']);
   });
-  filas.push(['Total (sin la ficha clínica)', tot, '', tot ? Math.round(sinFicha.reduce(function (a, x) { return a + x.msgs; }, 0) / tot * 10) / 10 : '']);
+  filas.push(['Total (sin la ficha clínica' + (auto ? ' ni las automáticas' : '') + ')', tot, '', tot ? Math.round(sinFicha.reduce(function (a, x) { return a + x.msgs; }, 0) / tot * 10) / 10 : '']);
+  if (auto) filas.push([MET_AUTO, auto, 'aparte', 'derivaciones a especialista sin charla: no entran en el porcentaje ni en el promedio']);
   return filas;
 }
 /** Metricas_autonomia: por día y por trámite, para el período del informe. */
@@ -427,12 +434,12 @@ function metricasAutonomia(dias) {
   filas.push([]);
   filas.push(['Por día', 'solicitudes', 'bot solo', 'con ayuda', 'derivadas', 'cargadas por el equipo', '% bot solo']);
   const porDia = {};
-  lista.filter(function (x) { return x.s.t !== FICHA_T; }).forEach(function (x) { const d = Utilities.formatDate(new Date(x.s.ts), TZ, 'yyyy-MM-dd'); const o = porDia[d] = porDia[d] || { n: 0, 'Bot solo': 0, 'Con ayuda': 0, 'Derivada': 0, 'La cargó el equipo': 0 }; o.n++; o[x.cat]++; });
+  metCuentan_(lista).forEach(function (x) { const d = Utilities.formatDate(new Date(x.s.ts), TZ, 'yyyy-MM-dd'); const o = porDia[d] = porDia[d] || { n: 0, 'Bot solo': 0, 'Con ayuda': 0, 'Derivada': 0, 'La cargó el equipo': 0 }; o.n++; o[x.cat]++; });
   Object.keys(porDia).sort().forEach(function (d) { const o = porDia[d]; filas.push([d, o.n, o['Bot solo'], o['Con ayuda'], o['Derivada'], o['La cargó el equipo'], metPct_(o['Bot solo'], o.n)]); });
   filas.push([]);
   filas.push(['Por trámite', 'solicitudes', 'bot solo', 'con ayuda', 'derivadas', 'cargadas por el equipo', '% bot solo', 'mensajes promedio']);
   const porT = {};
-  lista.forEach(function (x) { const o = porT[x.s.t] = porT[x.s.t] || { n: 0, m: 0, 'Bot solo': 0, 'Con ayuda': 0, 'Derivada': 0, 'La cargó el equipo': 0 }; o.n++; o.m += x.msgs; o[x.cat]++; });
+  lista.filter(function (x) { return x.cat !== MET_AUTO; }).forEach(function (x) { const o = porT[x.s.t] = porT[x.s.t] || { n: 0, m: 0, 'Bot solo': 0, 'Con ayuda': 0, 'Derivada': 0, 'La cargó el equipo': 0 }; o.n++; o.m += x.msgs; o[x.cat]++; });
   Object.keys(porT).sort(function (a, b) { return porT[b].n - porT[a].n; }).forEach(function (t) { const o = porT[t]; filas.push([etiquetaTramite_(t), o.n, o['Bot solo'], o['Con ayuda'], o['Derivada'], o['La cargó el equipo'], metPct_(o['Bot solo'], o.n), Math.round(o.m / o.n * 10) / 10]); });
   filas.push([]);
   filas.push(['Motivos de derivación', 'veces']);
@@ -690,7 +697,7 @@ function metricasDias() {
     const was = {}; dm.forEach(function (r) { was[String(r[1])] = 1; });
     const out = dm.filter(function (r) { return r[2] === 'out'; }), bot = out.filter(function (r) { return r[3] === 'bot'; }).length, pac = dm.filter(function (r) { return r[2] === 'in'; }).length;
     const usd = di.reduce(function (a, r) { return a + (Number(r[4]) || 0); }, 0);
-    const lista = metAutonomia_(ss, desde, hasta), sin = lista.filter(function (x) { return x.s.t !== FICHA_T; }), bs = sin.filter(function (x) { return x.cat === 'Bot solo'; }).length, fi = lista.length - sin.length;
+    const lista = metAutonomia_(ss, desde, hasta), sin = metCuentan_(lista), bs = sin.filter(function (x) { return x.cat === 'Bot solo'; }).length, fi = lista.filter(function (x) { return x.s.t === FICHA_T; }).length;
     const wa = metWhatsApp_(ss, desde, hasta); mesHasta = wa.mes;
     filas.push([f, MET_DIAS_SEM[metDiaSem_(f)], Object.keys(was).length, pac, out.length, bot, out.length - bot, wa.dia, metUsd_(wa.dia * costo), di.length, metUsd_(usd), sin.length, bs, metPct_(bs, sin.length), fi, f === hoy ? 'día en curso, incompleto' : '']);
     dias.push({ f: f, out: wa.dia });
