@@ -113,6 +113,9 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 - **Turnos presenciales en pausa (`TURNOS_PRESENCIALES` = no en Config, desde la 1.9.373):** diciembre 2026, la agenda 2027 de la Dra. se está armando. En la modalidad se ofrece virtual en diciembre o escribir la última semana de diciembre (`turnos_pausa_modalidad`). Si elige presencial, se guarda lo que dio (en primera vez, la ficha), no sale mail a Pablo, el chat queda con la etiqueta "Presencial 2027" y un solo mensaje (`turno_presencial_espera`). Textos editables en la hoja Textos. Se vuelve atrás con `TURNOS_PRESENCIALES` = si.
 - **Nombre y apellido van juntos** en un solo campo: Pablo los separa a mano (partirlos automáticamente falla con nombres compuestos).
 
+### Estudios con la orden ya recibida (desde la 1.9.438)
+- **Con la foto o el PDF de la orden del médico no se pregunta qué estudio necesita** (`estudiosConOrden_`): el tipo queda como "Otro estudio" y el detalle dice que es lo de la orden (`ESTUDIO_SEGUN_ORDEN`); Natalia la ve en el chat. Se anota apenas llega la foto clasificada como orden médica (antes de que conteste la IA) y también cuando la IA anota `foto_indicacion` = Si. Si el paciente ya dijo qué estudio es, no se pisa. Antes salía "Recibimos la orden" y, en el mismo turno, "¿Qué estudio necesita?".
+
 ### Cuando escribe un familiar (desde la 1.9.356)
 - **El nombre de quien escribe nunca es el del paciente** (`nombreDeQuienEscribe_`): si la IA anota en `nombre_apellido` la respuesta a "¿Cómo se llama usted?", pasa a `quien_escribe`. La guía de Tramites ya no da ejemplos de familiares ("su mamá o su tía"): la IA los tomaba como respuesta.
 - **Si el padrón dice que el nombre no coincide y escribe un familiar,** se le pide el nombre de quien se atiende (`verif_nombre_familiar`), sin el "está bien" que hacía confirmar el nombre equivocado.

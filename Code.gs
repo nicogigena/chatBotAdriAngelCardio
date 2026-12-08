@@ -85,7 +85,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.437';
+const BOT_VERSION = '1.9.438';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1489,6 +1489,11 @@ function onInbound_(ctx, m, p) {
         botText_(ctx, txt_('orden_recibida'));
         return;
       }
+      // La orden del médico para un estudio: queda anotada antes de que conteste la IA, que así no pregunta qué estudio necesita (estudiosConOrden_)
+      try {
+        const dO = datos_(c);
+        if (tipoFoto === 'orden_medica' && (c.tramite === 'estudios' || (c.tramite === FICHA_T && dO._espera === 'estudios')) && estudiosConOrden_(dO, catalogo_(), true)) { c.datos = JSON.stringify(dO); delete c._datos; logError_(c.wa_id, 'estudio_con_orden', '', 'llegó la orden: no se pregunta qué estudio es'); }
+      } catch (e) { console.error('estudio con orden: ' + e); }
       const etiqueta = FOTO_ETIQ[tipoFoto] || (p.tipo === 'image' ? 'una foto' : 'un archivo');
       actualizarTextoMsg_(m.id, '[envió ' + etiqueta + ']' + (p.texto ? ' ' + p.texto : ''));
       // Ya no sale el mail "Archivo recibido": acá el chat lo atiende el bot (si lo tiene el equipo, se cortó antes), así que avisaba algo que el bot
@@ -1915,7 +1920,25 @@ function mergeDatos_(cat, d, tramite, nuevos) {
       if (otro && !ops.some(function (o) { return norm_(o) === norm_(dE.estudio_detalle); })) { dE.tipo_estudio = otro; guardados.push('tipo_estudio'); }
     }
   } catch (e) {}
+  try { if (estudiosConOrden_(d, cat)) guardados.push('tipo_estudio'); } catch (e) {}
   return guardados;
+}
+/** Estudios con la orden del médico ya recibida (foto o PDF): no se pregunta qué estudio es (1.9.438). Caso real: mandó la orden, el bot le contestó
+ *  "Recibimos la orden" y, en el mismo turno, "¿Qué estudio necesita? Puede elegir entre estas opciones". Lo que hay que pedir está en la orden, y Natalia
+ *  la ve en el chat: el tipo queda como "Otro estudio" y el detalle dice que es lo de la orden. Si el paciente ya dijo qué estudio es, no se toca.
+ *  llego = acaba de llegar la foto de la orden (deja anotada la foto). Devuelve true si completó el tipo. */
+const ESTUDIO_SEGUN_ORDEN = 'Lo que dice la orden que mandó (la foto está en el chat)';
+function estudiosConOrden_(d, cat, llego) {
+  const fT = cat && cat.estudios && cat.estudios.campos.filter(function (f) { return f.campo === 'tipo_estudio'; })[0];
+  if (!fT || !d || (!d.estudios && !llego)) return false;
+  const dE = d.estudios = d.estudios || {};
+  if (llego && !/^s[ií]/i.test(String(dE.foto_indicacion || ''))) dE.foto_indicacion = 'Si';
+  if (!/^s[ií]/i.test(String(dE.foto_indicacion || '').trim()) || String(dE.tipo_estudio || '').trim()) return false;
+  const otro = String(fT.opciones || '').split('|').map(function (o) { return o.trim(); }).filter(function (o) { return /^otro/i.test(o); })[0];
+  if (!otro) return false;
+  dE.tipo_estudio = otro;
+  if (!String(dE.estudio_detalle || '').trim()) dE.estudio_detalle = ESTUDIO_SEGUN_ORDEN;
+  return true;
 }
 
 /** Número de beneficio: 12 dígitos + PAR (00 o 01). Devuelve {ok, afiliado, par} o {ok:false}. */
