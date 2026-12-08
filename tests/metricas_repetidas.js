@@ -27,6 +27,18 @@ eq(fila('ficha / trámite: motivo').slice(1,5),[2,1,1,2],'motivo: 2 veces, 1 fre
 eq(fila('receta: quién lo indicó').slice(1,6),[2,2,0,1,'Losartán, Enalapril'],'recetas: por dato, con los remedios');
 eq(fila('receta: cuántas toma por día').slice(1,4),[1,0,1],'repreguntó la dosis: le llegó');
 eq(fila('dato ya cargado: dni')[1],1,'pide_dato_cargado por campo');
+// 1.9.432: sin registro de frenada ni de salida no se sabe si le llegó. Antes decía 0, que se leía como "ninguna le llegó"
+eq(fila('dato ya cargado: dni').slice(1,5),[1,'sin dato','sin dato',1],'pide_dato_cargado: sin dato de si se frenó o le llegó');
+ctx.__err2=[[0,'5491100000005','pregunta_anotado','peso = 70','¿Cuánto pesa?'],
+ [0,'5491100000006','pregunta_anotado','altura = 160','¿Cuánto mide?'],[0,'5491100000006','pregunta_anotado_frenada','altura','¿Fuma?'],[0,'5491100000007','pregunta_anotado','altura = 170','¿Cuánto mide?'],
+ [0,'5491100000008','pregunta_anotado','sexo = F','¿Sexo?'],[0,'5491100000008','pregunta_anotado_frenada','sexo','¿Fuma?'],
+ [0,'5491100000008','receta_no_dijo','Enalapril: indico','contestó otros datos']];
+const t2=JSON.parse(R('JSON.stringify(metRepetidas_(__err2, false))')), fila2=k=>t2.find(r=>r[0]===k)||null;
+eq(fila2('ficha / trámite: peso').slice(1,4),[1,'sin dato','sin dato'],'pregunta de la ficha sin registro de frenada ni salida: sin dato');
+eq(fila2('ficha / trámite: altura').slice(1,4),[2,1,'0 (y 1 sin dato)'],'con registro de una sola: dice de cuántas no se sabe');
+eq(fila2('ficha / trámite: sexo').slice(1,4),[1,1,0],'con su registro: el número, como antes');
+eq(fila2('receta: quién lo indicó').slice(1,4),[1,1,0],'recetas: siempre con número (el registro ya dice si llegó)');
+eq(fila('ficha / trámite: motivo').slice(1,4),[2,1,1],'el caso de siempre no cambia');
 eq(t.some(r=>/bloque/.test(r[0])),false,'los bloques no entran');
 eq(R('__ia.length'),4,'causa con IA para las 4 primeras'); eq(R('__ia.every(function(x){return /haiku/.test(x.m) && x.rol==="metricas";})'),true,'con Haiku');
 eq(fila('ficha / trámite: motivo')[6],'La guía no dice que ya está anotado.','la causa queda en la tabla');

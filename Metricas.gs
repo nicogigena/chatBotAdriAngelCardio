@@ -614,9 +614,12 @@ function metRepetidas_(err, conIA, nombres) {
   const filas = [['PREGUNTAS REPETIDAS (qué se le volvió a preguntar)', 'veces', 'se frenaron', 'le llegaron al paciente', 'pacientes', 'remedios o ejemplo', 'causa probable (IA)']];
   ks.forEach(function (k) {
     const o = G[k], rem = Object.keys(o.rem).sort(function (a, b) { return o.rem[b] - o.rem[a]; });
-    filas.push([k, o.rc ? o.det + o.fren : Math.max(o.det, o.fren + o.salio), o.fren, o.salio, Object.keys(o.pac).length, rem.length ? rem.slice(0, 6).map(function (x) { return x + (o.rem[x] > 1 ? ' (' + o.rem[x] + ')' : ''); }).join(', ') : String(o.ej[0] || '').slice(0, 120), causas[k] || '']);
+    // Sin registro de frenada ni de salida no se sabe si le llegó (1.9.432): pide_dato_cargado no lo anota nunca, y pregunta_anotado tampoco antes de la 1.9.387.
+    // Antes esas filas mostraban 0 en "le llegaron", que se leía como "se frenaron todas". Si falta el registro de una parte, se dice de cuántas.
+    const sinReg = o.rc ? 0 : Math.max(0, o.det - o.fren - o.salio), nada = sinReg && !(o.fren + o.salio);
+    filas.push([k, o.rc ? o.det + o.fren : Math.max(o.det, o.fren + o.salio), nada ? 'sin dato' : o.fren, nada ? 'sin dato' : sinReg ? o.salio + ' (y ' + sinReg + ' sin dato)' : o.salio, Object.keys(o.pac).length, rem.length ? rem.slice(0, 6).map(function (x) { return x + (o.rem[x] > 1 ? ' (' + o.rem[x] + ')' : ''); }).join(', ') : String(o.ej[0] || '').slice(0, 120), causas[k] || '']);
   });
-  filas.push(['  se frenaron: la pregunta no le llegó (se rehízo, o en recetas quedó "no sabe" para Natalia). Le llegaron: salió igual.', '', '', '', '', '', '']);
+  filas.push(['  se frenaron: la pregunta no le llegó (se rehízo, o en recetas quedó "no sabe" para Natalia). Le llegaron: salió igual. Sin dato: no quedó registro de si se frenó o salió.', '', '', '', '', '', '']);
   filas.nTabla = ks.length + 1; // el título y una fila por dato: lo que sigue es la nota y el detalle
   const nom = nombres || {}, hora = function (t) { try { const f = t instanceof Date ? t : new Date(typeof t === 'number' ? t : Date.parse(t)); return isNaN(f.getTime()) ? '' : "'" + Utilities.formatDate(f, TZ, 'dd/MM HH:mm'); } catch (e) { return ''; } };
   filas.push(['', '', '', '', '', '', '']);
