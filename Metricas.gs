@@ -167,7 +167,7 @@ function metricasInforme() {
   if (!M.length) senales.push('La hoja Metricas no tiene datos del período: poné la propiedad METRICAS = si para ver tiempos y combinaciones de llamadas por turno.');
   if (!senales.length) senales.push('Nada llamativo en el período.');
   senales.forEach(function (x) { res.push(['•', x]); });
-  try { const rep = metRepetidas_(err, true); if (rep.length) { res.push(['', '']); rep.forEach(function (x) { res.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
+  try { const rep = metRepetidas_(err, true, metNombresChats_(ss, err.filter(function (r) { return MET_REP_ORIGEN.test(String(r[2])); }).map(function (r) { return r[1]; }))); if (rep.length) { res.push(['', '']); rep.forEach(function (x) { res.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
   res.push(['', '']); res.push(['ERRORES POR ORIGEN', 'cantidad']);
   Object.keys(ER).sort(function (a, b) { return ER[b] - ER[a]; }).forEach(function (k) { res.push([k, ER[k]]); });
 
@@ -520,7 +520,7 @@ function metricasHoy() {
   // bloque_global / bloque_lista no son errores: anotan cómo se cargaron las respuestas en bloque de la ficha. Se cuentan aparte, sin el detalle.
   const cod = {}; let bloques = 0;
   err.forEach(function (r) { if (MET_NO_ERROR.test(String(r[2]))) { bloques++; return; } const k = String(r[2]) + (r[3] && String(r[3]).length < 40 ? ' / ' + r[3] : ''); cod[k] = (cod[k] || 0) + 1; });
-  try { const rep = metRepetidas_(err, true); if (rep.length) { filas.push([]); rep.forEach(function (x) { filas.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
+  try { const rep = metRepetidas_(err, true, metNombresChats_(ss, err.filter(function (r) { return MET_REP_ORIGEN.test(String(r[2])); }).map(function (r) { return r[1]; }))); if (rep.length) { filas.push([]); rep.forEach(function (x) { filas.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
   filas.push([]);
   const iAv = filas.length; // las cantidades de esta tabla salían como "0:00": la columna quedaba con formato de hora (ver abajo)
   filas.push(['Avisos y errores del día (hoja Errores)', 'veces', bloques ? '(aparte: ' + bloques + ' registros que no son errores: bloques de la ficha, preguntas repetidas, avisos frenados)' : '']);
@@ -544,22 +544,46 @@ function metricasHoy() {
  *  cuántas le llegaron y a cuántos pacientes. Sale de los registros de la hoja Errores (pregunta_anotado, pregunta_anotado_frenada/_salio,
  *  pide_dato_cargado, receta_repregunta, receta_no_dijo). Con conIA, Haiku dice en una línea la causa probable de las 4 más frecuentes
  *  (propiedad METRICAS_IA = no para apagarlo). err: filas de la hoja Errores [fecha, wa, origen, código, detalle]. */
+const MET_REP_ORIGEN = /^(pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo)/; // los registros de Errores que son preguntas repetidas
 const MET_RC_DATO = { por_dia: 'cuántas toma por día', indico: 'quién lo indicó', mg: 'los miligramos', forma: 'la forma (pastillas, gotas...)', x_caja: 'cuántas trae la caja', cajas: 'cuántas cajas por mes' };
-function metRepetidas_(err, conIA) {
+/** Nombre del paciente (identificacion.nombre_apellido de sus datos) por teléfono, de la hoja Chats: para el detalle de las preguntas repetidas.
+ *  Solo se abre el JSON de los teléfonos pedidos. Si la hoja no responde, el detalle sale sin nombres. */
+function metNombresChats_(ss, was) {
+  const out = {}, pide = {};
+  (was || []).forEach(function (w) { pide[String(w).replace(/\D/g, '')] = 1; });
+  try {
+    const sh = ss.getSheetByName('Chats'), iD = H_CHAT.indexOf('datos');
+    if (!sh || sh.getLastRow() < 2 || !Object.keys(pide).length) return out;
+    sh.getRange(2, 1, sh.getLastRow() - 1, iD + 1).getValues().forEach(function (r) {
+      const w = String(r[0]).replace(/\D/g, '');
+      if (!pide[w]) return;
+      try { const n = String(((JSON.parse(String(r[iD] || '{}')) || {}).identificacion || {}).nombre_apellido || '').trim(); if (n) out[w] = n; } catch (e) {}
+    });
+  } catch (e) { console.error('nombres de Chats: ' + e); }
+  return out;
+}
+function metRepetidas_(err, conIA, nombres) {
   const G = {};
   const g = function (k) { return G[k] = G[k] || { det: 0, fren: 0, salio: 0, pac: {}, ej: [], rem: {} }; };
+  // Detalle, una fila por pregunta repetida (1.9.430): antes el teléfono se guardaba para contar pacientes y se imprimía solo la cantidad,
+  // así que para ver un caso había que buscarlo a mano en la hoja Errores. La frenada o la salida de una pregunta de la ficha viene en un registro
+  // aparte, justo después: se le pone a la fila de esa pregunta en vez de sumar otra.
+  const D = [];
+  const d = function (r, dato, rem, que) { const x = { ts: r[0], wa: String(r[1] || ''), dato: dato, rem: rem || '', que: que }; D.push(x); return x; };
+  const dCierra = function (r, dato, que) { for (let i = D.length - 1; i >= 0; i--) { if (D[i].wa === String(r[1] || '') && D[i].dato === dato && D[i].que === 'sin dato') { D[i].que = que; return; } } d(r, dato, '', que); };
   err.forEach(function (r) {
     const o = String(r[2] || ''), cod = String(r[3] || ''), wa = String(r[1] || ''), det = String(r[4] || '');
     let x = null;
-    if (o === 'pregunta_anotado') { x = g('ficha / trámite: ' + (cod.split(' = ')[0] || '?')); x.det++; if (x.ej.length < 5) x.ej.push(det); }
-    else if (o === 'pregunta_anotado_frenada') { x = g('ficha / trámite: ' + (cod || '?')); x.fren++; }
-    else if (o === 'pregunta_anotado_salio') { x = g('ficha / trámite: ' + (cod || '?')); x.salio++; }
-    else if (o === 'pide_dato_cargado') { x = g('dato ya cargado: ' + (cod || '(versión vieja, sin el dato)')); x.det++; if (x.ej.length < 5) x.ej.push(det); }
+    if (o === 'pregunta_anotado') { x = g('ficha / trámite: ' + (cod.split(' = ')[0] || '?')); x.det++; if (x.ej.length < 5) x.ej.push(det); d(r, cod.split(' = ')[0] || '?', '', 'sin dato'); }
+    else if (o === 'pregunta_anotado_frenada') { x = g('ficha / trámite: ' + (cod || '?')); x.fren++; dCierra(r, cod || '?', 'se frenó'); }
+    else if (o === 'pregunta_anotado_salio') { x = g('ficha / trámite: ' + (cod || '?')); x.salio++; dCierra(r, cod || '?', 'le llegó'); }
+    else if (o === 'pide_dato_cargado') { x = g('dato ya cargado: ' + (cod || '(versión vieja, sin el dato)')); x.det++; if (x.ej.length < 5) x.ej.push(det); d(r, 'ya cargado: ' + (cod || '?'), '', 'sin dato'); }
     else if (o === 'receta_repregunta' || o === 'receta_no_dijo') {
       const m = cod.match(/^(.*): ([a-z_]+)$/) || [null, cod, '?'];
       x = g('receta: ' + (MET_RC_DATO[m[2]] || m[2])); x.rc = true;
       if (o === 'receta_repregunta') { x.salio++; x.det++; } else x.fren++;
       x.rem[m[1]] = (x.rem[m[1]] || 0) + 1;
+      d(r, MET_RC_DATO[m[2]] || m[2], m[1], o === 'receta_repregunta' ? 'le llegó' : 'se frenó (quedó "no sabe")');
     }
     if (x) x.pac[wa] = 1;
   });
@@ -583,6 +607,12 @@ function metRepetidas_(err, conIA) {
     filas.push([k, o.rc ? o.det + o.fren : Math.max(o.det, o.fren + o.salio), o.fren, o.salio, Object.keys(o.pac).length, rem.length ? rem.slice(0, 6).map(function (x) { return x + (o.rem[x] > 1 ? ' (' + o.rem[x] + ')' : ''); }).join(', ') : String(o.ej[0] || '').slice(0, 120), causas[k] || '']);
   });
   filas.push(['  se frenaron: la pregunta no le llegó (se rehízo, o en recetas quedó "no sabe" para Natalia). Le llegaron: salió igual.', '', '', '', '', '', '']);
+  filas.nTabla = ks.length + 1; // el título y una fila por dato: lo que sigue es la nota y el detalle
+  const nom = nombres || {}, hora = function (t) { try { const f = t instanceof Date ? t : new Date(typeof t === 'number' ? t : Date.parse(t)); return isNaN(f.getTime()) ? '' : "'" + Utilities.formatDate(f, TZ, 'dd/MM HH:mm'); } catch (e) { return ''; } };
+  filas.push(['', '', '', '', '', '', '']);
+  filas.push(['DETALLE DE PREGUNTAS REPETIDAS', 'hora', 'paciente', 'teléfono', 'dato', 'remedio', 'se frenó o le llegó']);
+  D.slice(0, 300).forEach(function (x) { const w = x.wa.replace(/\D/g, ''); filas.push(['', hora(x.ts), nom[w] || '', w ? "'+" + w : '', x.dato, x.rem, x.que]); }); // el apóstrofo: que Sheets no lo convierta en número ni en hora
+  if (D.length > 300) filas.push(['  (' + (D.length - 300) + ' más: ver la hoja Errores)', '', '', '', '', '', '']);
   return filas;
 }
 
