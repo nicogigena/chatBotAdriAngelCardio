@@ -80,7 +80,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.428';
+const BOT_VERSION = '1.9.429';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1712,7 +1712,7 @@ function frustracionRespuesta_(ctx, p) {
   delete d._frusPend; c.datos = JSON.stringify(d); delete c._datos;
   if (si) { const rc = c.tramite === 'receta' || !!rcEstado_(c) || d._espera === 'receta'; derivar_(ctx, 'se frustró con ' + (rc ? 'las recetas' : 'el trámite') + ' por el bot y pidió una persona', txt_('frustracion_si'), rc ? 'Natalia' : ''); return true; }
   const st = rcEstado_(c);
-  if (st && c.estado === 'bot') { rcSeguir_(ctx, st, txt_('frustracion_no'), true); return true; } // repite la pregunta de la receta que quedó pendiente
+  if (st && c.estado === 'bot') { rcSeguir_(ctx, st, txt_('frustracion_no'), true, 'después de una queja'); return true; } // repite la pregunta de la receta que quedó pendiente
   c._frusNo = true; // sigue la IA: anota lo que había mandado antes del ofrecimiento (que quedó sin leer) y hace la próxima pregunta. Antes contestaba solo "Bien, sigamos" y lo que contó se perdía
   return false;
 }
@@ -3635,7 +3635,7 @@ function pasoIA_(ctx) {
     }
     if (!r.derivar && c.tramite === 'receta') {
       if (c._rcRepreguntar && rcEstado_(c)) { // contestó la IA: vuelve la pregunta de la lista (en la versión corta, en el mismo mensaje que la respuesta)
-        if (rcCorto_()) { rcSeguir_(ctx, rcEstado_(c), String(respuesta || '').replace(/\s*\|\|?\s*/g, '\n\n').trim(), true); return; }
+        if (rcCorto_()) { rcSeguir_(ctx, rcEstado_(c), String(respuesta || '').replace(/\s*\|\|?\s*/g, '\n\n').trim(), true, 'preguntó otra cosa'); return; }
         if (respuesta) botText_(ctx, respuesta); rcSeguir_(ctx, rcEstado_(c)); return;
       }
       if (!rcEstado_(c) && !rcRecienEnviada_(c) && recetaChatLista_(c, cat)) { // ya se sabe lo de la primera consulta: arranca la lista. Con la solicitud recién mandada, no: una paciente comentó "no hay ningún remedio nuevo" y le arrancó otra receta
@@ -5129,7 +5129,7 @@ function rcPideInd_(it) {
 /** rcSeguir_ en la versión corta. rep: repregunta después de que la IA contestó otra cosa o llegó una foto (no cuenta como otra vuelta).
  *  rep = 'foto': llegó una foto con el bloque de preguntas ya mandado. No se reenvía el bloque: un mensaje corto con lo que se agregó y solo
  *  lo que todavía no se le preguntó (caso real: una foto de un remedio más y el bloque largo entero salió de nuevo a los 2 minutos). */
-function rcSeguirCorto_(ctx, st, prefijo, pre, rep) {
+function rcSeguirCorto_(ctx, st, prefijo, pre, rep, causa) {
   const c = ctx.c;
   st.cola = st.cola || [];
   if (st.actual) { st.cola.unshift(st.actual); st.actual = null; }
@@ -5177,9 +5177,12 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep) {
   // Con el bloque ya mandado y una foto nueva, se pregunta solo lo que nunca se preguntó (el remedio que se agregó, o un dato que recién ahora se puede pedir):
   // lo demás sigue pendiente arriba y no cuenta como otra pregunta
   const sinPreguntar = faltas.map(function (f, i) { return f.filter(function (k) { return !((st.cola[i]._pq || {})[k]); }); });
+  // Por qué se vuelve a preguntar (1.9.429): va en el detalle del registro receta_repregunta, el mismo de siempre (no suma registros). Antes decía solo
+  // "vez 2" y había que abrir el chat para saber si fue por una foto, por una respuesta que no se entendió o porque contestó otra cosa
+  const porQue = causa || (rep === 'avance' ? 'contestó solo una parte' : rep ? 'otra' : 'la respuesta no traía ese dato');
   const pedir = soloNuevo ? sinPreguntar : faltas, eranNuevos = st.cola.map(function (it) { return !it._pq; });
   st.cola.forEach(function (it) { it._pq = it._pq || {}; }); // queda marcado que ya estuvo en una pregunta, aunque no le faltara nada
-  st.cola.forEach(function (it, i) { if (pedir[i].length) { it._pq = it._pq || {}; pedir[i].forEach(function (k) { it._pq[k] = (Number(it._pq[k]) || 0) + 1; if (it._pq[k] > 1) { try { logError_(c.wa_id, 'receta_repregunta', rcNom_(it) + ': ' + k, 'se vuelve a preguntar (vez ' + it._pq[k] + ')'); } catch (e) {} } }); } });
+  st.cola.forEach(function (it, i) { if (pedir[i].length) { it._pq = it._pq || {}; pedir[i].forEach(function (k) { it._pq[k] = (Number(it._pq[k]) || 0) + 1; if (it._pq[k] > 1) { try { logError_(c.wa_id, 'receta_repregunta', rcNom_(it) + ': ' + k, 'se vuelve a preguntar (vez ' + it._pq[k] + '): ' + porQue); } catch (e) {} } }); } });
   st.cola.forEach(function (it, i) { if (pedir[i].indexOf('x_caja') >= 0) it._pxc = 1; if (pedir[i].indexOf('mg') >= 0) it._pmg = 1; });
   if (faltas.some(function (f) { return f.length; }) && (rep || (Number(st.cortoN) || 0) < 2)) {
     st.cortoN = rep === 'avance' ? (Number(st.cortoN) || 0) + 1 : rep ? Math.max(1, Number(st.cortoN) || 0) : (Number(st.cortoN) || 0) + 1; // avance: contestó algo, se sigue preguntando lo que falta ("Me falta un poco más")
@@ -5423,10 +5426,10 @@ function rcFotosListas_(ctx, st) {
   }
   // Con el bloque de preguntas ya mandado no se reenvía entero: lo que se agregó lo dice el mensaje corto ("Agregué Artrodar (4). De ese, dígame...")
   const yaPreguntado = st.paso === 'corto' && !!st.preguntaSig;
-  if ((st.cola || []).length) { st.paso = 'item'; rcSeguir_(ctx, st, yaPreguntado ? p.filter(function (x) { return !/^En la foto veo /.test(x); }).join(' ') : pre, yaPreguntado ? 'foto' : true); return true; }
+  if ((st.cola || []).length) { st.paso = 'item'; rcSeguir_(ctx, st, yaPreguntado ? p.filter(function (x) { return !/^En la foto veo /.test(x); }).join(' ') : pre, yaPreguntado ? 'foto' : true, 'foto nueva'); return true; }
   if (st.paso === 'ind') { if (!rcPedirInd_(ctx, st, pp)) rcPedirFotos_(ctx, st, pp); return true; }
   if (st.paso === 'fotos') { rcPedirFotos_(ctx, st, pp, true); return true; }
-  rcSeguir_(ctx, st, pre, true);
+  rcSeguir_(ctx, st, pre, true, 'foto nueva');
   return true;
 }
 /** Con los días ya dichos: el resumen para confirmar o, si repite la misma lista sin cambios (ya la vio y tocó "Sí, la misma"), se manda directo. */
@@ -5442,14 +5445,14 @@ function rcFinal_(ctx, st, pre) {
 }
 
 /** Arma la próxima pregunta según el estado y la manda. */
-function rcSeguir_(ctx, st, prefijo, rep) {
+function rcSeguir_(ctx, st, prefijo, rep, causa) {
   const c = ctx.c;
   let pre = prefijo ? prefijo + '\n\n' : '';
   // Uno que ya está en la lista (misma marca o droga, y mismos mg o sin mg) no se vuelve a preguntar: pasaba con la foto de la caja del remedio que se estaba completando
   const antes = (st.cola || []).length;
   st.cola = (st.cola || []).filter(function (x) { return !st.lista.some(function (y) { return rcMismo_(x, y); }) && !(st.actual && rcMismo_(x, st.actual)); });
   if (st.cola.length < antes && !prefijo) pre = 'Ese remedio ya lo tengo anotado.\n\n';
-  if (rcCorto_()) { rcSeguirCorto_(ctx, st, prefijo, pre, rep); return; }
+  if (rcCorto_()) { rcSeguirCorto_(ctx, st, prefijo, pre, rep, causa); return; }
   if (!st.actual && st.cola.length) st.actual = st.cola.shift();
   if (st.modo === 'junto' && !st.actual) { rcPedirFotos_(ctx, st, pre); return; } // ya se confirmaron todos: las fotos que falten, todas juntas
   if (st.actual) {
@@ -5702,7 +5705,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     let r = rcCortoLocal_(st.cola, texto);
     if (!r) {
       r = rcIA_(c, 'corto', texto, st.cola);
-      if (!r.otra_cosa && !Array.isArray(r.items)) { logError_(c.wa_id, 'receta_ia_falla', short_(texto, 100), 'Falló la lectura de la respuesta: se repregunta'); rcSeguir_(ctx, st, 'Perdón, no le entendí bien.', true); return true; }
+      if (!r.otra_cosa && !Array.isArray(r.items)) { logError_(c.wa_id, 'receta_ia_falla', short_(texto, 100), 'Falló la lectura de la respuesta: se repregunta'); rcSeguir_(ctx, st, 'Perdón, no le entendí bien.', true, 'respuesta no entendida'); return true; }
     }
     if (r.otra_cosa || !Array.isArray(r.items) || !r.items.length) return false; // una pregunta u otra cosa: contesta la IA y se repite la pregunta
     const nF = function () { return (st.cola || []).reduce(function (a, it) { return a + rcFaltasCorto_(it).length; }, 0) + (st.modo === 'junto' && (st.dias === '' || st.dias == null) ? 1 : 0); };
