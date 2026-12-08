@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.422';
+const BOT_VERSION = '1.9.423';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5048,7 +5048,9 @@ function rcPideInd_(it) {
     return !!i && i !== 'Dra. Angel' && i !== 'no sabe' && i !== 'médico de cabecera anterior';
 }
 
-/** rcSeguir_ en la versión corta. rep: repregunta después de que la IA contestó otra cosa o llegó una foto (no cuenta como otra vuelta). */
+/** rcSeguir_ en la versión corta. rep: repregunta después de que la IA contestó otra cosa o llegó una foto (no cuenta como otra vuelta).
+ *  rep = 'foto': llegó una foto con el bloque de preguntas ya mandado. No se reenvía el bloque: un mensaje corto con lo que se agregó y solo
+ *  lo que todavía no se le preguntó (caso real: una foto de un remedio más y el bloque largo entero salió de nuevo a los 2 minutos). */
 function rcSeguirCorto_(ctx, st, prefijo, pre, rep) {
   const c = ctx.c;
   st.cola = st.cola || [];
@@ -5079,7 +5081,8 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep) {
   // (las recetas son por 3 meses, postdatadas, y lo que importa es cuánto usa por mes: Natalia lo calcula con la dosis)
   if (typeof medResolver_ === 'function') { try { medResolver_(c, st.cola); } catch (e) {} }
   if (typeof medCompletar_ === 'function') st.cola.forEach(function (it) { try { medCompletar_(it); } catch (e) {} }); // los que llegaron después (fotos, correcciones)
-  st.cola.forEach(function (it) {
+  const soloNuevo = rep === 'foto'; // una foto con el bloque ya mandado: todavía no contestó, así que nada pasa a "no sabe" por no haberlo dicho
+  if (!soloNuevo) st.cola.forEach(function (it) {
     if (it._pmg && !String(it.mg || '').trim() && rcPide_(it, 'mg')) it.mg = 'no sabe'; // los mg también se preguntan una sola vez: Natalia los completa
     if (it._pxc && !String(it.x_caja || '').trim() && rcPide_(it, 'x_caja')) it.x_caja = 'no sabe';
     if (it.x_caja === 'no sabe' && !String(it.cajas || '').trim() && RC_PASTILLA.test(it.forma || '') && rcPorDiaNum_(it.por_dia)) it.cajas = 'no sabe';
@@ -5093,12 +5096,18 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep) {
     rcFaltasCorto_(it).forEach(function (k) { if (!pq[k]) return; it[k] = 'no sabe'; try { logError_(c.wa_id, 'receta_no_dijo', rcNom_(it) + ': ' + k, 'contestó otros datos de este remedio y este no: queda para Natalia'); } catch (e) {} });
   });
   const faltas = st.cola.map(rcFaltasCorto_);
-  st.cola.forEach(function (it, i) { if (faltas[i].length) { it._pq = it._pq || {}; faltas[i].forEach(function (k) { it._pq[k] = (Number(it._pq[k]) || 0) + 1; if (it._pq[k] > 1) { try { logError_(c.wa_id, 'receta_repregunta', rcNom_(it) + ': ' + k, 'se vuelve a preguntar (vez ' + it._pq[k] + ')'); } catch (e) {} } }); } });
-  st.cola.forEach(function (it, i) { if (faltas[i].indexOf('x_caja') >= 0) it._pxc = 1; if (faltas[i].indexOf('mg') >= 0) it._pmg = 1; });
+  // Con el bloque ya mandado y una foto nueva, se pregunta solo lo que nunca se preguntó (el remedio que se agregó, o un dato que recién ahora se puede pedir):
+  // lo demás sigue pendiente arriba y no cuenta como otra pregunta
+  const sinPreguntar = faltas.map(function (f, i) { return f.filter(function (k) { return !((st.cola[i]._pq || {})[k]); }); });
+  const pedir = soloNuevo ? sinPreguntar : faltas, eranNuevos = st.cola.map(function (it) { return !it._pq; });
+  st.cola.forEach(function (it) { it._pq = it._pq || {}; }); // queda marcado que ya estuvo en una pregunta, aunque no le faltara nada
+  st.cola.forEach(function (it, i) { if (pedir[i].length) { it._pq = it._pq || {}; pedir[i].forEach(function (k) { it._pq[k] = (Number(it._pq[k]) || 0) + 1; if (it._pq[k] > 1) { try { logError_(c.wa_id, 'receta_repregunta', rcNom_(it) + ': ' + k, 'se vuelve a preguntar (vez ' + it._pq[k] + ')'); } catch (e) {} } }); } });
+  st.cola.forEach(function (it, i) { if (pedir[i].indexOf('x_caja') >= 0) it._pxc = 1; if (pedir[i].indexOf('mg') >= 0) it._pmg = 1; });
   if (faltas.some(function (f) { return f.length; }) && (rep || (Number(st.cortoN) || 0) < 2)) {
     st.cortoN = rep === 'avance' ? (Number(st.cortoN) || 0) + 1 : rep ? Math.max(1, Number(st.cortoN) || 0) : (Number(st.cortoN) || 0) + 1; // avance: contestó algo, se sigue preguntando lo que falta ("Me falta un poco más")
-    st.paso = 'corto'; st.preguntaSig = rcPreguntaSig_(st);
+    st.paso = 'corto'; st.preguntaAnt = st.preguntaSig || ''; st.preguntaSig = rcPreguntaSig_(st);
     rcGuardar_(c, st);
+    if (soloNuevo) { botText_(ctx, pre + rcPreguntaAgregado_(st, pedir, eranNuevos)); return; }
     botText_(ctx, pre + rcPreguntaCorta_(st, faltas, rcPideDias_() && st.modo === 'junto' && (st.dias === '' || st.dias == null)));
     return;
   }
@@ -5106,6 +5115,31 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep) {
   st.cola.forEach(function (it) { const iD = st.lista.findIndex(function (y) { return rcMismo_(it, y); }); if (iD >= 0) st.lista[iD] = it; else st.lista.push(it); }); // se confirman todos juntos, en el resumen
   st.cola = []; st.cortoN = 0;
   if (!rcPedirInd_(ctx, st, pre)) rcPedirFotos_(ctx, st, pre);
+}
+/** El mensaje corto después de una foto, con el bloque de preguntas ya mandado: qué se agregó (con su número en la lista, para que pueda contestar
+ *  "el 4, uno por día") y solo lo que falta de eso. pedir: por remedio, los datos que todavía no se le preguntaron. eranNuevos: los que no estaban
+ *  en el bloque. De un remedio que ya estaba y al que la foto le completó algo, se dice lo que sigue faltando (ya no vale "lo de arriba": pedía también lo de la caja). */
+function rcPreguntaAgregado_(st, pedir, eranNuevos) {
+  const its = st.cola, y = function (xs) { return xs.length <= 1 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1]; };
+  const faltas = its.map(rcFaltasCorto_);
+  let antes = []; try { antes = JSON.parse(st.preguntaAnt || '[]')[1] || []; } catch (e) {} // lo que se le había preguntado de cada uno (los nuevos van al final de la lista)
+  const achico = its.map(function (it, i) { return !eranNuevos[i] && faltas[i].length > 0 && Array.isArray(antes[i]) && antes[i].some(function (k) { return faltas[i].indexOf(k) < 0; }); });
+  const nuevos = its.map(function (it, i) { return eranNuevos[i] ? rcNom_(it) + ' (' + (i + 1) + ')' : ''; }).filter(String);
+  const con = its.map(function (it, i) { return i; }).filter(function (i) { return pedir[i].length || achico[i]; });
+  const p = [];
+  if (nuevos.length) p.push('Agregué ' + y(nuevos) + '.');
+  if (con.length) {
+    // La misma redacción que el bloque, pero solo de estos remedios ("De Artrodar: cuántas toma por día")
+    const sub = { cola: con.map(function (i) { return its[i]; }), cortoN: 2 };
+    const bullets = rcPreguntaCorta_(sub, con.map(function (i) { return achico[i] ? faltas[i] : pedir[i]; }), false).split('\n').slice(1).map(function (l) { return l.replace(/^• /, ''); });
+    const min = function (b) { return b.charAt(0).toLowerCase() + b.slice(1); };
+    if (con.length === 1 && achico[con[0]]) p.push((its.length === 1 ? 'Con eso, solo me falta ' : 'De ' + rcNom_(its[con[0]]) + ' ahora solo me falta ') + min(bullets[0]));
+    else if (con.length === 1) p.push((eranNuevos[con[0]] && nuevos.length === 1 ? 'De ese, dígame ' : 'De ' + rcNom_(its[con[0]]) + ', dígame ') + min(bullets[0]));
+    else p.push('Dígame:\n' + bullets.map(function (b) { return '• ' + b; }).join('\n') + '\n\n');
+  }
+  const otros = its.some(function (it, i) { return faltas[i].length && con.indexOf(i) < 0; });
+  if (otros) p.push(con.length ? 'Lo demás sigue igual: contésteme lo que le pregunté arriba.' : 'Lo demás sigue igual: cuando pueda, contésteme lo que le pregunté arriba.');
+  return p.join(' ').replace(/\n /g, '\n').trim();
 }
 /** Qué se le está preguntando (para no repetir la pregunta larga si una foto no cambia nada). */
 function rcPreguntaSig_(st) { return JSON.stringify([(st.cola || []).length, (st.cola || []).map(rcFaltasCorto_), st.dias === '' || st.dias == null]); }
@@ -5307,7 +5341,9 @@ function rcFotosListas_(ctx, st) {
     botText_(ctx, (pre || 'Recibí la foto.') + ' Lo demás sigue igual: cuando pueda, contésteme lo que le pregunté arriba.');
     return true;
   }
-  if ((st.cola || []).length) { st.paso = 'item'; rcSeguir_(ctx, st, pre, true); return true; }
+  // Con el bloque de preguntas ya mandado no se reenvía entero: lo que se agregó lo dice el mensaje corto ("Agregué Artrodar (4). De ese, dígame...")
+  const yaPreguntado = st.paso === 'corto' && !!st.preguntaSig;
+  if ((st.cola || []).length) { st.paso = 'item'; rcSeguir_(ctx, st, yaPreguntado ? p.filter(function (x) { return !/^En la foto veo /.test(x); }).join(' ') : pre, yaPreguntado ? 'foto' : true); return true; }
   if (st.paso === 'ind') { if (!rcPedirInd_(ctx, st, pp)) rcPedirFotos_(ctx, st, pp); return true; }
   if (st.paso === 'fotos') { rcPedirFotos_(ctx, st, pp, true); return true; }
   rcSeguir_(ctx, st, pre, true);

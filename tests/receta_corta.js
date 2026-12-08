@@ -65,7 +65,7 @@ eq(ctx.__env[0],'Bien, Natalia le va a preparar las recetas.\n\nAnoté: Amlodipi
 x=P('Listo');
 eq(x.env[0],'Revisé todo lo que mandó.\n\nMe faltan unos datos para mandarle la solicitud a Natalia (todavía no la mandé).\n\nTengo anotado este remedio:\n1. Amlodipina 5 mg\n\nDígame en un solo mensaje, escrito o en audio:\n• Cuántas toma por día, quién se lo indicó (la Dra. Angel, su médico de cabecera anterior u otro médico), si son pastillas, gotas, jarabe u otra cosa y cuántas pastillas trae la caja (o mándeme una foto de la caja).\n• Para cuántos días le quedan remedios (fíjese en el que se le termina primero).','un remedio: todo lo que falta en una línea');
 ctx.__foto.push([{droga:'Amlodipina',mg:'5 mg',forma:'comprimidos',x_caja:'30'}]);
-x=P('','m5'); eq(/^Recibí la foto de Amlodipina\.\n\nMe faltan unos datos para mandarle la solicitud a Natalia \(todavía no la mandé\)\.\n\nTengo anotado este remedio:\n1\. Amlodipina 5 mg comprimidos x30\n\n.*• Cuántas toma por día y quién se lo indicó/s.test(x.env[0]),true,'la foto completa lo de la caja y repregunta solo lo otro');
+x=P('','m5'); eq(x.env,['Recibí la foto de Amlodipina.\n\nCon eso, solo me falta cuántas toma por día y quién se lo indicó (la Dra. Angel, su médico de cabecera anterior u otro médico).'],'la foto completa lo de la caja: un mensaje corto con lo que sigue faltando, sin reenviar el bloque (1.9.423)');
 eq(ST().cortoN,1,'la foto no cuenta como otra vuelta');
 ctx.__ia.push({items:[{droga:'Amlodipina',mg:'5 mg',forma:'comprimidos',x_caja:'30',por_dia:'2',indico:'Dra. Angel'}]});
 x=P('2 por día, de la Dra.'); eq(x.env[0],'¿Para cuántos días le quedan pastillas? Fíjese en el remedio que se le termina primero.','no dijo los días: se preguntan aparte');
