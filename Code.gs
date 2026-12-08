@@ -40,7 +40,7 @@
  *   METRICAS_IA          vacía o no (por defecto, desde la 1.9.433): la tabla de preguntas repetidas muestra ejemplos reales de lo que dijo el bot | si: suma
  *                        la columna "causa probable (IA)", con una llamada a Haiku por cada una de las 4 más frecuentes (antes estaba encendida salvo "no")
  *   FICHA_OBSERVACIONES  si (por defecto): la ficha termina con "¿Quiere agregar alguna otra observación para su ficha?" | no: no se pregunta cuando
- *                   la ficha se hace por un pedido concreto (receta, orden). Falta confirmar con Nico si la Dra. usa ese campo
+ *                   la ficha se hace por un pedido concreto (receta, orden). Queda en si: casi nadie la llena, pero la Dra. la quiere si alguien agrega algo
  *   HAIKU_GUIA      si: suma la guía corta para Haiku al final del prompt del turno
  *   MODELO_<ROL>    haiku | sonnet | opus: cambia el modelo de un rol (ver modeloPara_)
  *   AUDIO_MAX_KB    tamaño máximo de un audio para transcribirlo, en KB (por defecto 1500, unos 15 minutos)
@@ -85,7 +85,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.435';
+const BOT_VERSION = '1.9.436';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3457,6 +3457,7 @@ function pasoIA_(ctx) {
     else if (d._espera === 'receta' && nuevoT !== 'receta') { const pF = pendientesList_(c).filter(function (x) { return x !== nuevoT; }); pF.push('receta'); d._espera = nuevoT; c.pendientes = JSON.stringify(recetaAlFinal_(pF)); } // la receta, al final
     else { const pF = pendientesList_(c); if (pF.indexOf(nuevoT) < 0) { pF.push(nuevoT); c.pendientes = JSON.stringify(recetaAlFinal_(pF)); } }
     c._fichaSigue = nuevoT;
+    if (nuevoT === 'receta') recetaPedidaEnFicha_(c, d, msgs); // los remedios que nombró al pedirla quedan guardados para cuando arranque la lista
     logError_(c.wa_id, 'pedido_en_ficha', nuevoT, String(r.respuesta || '').slice(0, 200));
   }
   else if (c.tramite === 'primera_vez' && nuevoT === 'receta' && cat.receta && faltantes_(cat, d, 'primera_vez').some(function (x) { return x.tramite === 'primera_vez'; })) {
@@ -3464,6 +3465,7 @@ function pasoIA_(ctx) {
     // como pañales, sí cambia de trámite enseguida, por la regla CAMBIO DE TEMA). Antes pasaba a la receta, la receta pedía
     // la ficha y el turno quedaba colgado. Sigue el turno y el pedido queda en la cola (la receta, al final).
     const pP = pendientesList_(c); if (pP.indexOf(nuevoT) < 0) { pP.push(nuevoT); c.pendientes = JSON.stringify(recetaAlFinal_(pP)); }
+    recetaPedidaEnFicha_(c, d, msgs);
     logError_(c.wa_id, 'pedido_en_ficha', nuevoT, String(r.respuesta || '').slice(0, 200));
   }
   else if (nuevoT && cat[nuevoT] && nuevoT !== c.tramite && !(cat[nuevoT] || {}).ficha) {
@@ -4331,7 +4333,16 @@ function recetaPedidaGuardar_(c, d, charla) {
   if (!/[a-záéíóúñ]{5,}/i.test(t)) return;
   const r = rcIA_(c, 'item', t, null);
   const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, t); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, t); });
-  if (its.length) d._receta_pedida = { ts: Date.now(), items: its.slice(0, 20) };
+  if (!its.length) return;
+  // Si ya había guardados (pidió la receta, pasó a la ficha y a media ficha nombra otro), se suman sin repetir: antes los nuevos pisaban a los primeros
+  const ya = d._receta_pedida && Array.isArray(d._receta_pedida.items) && Date.now() - (Number(d._receta_pedida.ts) || 0) <= RC_PEDIDA_MS ? d._receta_pedida.items : [];
+  d._receta_pedida = { ts: Date.now(), items: ya.concat(its.filter(function (x) { return !ya.some(function (y) { return rcMismo_(x, y); }); })).slice(0, 20) };
+}
+/** Pide la receta en medio de la ficha (o de la ficha del turno de primera vez), nombrando remedios (1.9.436): el pedido queda para el final, y los
+ *  remedios de ese mensaje se guardan igual que cuando la receta pasa a la ficha. Antes se perdían: al terminar la ficha el bot le pedía que los mandara
+ *  de nuevo. Se lee solo el último mensaje del paciente, para no tomar como pedido lo que contestó en la ficha. No manda ningún mensaje. */
+function recetaPedidaEnFicha_(c, d, msgs) {
+  try { const u = (msgs || []).filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(); if (u) recetaPedidaGuardar_(c, d, u.content); } catch (e) { console.error('receta pedida en ficha: ' + e); }
 }
 /** Los remedios guardados al pedir la receta que siguen valiendo (menos de 48 h). Los vencidos se borran. */
 function recetaPedida_(c) {
