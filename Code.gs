@@ -85,7 +85,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.438';
+const BOT_VERSION = '1.9.439';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2523,6 +2523,7 @@ function contexto_(c, cat) {
       .map(function (k) { const o = cat[k].campos.filter(function (f) { return f.obl; }).slice(0, 3).map(function (f) { return f.campo; }); return o.length ? k + ': ' + o.join(', ') : ''; }).filter(String);
     if (ord.length) out.push('- Cuando empiece uno de estos trámites, después del aviso del camino preguntá el primer dato de su lista que todavía no haya dicho, en este orden: ' + ord.join(' | ') + '.');
   }
+  if (!qe && d._qeQ === String(c.sesion_ts || '1')) out.push('- En esta charla ya le preguntaste si la consulta es para quien escribe o para otra persona: no lo vuelvas a preguntar con otras palabras. Si su respuesta lo dice ("para mí", "es para mi mamá"), anotá quien_escribe y seguí con el próximo dato.');
   if (qe && c.nota !== 'charla_nueva') out.push('- Quién escribe ya está cargado (' + (/^paciente/i.test(qe) ? 'el propio paciente' : qe) + '): nunca preguntes si la consulta es para usted o para otra persona.' + (t && !faltantes_(cat, d, '').length ? ' La identificación también está completa: no pidas nombre, afiliado, DNI ni correo.' : ''));
   if (!t && !falt.length && qe) out.push('- La identificación ya está completa: ya sabés quién escribe (' + (/^paciente/i.test(qe) ? 'el propio paciente' : qe) + ') y quién es el paciente. Si en esta charla ya dijo qué necesita (en este mensaje o antes, también si lo pidió antes de dar sus datos), no preguntes en qué le podés ayudar: empezá ahora ese trámite con el aviso del camino (CAMINO A LA SOLUCIÓN) y preguntá el primer dato de ESE trámite que todavía no dijo. Lo que ya dijo en su mensaje (por ejemplo la especialidad y el motivo en "una derivación al otorrino por dolor de oído") anotalo en datos sin preguntarlo ni pedir que lo confirme, y pasá al siguiente dato de la lista de ese trámite, en orden. Si no dijo para qué lo necesita, esa es la pregunta (si nombró más de un especialista, para qué necesita el primero). Nunca preguntes si la consulta es para usted o para otra persona, ni nombre, afiliado, DNI o correo.');
   if (falt.length && falt[0].tramite === ID_TRAMITE) out.push('- Todavía faltan datos de identificación: pedí SOLO el primero de la lista (' + falt[0].f.campo + ')' + (falt[1] ? '; si lo contesta en este mensaje, anotalo y pedí el siguiente (' + falt[1].f.campo + ')' : '') + ', no otro de más abajo, y no preguntes en qué le podés ayudar ni empieces el trámite hasta tenerlos todos. El nombre va siempre antes que el número de afiliado.');
@@ -3754,6 +3755,16 @@ function pasoIA_(ctx) {
       return;
     }
   }
+  // Quién escribe se pregunta UNA vez por charla (1.9.439). Caso real: la IA preguntó "¿es un turno para usted o para otra persona?", la persona contestó, y
+  // al turno siguiente salió "¿La consulta es para usted, o escribe por otra persona como familiar o cuidador?". Si ya se preguntó en esta charla (_qeQ), la
+  // IA lo vuelve a preguntar y lo que contestó la persona lo dice claro ("para mí", "es para mi mamá"), lo anota el código: así la red de abajo lo frena.
+  try {
+    const dQe = datos_(c), idQe = dQe[ID_TRAMITE] = dQe[ID_TRAMITE] || {};
+    if (respuesta && !r.listo && !r.derivar && !String(idQe.quien_escribe || '').trim() && dQe._qeQ === String(c.sesion_ts || '1') && QE_PREG_RE.test(respuesta)) {
+      const uQe = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(), qe = quienEscribeDeTexto_(uQe ? uQe.content : '');
+      if (qe) { idQe.quien_escribe = qe; c.datos = JSON.stringify(dQe); delete c._datos; logError_(c.wa_id, 'quien_escribe_codigo', qe, short_(String(uQe.content), 120)); }
+    }
+  } catch (e) { console.error('quien escribe: ' + e); }
   // Red de seguridad: la respuesta pide un dato que ya está cargado (nombre completo, número de afiliado) o que el bot nunca pide (DNI). Se rehace una vez con el modelo mayor; si sigue igual, se le saca esa parte.
   try {
     if (respuesta && !r.listo && !r.derivar && !pv && respuesta !== txt_('ficha_verif') && respuesta !== txt_('afiliado_invalido') && (pideDatoCargado_(respuesta, datos_(c), cat, c) || preguntaMedica_(respuesta))) {
@@ -3926,7 +3937,7 @@ function pasoIA_(ctx) {
   // (por ejemplo quien_escribe) y la pregunta ya es otra ("¿Cómo se llama?"), y los botones viejos volvían a aparecer.
   let campoPreg = String(r.pregunta_campo || '').trim();
   if (!campoPreg && /\bsexo\b/i.test(respuesta) && (!c.tramite || (cat[c.tramite] && cat[c.tramite].campos.some(function (f) { return f.campo === 'sexo'; })))) campoPreg = 'sexo'; // si pregunta el sexo, siempre con botones
-  if (!campoPreg && /para usted[^?]*\b(otra persona|familiar|cuidador)/i.test(respuesta) && !String((datos_(c)[ID_TRAMITE] || {}).quien_escribe || '').trim()) campoPreg = 'quien_escribe'; // "¿es para usted o escribe por otra persona?": siempre con botones aunque el modelo no lo marque
+  if (!campoPreg && QE_PREG_RE.test(respuesta) && !String((datos_(c)[ID_TRAMITE] || {}).quien_escribe || '').trim()) campoPreg = 'quien_escribe'; // "¿es para usted o escribe por otra persona?": siempre con botones aunque el modelo no lo marque
   if (!campoPreg && c.tramite && respuesta && (String(respuesta).match(/\?/g) || []).length === 1 && !r.listo && !r.derivar) { // el modelo olvidó pregunta_campo: si lo que pregunta es el próximo dato con opciones que falta, van los botones igual
     try {
       const f1 = faltantes_(cat, datos_(c), c.tramite)[0];
@@ -3938,6 +3949,9 @@ function pasoIA_(ctx) {
       }
     } catch (e) {}
   }
+  try { // queda anotado que en esta charla ya se le preguntó quién escribe (con cualquier redacción): no se repite
+    if (respuesta && QE_PREG_RE.test(respuesta)) { const dQ = datos_(c); if (!String((dQ[ID_TRAMITE] || {}).quien_escribe || '').trim() && dQ._qeQ !== String(c.sesion_ts || '1')) { dQ._qeQ = String(c.sesion_ts || '1'); c.datos = JSON.stringify(dQ); delete c._datos; } }
+  } catch (e) { console.error('quien escribe, marca: ' + e); }
   try { if (respuesta && !r.listo && !r.derivar) { const av = avanceFicha_(c, cat); if (av) respuesta = av + '\n\n' + respuesta; } } catch (e) { console.error('avance ficha: ' + e); }
   if (ctx._previo) { respuesta = ctx._previo + (respuesta ? ' || ' + respuesta : ''); ctx._previo = ''; } // el aviso de la ficha: una parte más, que se junta con la pregunta si entra
   const partesR = juntarPartes_(String(respuesta || '').split(/\s*\|\|?\s*/).map(function (x) { return x.trim(); }).filter(Boolean));
@@ -3999,6 +4013,19 @@ function juntoSesion_(d, c) {
   if (d && d._junto && String(d._junto._s || '') !== String(c.sesion_ts || '')) delete d._junto;
 }
 
+/** La pregunta de quién escribe, con cualquier redacción: "¿La consulta es para usted, o escribe por otra persona...?", "¿es un turno para usted o para otra
+ *  persona?", "¿escribe por un familiar o es para usted?". Antes se reconocía solo la primera forma y la repetición con otras palabras pasaba. */
+const QE_PREG_RE = /para usted[^?]*\b(otra persona|otro paciente|familiar|cuidador|alguien m[aá]s)|\b(otra persona|un familiar|familiar|cuidador|alguien m[aá]s)\b[^?.]*\bpara usted\b/i;
+/** Quién escribe, si el mensaje lo dice claro: 'paciente', 'familiar' o 'cuidador'; '' si no (lo lee la IA). Solo para no repetir la pregunta. */
+function quienEscribeDeTexto_(texto) {
+  const t = ' ' + norm_(String(texto || '')) + ' ';
+  if (t.length > 160) return '';
+  const fam = / (para|por|de) (mi|mis|el|la|un|una) (mama|papa|madre|padre|esposo|esposa|marido|mujer|senora|hijo|hija|hermano|hermana|tio|tia|abuelo|abuela|suegro|suegra|nieto|nieta|pareja|familiar|cunado|cunada|yerno|nuera|sobrino|sobrina|vecino|vecina|amigo|amiga) /.test(t);
+  const cuid = / (soy|como) (el |la |su )?(cuidador|cuidadora|enfermero|enfermera|acompanante) | (persona|senor|senora|paciente) (que|a quien) cuido /.test(t);
+  const yo = / para mi | soy yo | yo mismo | yo misma | es mio | para un servidor | soy (el|la) paciente | para mi persona /.test(t.replace(/ para mi (mama|papa|madre|padre|espos[oa]|marido|mujer|senora|hij[oa]|herman[oa]|ti[oa]|abuel[oa]|suegr[oa]|niet[oa]|pareja|familiar|cunad[oa]|yerno|nuera|sobrin[oa]|vecin[oa]|amig[oa]) /g, ' '));
+  if ((fam ? 1 : 0) + (cuid ? 1 : 0) + (yo ? 1 : 0) !== 1) return ''; // nada claro, o dice dos cosas: lo lee la IA
+  return fam ? 'familiar' : cuid ? 'cuidador' : 'paciente';
+}
 /** ¿La respuesta le pide al paciente un dato que ya está cargado (nombre completo, número de afiliado) o que el bot no pide nunca (DNI, si ningún trámite lo tiene como campo)? */
 /** Qué dato ya cargado pide la respuesta ('' si ninguno): el nombre del campo, para que el registro diga cuál era (antes salía vacío). */
 function pideDatoCargado_(texto, d, cat, c) {
@@ -4009,7 +4036,7 @@ function pideDatoCargado_(texto, d, cat, c) {
   if (!conDni && /\b(dni|documento|n[uú]mero de documento)\b/i.test(t)) return 'dni';
   if (String(id.nombre_apellido || '').trim() && /nombre\s+(completo|y apellido)|apellido y nombre/i.test(t) && !(id.ficha_preg && !id.ficha_chk)) return 'nombre_apellido';
   if (String(id.fecha_nacimiento || '').trim() && /fecha de nacimiento|cu[aá]ndo naci[oó]|qu[eé] d[ií]a naci/i.test(t)) return 'fecha_nacimiento';
-  if (String(id.quien_escribe || '').trim() && /para usted[^?]*\b(otra persona|familiar|cuidador)/i.test(t)) return 'quien_escribe'; // ya se sabe quién escribe
+  if (String(id.quien_escribe || '').trim() && QE_PREG_RE.test(t)) return 'quien_escribe'; // ya se sabe quién escribe
   if (d && d._dirQ && /tel[eé]fono/i.test(t) && /contacto|otro|distinto|alternativ/i.test(t)) return 'otro_telefono'; // ya se le ofreció con la dirección
   if (String(id.mail || '').trim() && /correo|mail|e-mail/i.test(t) && !/confirm/i.test(t)) return 'mail';
   if (String(id.nro_afiliado || '').replace(/\D/g, '').length >= 12 && /n[uú]mero de afiliad|nro\.? de afiliad/i.test(t) && !(id.ficha_preg && !id.ficha_chk) && !/NOMBRE_DISTINTO|FUERA_PADRON/.test(String(id.verif_afiliado || ''))) return 'nro_afiliado';
