@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.421';
+const BOT_VERSION = '1.9.422';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3651,6 +3651,8 @@ function pasoIA_(ctx) {
       Object.keys(prevF).forEach(function (k) { if (String(prevF[k] == null ? '' : prevF[k]).trim()) dE[FICHA_T][k] = prevF[k]; });
       if (fichaP.planilla) dE._ficha_planilla = 'si';
       fichaDePedido_(dE, cat); // peso, dónde vive o lo que ya contestó en el pedido o en la ficha de primera vez
+      // Los remedios que ya nombró al pedir la receta se guardan ahora: cuando termine la ficha, esos mensajes quedaron muy atrás y el bot se los volvía a pedir
+      if (t === 'receta') { try { recetaPedidaGuardar_(c, dE, msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).slice(-6).map(function (x) { return x.content; }).join('\n')); } catch (e) { console.error('receta pedida: ' + e); } }
       c.tramite = FICHA_T;
       c.datos = JSON.stringify(dE); delete c._datos;
       const pedI = t === 'receta' ? 'la receta' : 'la orden';
@@ -4275,6 +4277,27 @@ function recetaChatLista_(c, cat) {
 function rcEstado_(c) { const d = datos_(c); return d._receta || null; }
 function rcGuardar_(c, st) { const d = datos_(c); if (st) d._receta = st; else delete d._receta; c.datos = JSON.stringify(d); delete c._datos; }
 
+/** Los remedios que el paciente nombró al pedir la receta, guardados para cuando arranque la lista: datos._receta_pedida = { ts, items }.
+ *  Caso real: escribió sus 3 remedios en el primer mensaje, la receta pasó por la ficha (unos 20 mensajes) y al terminar el bot le mandó
+ *  "mándeme todo junto: fotos de las cajas o escríbame los nombres", como si no hubiera nombrado ninguno. recetaChatInicio_ lee solo los
+ *  últimos 4 mensajes y, al volver de la ficha, ni eso. Se leen con la misma IA que usa la lista (rol receta_lista) y vencen a las 48 h.
+ *  d: los datos del chat que después guarda quien llama. No manda ningún mensaje. */
+const RC_PEDIDA_MS = 48 * 3600 * 1000;
+function recetaPedidaGuardar_(c, d, charla) {
+  const t = String(charla || '').replace(/\[[^\]]*\]\s*/g, ' ').trim().slice(-1500); // sin las marcas del sistema ("[envió una foto o archivo]")
+  if (!/[a-záéíóúñ]{5,}/i.test(t)) return;
+  const r = rcIA_(c, 'item', t, null);
+  const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, t); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, t); });
+  if (its.length) d._receta_pedida = { ts: Date.now(), items: its.slice(0, 20) };
+}
+/** Los remedios guardados al pedir la receta que siguen valiendo (menos de 48 h). Los vencidos se borran. */
+function recetaPedida_(c) {
+  const d = datos_(c), p = d._receta_pedida;
+  if (!p) return [];
+  if (Date.now() - (Number(p.ts) || 0) > RC_PEDIDA_MS || !Array.isArray(p.items)) { delete d._receta_pedida; c.datos = JSON.stringify(d); delete c._datos; return []; }
+  return JSON.parse(JSON.stringify(p.items));
+}
+
 /** Primer mensaje de la lista. */
 function recetaChatInicio_(ctx, previo, charla) {
   const c = ctx.c;
@@ -4283,6 +4306,12 @@ function recetaChatInicio_(ctx, previo, charla) {
   if (charla && /[a-záéíóúñ]{5,}/i.test(charla)) {
     const r = rcIA_(c, 'item', charla, null);
     st.cola = (r.items || []).map(rcLimpio_).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga); });
+  }
+  // Lo que nombró al pedir la receta, antes de la ficha: va primero y sin repetir lo que la charla reciente ya trajo. Ya quedan en la lista, así que se borran
+  const pedida = recetaPedida_(c);
+  if (pedida.length) {
+    st.cola = pedida.concat(st.cola.filter(function (x) { return !pedida.some(function (y) { return rcMismo_(x, y); }); }));
+    const dP = datos_(c); delete dP._receta_pedida; c.datos = JSON.stringify(dP); delete c._datos;
   }
   // La solicitud anterior: se le pregunta si sigue con la misma medicación (las recetas se repiten cada 3 meses salvo cambios)
   const ant = datos_(c)._receta_ant;
@@ -5767,7 +5796,7 @@ function rcEnviar_(ctx, st, pre) {
   if (aprobar) d.receta.aprobacion_dra = 'pendiente: ' + nuevos.map(rcNom_).concat(quitados.map(function (q) { return 'dejó ' + q; })).join(', ');
   // Primera receta por el chat: todos cuentan como nuevos, pero no hay que decirle "remedios nuevos o cambios" (una paciente con la medicación de siempre contestó "no hay ningún remedio nuevo")
   d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif', 'xOpc'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
-  delete d._receta;
+  delete d._receta; delete d._receta_pedida; // la receta se manda: lo que había nombrado al pedirla ya no hace falta
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];
   (st.notas || []).forEach(function (n) { alertas.push('El paciente pidió: "' + n + '"'); });
