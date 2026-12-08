@@ -83,7 +83,7 @@ eq([R("metTipoDia_('2026-12-08', metCal_())"), R("metTipoDia_('2026-12-09', metC
   const w = R("metWhatsApp_(__ss, __d7, __d7 + 86400000 - 1)");
   eq([w.dia, w.mes], [372, 1884], 'el día y el mes hasta el 7');
   eq(w.proy, 1884 + 372 * 16 + 12 * 8, 'proyección del informe diario: por días hábiles y con feriados (antes 1884 / 7 x 31 = 8343)');
-  eq(w.proyNota, '372 por día hábil y 12 por no hábil; quedan 16 hábiles y 8 no hábiles', 'la nota dice con qué se proyectó');
+  eq(w.proyNota, '372 por día hábil (promedio de los últimos 3 días hábiles) y 12 por no hábil; quedan 16 hábiles y 8 no hábiles', 'la nota dice con qué se proyectó');
   // metricasDias: la IA también por días hábiles. Gastado en el mes hasta el 7: US$ 11; lunes 7 (hábil) US$ 2 y domingo 6 US$ 0,1
   R("__sh('IA', [['ts', 'wa', '', '', 'usd'], [" + t('01', '10:00') + ", '111', '', '', 8.9], [" + t('06', '10:00') + ", '111', '', '', 0.1], [" + t('07', '10:00') + ", '111', '', '', 2], [" + t('07', '11:00') + ", 'examen1', '', '', 50]]);");
   props.METRICAS_FECHAS = '2026-12-06, 2026-12-07';
@@ -94,6 +94,32 @@ eq([R("metTipoDia_('2026-12-08', metCal_())"), R("metTipoDia_('2026-12-09', metC
   eq(esp[6], Math.round((11 + 2 * 16 + 0.1 * 8) * 100) / 100, 'IA del mes: lo gastado (US$ 11) + US$ 2 por 16 hábiles + US$ 0,1 por 8 no hábiles (antes, 1,05 por 31 días)');
   eq(/Feriados: 2026-12-08, 2026-12-25\./.test(h7.find(r => r[0] === 'Base')[1]), true, 'la base dice qué feriados se descontaron');
   eq(h7.find(r => r[0] === '2026-12-07')[10], 2, 'la IA del día sigue siendo la del día (lo del 1 no se mezcla)');
+  props.METRICAS_FERIADOS = '';
+}
+// 1.9.441: el ritmo por día hábil sale de los últimos 3 días hábiles medidos (METRICAS_VENTANA_HABILES), no de todo el mes. El caso: del 1 al 7 de
+// diciembre, 614, 393, 267, 310 y 275 por día hábil (con el arranque adentro, el promedio del mes es 372) y 13 y 12 el fin de semana: la ventana da 284.
+{
+  const DV = "[{ f: '2026-12-01', out: 614 }, { f: '2026-12-02', out: 393 }, { f: '2026-12-03', out: 267 }, { f: '2026-12-04', out: 310 }, { f: '2026-12-05', out: 13 }, { f: '2026-12-06', out: 12 }, { f: '2026-12-07', out: 275 }]";
+  props.METRICAS_FERIADOS = '2026-12-08, 2026-12-25';
+  const PV = R("metProyectar_(" + DV + ", 1884, 0.026, 1000)"), eV = PV.esc[1];
+  eq([eV.porHabil, eV.porFinde, eV.total], [284, 13, Math.round(1884 + 284 * 16 + 12.5 * 8)], 'ventana de 3 días hábiles: 284 por día (el promedio del mes daba 372)');
+  eq([PV.esc[0].porHabil, PV.esc[2].porHabil], [267, 310], 'piso y techo: de esos 3 días');
+  eq(PV.ventana, 'promedio de los últimos 3 días hábiles', 'dice con qué ventana se proyectó');
+  props.METRICAS_VENTANA_HABILES = '5';
+  eq(R("metProyectar_(" + DV + ", 1884, 0.026, 1000).esc[1].porHabil"), 372, 'con la ventana en 5 vuelve a entrar todo el mes: 372');
+  props.METRICAS_VENTANA_HABILES = '1';
+  eq(R("metProyectar_(" + DV + ", 1884, 0.026, 1000).esc[1].porHabil"), 275, 'con la ventana en 1: el último día hábil');
+  props.METRICAS_VENTANA_HABILES = '';
+  // el día en curso está incompleto: no entra en la ventana si hay otros días hábiles
+  eq(R("metProyectar_([{ f: '2026-12-02', out: 393 }, { f: '2026-12-03', out: 267 }, { f: '2026-12-04', out: 310 }, { f: '2026-12-07', out: 275 }, { f: '2026-12-09', out: 40, parcial: true }], 1924, 0.026, 1000).esc[1].porHabil"), 284, 'el día en curso (incompleto) no baja el ritmo');
+  eq(R("metProyectar_([{ f: '2026-12-09', out: 40, parcial: true }], 1924, 0.026, 1000).esc[1].porHabil"), 40, 'si es lo único medido, se usa igual');
+  // el informe del día (metWhatsApp_) con esos mismos días: antes proyectaba con 372
+  const filasV = [H]; const diaV = (d, n) => { for (let i = 0; i < n; i++) filasV.push(msg(t(d, '10:00') + i * 1000, '111', 'out', 'bot', 'a')); };
+  [['01', 614], ['02', 393], ['03', 267], ['04', 310], ['05', 13], ['06', 12], ['07', 275]].forEach(x => diaV(x[0], x[1]));
+  ctx.__MV = filasV; R("__sh('Mensajes', __MV)");
+  const wV = R("metWhatsApp_(__ss, __d7, __d7 + 86400000 - 1)");
+  eq([wV.mes, wV.proy], [1884, Math.round(1884 + 284 * 16 + 12.5 * 8)], 'informe del día: 1884 en el mes y la proyección con 284 por día hábil');
+  eq(wV.proyNota, '284 por día hábil (promedio de los últimos 3 días hábiles) y 13 por no hábil; quedan 16 hábiles y 8 no hábiles', 'la nota lo explica');
   props.METRICAS_FERIADOS = '';
 }
 // sin fechas en la propiedad: los últimos 3 días, sin romper

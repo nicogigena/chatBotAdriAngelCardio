@@ -478,10 +478,10 @@ function metWhatsApp_(ss, desde, hasta) {
   // domingos y feriados que quedan como si fueran días hábiles, y un día hábil mueve unos 285 mensajes contra 12 de un sábado.
   try {
     const p2 = function (n) { return (n < 10 ? '0' : '') + n; }, ym = fD.slice(0, 8), dias = [];
-    for (let d = 1; d <= diaMes; d++) dias.push({ f: ym + p2(d), out: porDia[d] || 0 });
+    for (let d = 1; d <= diaMes; d++) dias.push({ f: ym + p2(d), out: porDia[d] || 0, parcial: d === diaMes && Date.now() < hasta });
     const py = metProyectar_(dias, out.mes, costo, gratis), e = py.esc[1];
     out.proy = e.total;
-    out.proyNota = e.porHabil + ' por día hábil y ' + e.porFinde + ' por no hábil; quedan ' + py.habiles + ' hábiles y ' + py.findes + ' no hábiles';
+    out.proyNota = e.porHabil + ' por día hábil (' + py.ventana + ') y ' + e.porFinde + ' por no hábil; quedan ' + py.habiles + ' hábiles y ' + py.findes + ' no hábiles';
   } catch (e) { console.error('proyección por hábiles: ' + e); out.proy = Math.round(out.mes / Math.max(1, diaMes) * diasMes); }
   return out;
 }
@@ -709,10 +709,15 @@ function metQuedan_(ult, cal) {
 /** Promedio por día hábil y por día no hábil de lo medido en dias = [{f, <campo>}]. Un medio día medido no entra en ningún promedio (no es ni una cosa ni la otra),
  *  salvo que no haya otro. Sin ningún no hábil medido, se supone MET_FINDE_FACTOR de un hábil. */
 function metRitmo_(dias, campo, cal) {
-  const H = dias.filter(function (x) { return metTipoDia_(x.f, cal) === 'habil'; }), F = dias.filter(function (x) { return metTipoDia_(x.f, cal) === 'no'; });
+  // El ritmo por día hábil sale de los últimos días hábiles medidos (METRICAS_VENTANA_HABILES, 3 por defecto), no de todo el mes (1.9.441): con los días de
+  // arranque adentro (614 y 393 mensajes) el promedio del mes daba 372 por día cuando el ritmo real ya era de unos 284. El día en curso, que está
+  // incompleto, no entra si hay otros días hábiles medidos.
+  const vent = Math.max(1, Math.round(Number(prop_('METRICAS_VENTANA_HABILES')) || 3));
+  const Ht = dias.filter(function (x) { return metTipoDia_(x.f, cal) === 'habil'; }), Hc = Ht.filter(function (x) { return !x.parcial; });
+  const H = (Hc.length ? Hc : Ht).slice(-vent), F = dias.filter(function (x) { return metTipoDia_(x.f, cal) === 'no'; });
   const prom = function (xs) { return xs.length ? xs.reduce(function (a, x) { return a + (Number(x[campo]) || 0); }, 0) / xs.length : 0; };
   const hab = H.length ? H : dias, pH = prom(hab);
-  return { hab: hab, pH: pH, pF: F.length && H.length ? prom(F) : F.length && F.length === dias.length ? prom(F) : pH * MET_FINDE_FACTOR, medidoF: F.length > 0 && H.length > 0, prom: prom(dias) };
+  return { hab: hab, vent: vent, usados: H.length, pH: pH, pF: F.length && H.length ? prom(F) : F.length && F.length === dias.length ? prom(F) : pH * MET_FINDE_FACTOR, medidoF: F.length > 0 && H.length > 0, prom: prom(dias) };
 }
 /** Proyección del mes: dias = [{f, out}] (mensajes que salieron por día), mesHasta = mensajes del mes hasta la última fecha. Cuatro escenarios para los días que quedan.
  *  Desde la 1.9.435 los feriados cuentan como no hábiles y los medios días como medio día hábil (cal, o el de las propiedades). */
@@ -725,9 +730,9 @@ function metProyectar_(dias, mesHasta, costo, gratis, cal) {
     const tot = Math.round(mesHasta + porHabil * habiles + porFinde * findes);
     return { nombre: nombre, nota: nota, porHabil: Math.round(porHabil), porFinde: Math.round(porFinde), total: tot, cobrados: Math.max(0, tot - gratis), usd: Math.round(Math.max(0, tot - gratis) * costo * 100) / 100 };
   };
-  return { habiles: habiles, findes: findes, medios: q.medios, finMes: finMes, ult: ult, cal: cal,
-    esc: [esc('Piso', 'el día hábil más bajo', mn, mn * MET_FINDE_FACTOR), esc('Esperable', rt.medidoF ? 'promedio de los días hábiles y de los no hábiles medidos' : 'promedio de hábiles; los no hábiles al ' + Math.round(MET_FINDE_FACTOR * 100) + '% (supuesto)', pH, pF),
-      esc('Techo', 'el día hábil más alto', mx, mx * MET_FINDE_FACTOR), esc('Todos los días como el promedio', 'sin separar hábiles de no hábiles (lo que hacía antes el informe diario)', rt.prom, rt.prom)] };
+  return { habiles: habiles, findes: findes, medios: q.medios, finMes: finMes, ult: ult, cal: cal, ventana: rt.usados === 1 ? 'el último día hábil medido' : 'promedio de los últimos ' + rt.usados + ' días hábiles',
+    esc: [esc('Piso', 'el día hábil más bajo de esos', mn, mn * MET_FINDE_FACTOR), esc('Esperable', rt.medidoF ? 'últimos ' + rt.usados + ' días hábiles medidos (de hasta ' + rt.vent + ') y los no hábiles medidos' : 'últimos ' + rt.usados + ' días hábiles medidos (de hasta ' + rt.vent + '); los no hábiles al ' + Math.round(MET_FINDE_FACTOR * 100) + '% (supuesto)', pH, pF),
+      esc('Techo', 'el día hábil más alto de esos', mx, mx * MET_FINDE_FACTOR), esc('Todos los días como el promedio', 'sin separar hábiles de no hábiles (lo que hacía antes el informe diario)', rt.prom, rt.prom)] };
 }
 function metricasDias() {
   const ss = ss_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), fechas = metFechasLista_(prop_('METRICAS_FECHAS'), hoy);
@@ -754,7 +759,7 @@ function metricasDias() {
     const lista = metAutonomia_(ss, desde, hasta), sin = metCuentan_(lista), bs = sin.filter(function (x) { return x.cat === 'Bot solo'; }).length, fi = lista.filter(function (x) { return x.s.t === FICHA_T; }).length;
     const wa = metWhatsApp_(ss, desde, hasta); mesHasta = wa.mes;
     filas.push([f, MET_DIAS_SEM[metDiaSem_(f)], Object.keys(was).length, pac, out.length, bot, out.length - bot, wa.dia, metUsd_(wa.dia * costo), di.length, metUsd_(usd), sin.length, bs, metPct_(bs, sin.length), fi, f === hoy ? 'día en curso, incompleto' : '']);
-    dias.push({ f: f, out: wa.dia, usd: usd });
+    dias.push({ f: f, out: wa.dia, usd: usd, parcial: f === hoy });
     tot.pac += pac; tot.out += out.length; tot.bot += bot; tot.wa += wa.dia; tot.ia += di.length; tot.usd += usd; tot.sol += sin.length; tot.bs += bs; tot.fi += fi;
   });
   const n = fechas.length;
