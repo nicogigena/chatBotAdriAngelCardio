@@ -180,7 +180,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
 - **El aviso de la ficha va con la primera pregunta (desde la 1.9.428):** al empezar un pedido que necesita ficha, el aviso (`ficha_previa*`) queda en `ctx._previo` y `botText_`, `botButtons_` y `botLista_` lo pegan adelante del próximo mensaje (`previoJuntar_`, hasta `PARTIR_BOTONES` letras). Antes eran dos mensajes seguidos. Si el turno no manda nada más, sale solo (`previoSuelto_`).
 - **Pedidos en cola (desde la 1.9.365):** al cerrar uno, el bot sigue directo con el próximo, sin "¿Seguimos con eso ahora?" (`PEDIDO_ENCADENAR` = no vuelve a preguntar con botones). Solo desde la charla del bot, no desde el hub. El aviso de avance de la ficha suma "Después seguimos con…", en el mismo mensaje.
 - **Dirección, con quién vive y otro teléfono en una sola pregunta** (`pregunta_direccion`, 1.9.363), interpretada por Sonnet.
-- **`metricasHoy`:** muestra los mensajes del día y del mes contra los 1000 gratis, y la proyección en dólares (`MSG_COSTO_USD`, `MSG_GRATIS`).
+- **`metricasHoy`:** muestra los mensajes del día y del mes contra los 1000 gratis, y la proyección en dólares (`MSG_COSTO_USD`, `MSG_GRATIS`). **La proyección es por días hábiles (desde la 1.9.435):** lo del mes, más el promedio por día hábil por los hábiles que quedan, más los no hábiles (sábados, domingos y los feriados de `METRICAS_FERIADOS`; medidos, o al 5% de un hábil, `MET_FINDE_FACTOR`). `METRICAS_MEDIO_DIA` vale medio día hábil. Lo medido: unos 285 mensajes por día hábil y 12 un sábado o domingo. `metricasDias` proyecta igual, también la IA. **Los feriados hay que cargarlos cada mes.**
 
 **Lo que falta, de más a menos ahorro**
 1. **Ficha en menos mensajes:** agrupar preguntas y pasar de 40 a unos 25.

@@ -454,7 +454,8 @@ function metricasAutonomia(dias) {
 /** Mensajes que salieron (no fallidos): el día pedido y el mes hasta ese día, leyendo solo las columnas que hacen falta (la hoja crece unas 3000 filas por día). */
 function metWhatsApp_(ss, desde, hasta) {
   const costo = Number(prop_('MSG_COSTO_USD')) || 0.026, gratis = Number(prop_('MSG_GRATIS') || 1000);
-  const f0 = new Date(desde), ini = new Date(f0.getFullYear(), f0.getMonth(), 1).getTime(), out = { dia: 0, mes: 0, proy: 0, costo: costo, gratis: gratis };
+  // El principio del mes y el día del mes salen con la zona horaria del consultorio (TZ), no con la del reloj de la máquina: la cuenta por día hábil depende de eso
+  const fD = metDia_(desde), pD = fD.split('-').map(Number), ini = Utilities.parseDate(fD.slice(0, 8) + '01 00:00', TZ, 'yyyy-MM-dd HH:mm').getTime(), out = { dia: 0, mes: 0, proy: 0, costo: costo, gratis: gratis };
   const sh = ss.getSheetByName('Mensajes');
   if (!sh || sh.getLastRow() < 2) return out;
   const last = sh.getLastRow();
@@ -465,13 +466,23 @@ function metWhatsApp_(ss, desde, hasta) {
     fila = desdeF; if (desdeF === 2) break;
   }
   if (fila > last) return out;
+  const porDia = {};
   sh.getRange(fila, 1, last - fila + 1, 8).getValues().forEach(function (r) {
     const t = tsDe_(r[0]);
     if (t < ini || t > hasta || String(r[2]) !== 'out' || String(r[7]) === 'failed') return;
     out.mes++; if (t >= desde) out.dia++;
+    const d = Math.floor((t - ini) / 86400000) + 1; porDia[d] = (porDia[d] || 0) + 1; // día del mes (en Argentina no hay cambio de hora: cada día son 24 h justas)
   });
-  const diaMes = new Date(hasta).getDate(), diasMes = new Date(f0.getFullYear(), f0.getMonth() + 1, 0).getDate();
-  out.proy = Math.round(out.mes / Math.max(1, diaMes) * diasMes);
+  const diaMes = Number(metDia_(hasta).slice(8, 10)), diasMes = new Date(Date.UTC(pD[0], pD[1], 0)).getUTCDate();
+  // Proyección por días hábiles (1.9.435). Antes era lo del mes dividido los días corridos, por los días del mes (1884 / 7 x 31): contaba los sábados,
+  // domingos y feriados que quedan como si fueran días hábiles, y un día hábil mueve unos 285 mensajes contra 12 de un sábado.
+  try {
+    const p2 = function (n) { return (n < 10 ? '0' : '') + n; }, ym = fD.slice(0, 8), dias = [];
+    for (let d = 1; d <= diaMes; d++) dias.push({ f: ym + p2(d), out: porDia[d] || 0 });
+    const py = metProyectar_(dias, out.mes, costo, gratis), e = py.esc[1];
+    out.proy = e.total;
+    out.proyNota = e.porHabil + ' por día hábil y ' + e.porFinde + ' por no hábil; quedan ' + py.habiles + ' hábiles y ' + py.findes + ' no hábiles';
+  } catch (e) { console.error('proyección por hábiles: ' + e); out.proy = Math.round(out.mes / Math.max(1, diaMes) * diasMes); }
   return out;
 }
 function metricasHoy() {
@@ -505,7 +516,7 @@ function metricasHoy() {
     filas.push(['WhatsApp (lo que cobra Meta)', 'mensajes', 'US$', 'nota']);
     filas.push(['Salieron hoy (entregados)', wa.dia, metUsd_(wa.dia * wa.costo), 'si ya se pasaron los ' + wa.gratis + ' gratis del mes']);
     filas.push(['En el mes, hasta hoy', wa.mes, metUsd_(Math.max(0, wa.mes - wa.gratis) * wa.costo), wa.mes > wa.gratis ? (wa.mes - wa.gratis) + ' cobrados' : 'quedan ' + (wa.gratis - wa.mes) + ' gratis']);
-    filas.push(['Proyección del mes', wa.proy, metUsd_(Math.max(0, wa.proy - wa.gratis) * wa.costo), 'al ritmo del mes hasta hoy, a US$ ' + wa.costo + ' cada uno']);
+    filas.push(['Proyección del mes', wa.proy, metUsd_(Math.max(0, wa.proy - wa.gratis) * wa.costo), (wa.proyNota || 'al ritmo del mes hasta hoy') + ', a US$ ' + wa.costo + ' cada uno']);
   } catch (e) { console.error('metricas whatsapp: ' + e); }
   // 3. Quién ayudó
   const q = {}; lista.forEach(function (x) { Object.keys(x.quienes).forEach(function (k) { q[k] = (q[k] || 0) + x.quienes[k]; }); });
@@ -647,7 +658,9 @@ function metRepetidas_(err, conIA, nombres) {
  * Una fila por día y una proyección del mes con lo que midió ese período. Las fechas salen de METRICAS_FECHAS ("2026-12-02, 2026-12-03, 2026-12-04",
  * separadas por coma, espacio o punto y coma); vacío = los últimos 3 días contando hoy. Hasta 14 días. Resultado en la hoja Metricas_dias.
  * Antes había que correr metricasHoy día por día cambiando METRICAS_FECHA y pegar los resultados a mano para proyectar. */
-const MET_FINDE_FACTOR = 0.33; // sin ningún fin de semana en las fechas elegidas: se supone un tercio de un día hábil (el consultorio atiende de lunes a viernes)
+// Sin ningún día no hábil en las fechas medidas, se supone el 5% de un día hábil. Antes era un tercio (0,33): lo medido en diciembre de 2026 fue unos 285
+// mensajes por día hábil y 12 un sábado o domingo, cerca del 4%. Con un tercio, la proyección del mes daba de más.
+const MET_FINDE_FACTOR = 0.05;
 const MET_DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function metDiaSem_(f) { const p = f.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay(); }
 function metFechasLista_(txt, hoy) {
@@ -661,23 +674,55 @@ function metFechasLista_(txt, hoy) {
   if (!out.length) { const p = hoy.split('-').map(Number); for (let i = 2; i >= 0; i--) out.push(new Date(Date.UTC(p[0], p[1] - 1, p[2] - i)).toISOString().slice(0, 10)); }
   return out.sort().slice(-14);
 }
-/** Proyección del mes: dias = [{f, out}] (mensajes que salieron por día), mesHasta = mensajes del mes hasta la última fecha. Cuatro escenarios para los días que quedan. */
-function metProyectar_(dias, mesHasta, costo, gratis) {
-  const ult = dias[dias.length - 1].f, p = ult.split('-').map(Number), finMes = new Date(Date.UTC(p[0], p[1], 0)).getUTCDate();
-  let habiles = 0, findes = 0;
-  for (let d = p[2] + 1; d <= finMes; d++) { const w = new Date(Date.UTC(p[0], p[1] - 1, d)).getUTCDay(); if (w === 0 || w === 6) findes++; else habiles++; }
-  const esFinde = function (x) { const w = metDiaSem_(x.f); return w === 0 || w === 6; };
-  const H = dias.filter(function (x) { return !esFinde(x); }), F = dias.filter(esFinde);
-  const prom = function (xs) { return xs.length ? xs.reduce(function (a, x) { return a + x.out; }, 0) / xs.length : 0; };
-  const pH = prom(H.length ? H : dias), pF = F.length ? prom(F) : pH * MET_FINDE_FACTOR;
-  const hab = H.length ? H : dias, mn = Math.min.apply(null, hab.map(function (x) { return x.out; })), mx = Math.max.apply(null, hab.map(function (x) { return x.out; }));
+/** Fechas yyyy-MM-dd de una propiedad (separadas por coma, espacio o punto y coma), como un mapa. Una fecha sola Sheets la convierte en celda de fecha. */
+function metFechasProp_(v) {
+  const out = {};
+  String(v instanceof Date ? metDia_(v) : (v || '')).split(/[,;\s]+/).forEach(function (x) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x)) return;
+    const p = x.split('-').map(Number);
+    if (new Date(Date.UTC(p[0], p[1] - 1, p[2])).toISOString().slice(0, 10) === x) out[x] = 1;
+  });
+  return out;
+}
+/** El calendario de la proyección: METRICAS_FERIADOS (no se atiende: cuentan como un sábado) y METRICAS_MEDIO_DIA (valen medio día hábil, como el 24 y el 31 de diciembre). */
+function metCal_() {
+  let fer = {}, medio = {};
+  try { fer = metFechasProp_(prop_('METRICAS_FERIADOS')); medio = metFechasProp_(prop_('METRICAS_MEDIO_DIA')); } catch (e) {}
+  return { fer: fer, medio: medio };
+}
+/** 'no' (sábado, domingo o feriado), 'medio' (medio día) o 'habil'. */
+function metTipoDia_(f, cal) { const w = metDiaSem_(f); return w === 0 || w === 6 || (cal && cal.fer[f]) ? 'no' : (cal && cal.medio[f]) ? 'medio' : 'habil'; }
+/** Lo que queda del mes después de la fecha ult: días hábiles (un medio día cuenta 0,5), no hábiles y medios días. */
+function metQuedan_(ult, cal) {
+  const p = ult.split('-').map(Number), finMes = new Date(Date.UTC(p[0], p[1], 0)).getUTCDate(), o = { habiles: 0, findes: 0, medios: 0, finMes: finMes };
+  for (let d = p[2] + 1; d <= finMes; d++) {
+    const t = metTipoDia_(p[0] + '-' + (p[1] < 10 ? '0' : '') + p[1] + '-' + (d < 10 ? '0' : '') + d, cal);
+    if (t === 'no') o.findes++; else if (t === 'medio') { o.medios++; o.habiles += 0.5; } else o.habiles++;
+  }
+  return o;
+}
+/** Promedio por día hábil y por día no hábil de lo medido en dias = [{f, <campo>}]. Un medio día medido no entra en ningún promedio (no es ni una cosa ni la otra),
+ *  salvo que no haya otro. Sin ningún no hábil medido, se supone MET_FINDE_FACTOR de un hábil. */
+function metRitmo_(dias, campo, cal) {
+  const H = dias.filter(function (x) { return metTipoDia_(x.f, cal) === 'habil'; }), F = dias.filter(function (x) { return metTipoDia_(x.f, cal) === 'no'; });
+  const prom = function (xs) { return xs.length ? xs.reduce(function (a, x) { return a + (Number(x[campo]) || 0); }, 0) / xs.length : 0; };
+  const hab = H.length ? H : dias, pH = prom(hab);
+  return { hab: hab, pH: pH, pF: F.length && H.length ? prom(F) : F.length && F.length === dias.length ? prom(F) : pH * MET_FINDE_FACTOR, medidoF: F.length > 0 && H.length > 0, prom: prom(dias) };
+}
+/** Proyección del mes: dias = [{f, out}] (mensajes que salieron por día), mesHasta = mensajes del mes hasta la última fecha. Cuatro escenarios para los días que quedan.
+ *  Desde la 1.9.435 los feriados cuentan como no hábiles y los medios días como medio día hábil (cal, o el de las propiedades). */
+function metProyectar_(dias, mesHasta, costo, gratis, cal) {
+  cal = cal || metCal_();
+  const ult = dias[dias.length - 1].f, q = metQuedan_(ult, cal), finMes = q.finMes, habiles = q.habiles, findes = q.findes;
+  const rt = metRitmo_(dias, 'out', cal), pH = rt.pH, pF = rt.pF;
+  const hab = rt.hab, mn = Math.min.apply(null, hab.map(function (x) { return x.out; })), mx = Math.max.apply(null, hab.map(function (x) { return x.out; }));
   const esc = function (nombre, nota, porHabil, porFinde) {
     const tot = Math.round(mesHasta + porHabil * habiles + porFinde * findes);
     return { nombre: nombre, nota: nota, porHabil: Math.round(porHabil), porFinde: Math.round(porFinde), total: tot, cobrados: Math.max(0, tot - gratis), usd: Math.round(Math.max(0, tot - gratis) * costo * 100) / 100 };
   };
-  return { habiles: habiles, findes: findes, finMes: finMes, ult: ult,
-    esc: [esc('Piso', 'el día hábil más bajo', mn, mn * MET_FINDE_FACTOR), esc('Esperable', F.length ? 'promedio de hábiles y de fines de semana medidos' : 'promedio de hábiles; fines de semana a un tercio (supuesto)', pH, pF),
-      esc('Techo', 'el día hábil más alto', mx, mx * MET_FINDE_FACTOR), esc('Todos los días como el promedio', 'lo que hace la proyección del informe diario', prom(dias), prom(dias))] };
+  return { habiles: habiles, findes: findes, medios: q.medios, finMes: finMes, ult: ult, cal: cal,
+    esc: [esc('Piso', 'el día hábil más bajo', mn, mn * MET_FINDE_FACTOR), esc('Esperable', rt.medidoF ? 'promedio de los días hábiles y de los no hábiles medidos' : 'promedio de hábiles; los no hábiles al ' + Math.round(MET_FINDE_FACTOR * 100) + '% (supuesto)', pH, pF),
+      esc('Techo', 'el día hábil más alto', mx, mx * MET_FINDE_FACTOR), esc('Todos los días como el promedio', 'sin separar hábiles de no hábiles (lo que hacía antes el informe diario)', rt.prom, rt.prom)] };
 }
 function metricasDias() {
   const ss = ss_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), fechas = metFechasLista_(prop_('METRICAS_FECHAS'), hoy);
@@ -686,7 +731,11 @@ function metricasDias() {
   const t0 = Utilities.parseDate(fechas[0] + ' 00:00', TZ, 'yyyy-MM-dd HH:mm').getTime();
   // Mensajes e IA se leen una sola vez para todo el período y se reparten por día
   const msgs = metLeer_(ss, 'Mensajes', 13, function (r) { return Number(r[0]) >= t0 && r[12] !== 'si' && excl.indexOf(String(r[1]).replace(/\D/g, '')) < 0 && String(r[11]) !== 'en_espera'; }, t0);
-  const ia = metLeer_(ss, 'IA', 12, function (r) { return Number(r[0]) >= t0 && metIaReal_(r[1]); }, t0);
+  // La IA se lee desde el principio del mes de la última fecha (o desde la primera fecha, si es anterior): hace falta lo gastado en el mes para proyectarlo
+  const iniMes = Utilities.parseDate(fechas[fechas.length - 1].slice(0, 8) + '01 00:00', TZ, 'yyyy-MM-dd HH:mm').getTime();
+  const finUlt = Utilities.parseDate(fechas[fechas.length - 1] + ' 00:00', TZ, 'yyyy-MM-dd HH:mm').getTime() + 86400000 - 1, tIA = Math.min(t0, iniMes);
+  const ia = metLeer_(ss, 'IA', 12, function (r) { return Number(r[0]) >= tIA && metIaReal_(r[1]); }, tIA);
+  const iaMes = ia.reduce(function (a, r) { const t = Number(r[0]); return a + (t >= iniMes && t <= finUlt ? Number(r[4]) || 0 : 0); }, 0);
   const filas = [['Informe de ' + fechas.length + ' días', 'armado ' + metFecha_(Date.now())], [],
     ['Día', 'semana', 'chats', 'mensajes de pacientes', 'salieron', 'del bot', 'del equipo', 'WhatsApp entregados', 'WhatsApp US$ (si ya pasaron los gratis)', 'llamadas IA', 'IA US$', 'solicitudes (sin ficha)', 'bot solo', '% bot solo', 'fichas', 'nota']];
   const dias = [], tot = { pac: 0, out: 0, wa: 0, ia: 0, usd: 0, sol: 0, bs: 0, fi: 0, bot: 0 };
@@ -700,7 +749,7 @@ function metricasDias() {
     const lista = metAutonomia_(ss, desde, hasta), sin = metCuentan_(lista), bs = sin.filter(function (x) { return x.cat === 'Bot solo'; }).length, fi = lista.filter(function (x) { return x.s.t === FICHA_T; }).length;
     const wa = metWhatsApp_(ss, desde, hasta); mesHasta = wa.mes;
     filas.push([f, MET_DIAS_SEM[metDiaSem_(f)], Object.keys(was).length, pac, out.length, bot, out.length - bot, wa.dia, metUsd_(wa.dia * costo), di.length, metUsd_(usd), sin.length, bs, metPct_(bs, sin.length), fi, f === hoy ? 'día en curso, incompleto' : '']);
-    dias.push({ f: f, out: wa.dia });
+    dias.push({ f: f, out: wa.dia, usd: usd });
     tot.pac += pac; tot.out += out.length; tot.bot += bot; tot.wa += wa.dia; tot.ia += di.length; tot.usd += usd; tot.sol += sin.length; tot.bs += bs; tot.fi += fi;
   });
   const n = fechas.length;
@@ -708,12 +757,15 @@ function metricasDias() {
   filas.push(['Promedio por día', '', '', Math.round(tot.pac / n), Math.round(tot.out / n), Math.round(tot.bot / n), Math.round((tot.out - tot.bot) / n), Math.round(tot.wa / n), metUsd_(tot.wa * costo / n), Math.round(tot.ia / n), metUsd_(tot.usd / n), Math.round(tot.sol / n * 10) / 10, '', '', Math.round(tot.fi / n * 10) / 10, '']);
   filas.push([]);
   if (dias.length) {
-    const py = metProyectar_(dias, mesHasta, costo, gratis), usdIaMes = Math.round(tot.usd / n * py.finMes * 100) / 100;
-    filas.push(['Proyección del mes', 'mensajes por día hábil', 'por día de fin de semana', 'mensajes del mes', 'cobrados', 'WhatsApp US$', 'IA US$ (a ' + py.finMes + ' días)', 'total US$', 'supuesto']);
+    // La IA se proyecta igual que los mensajes (1.9.435): lo gastado en el mes, más el promedio por día hábil por los hábiles que quedan, más los no hábiles
+    // (medidos, o al 5%). Antes era el promedio de las fechas elegidas por los 31 días del mes, con sábados, domingos y feriados como hábiles.
+    const py = metProyectar_(dias, mesHasta, costo, gratis), rIA = metRitmo_(dias, 'usd', py.cal), usdIaMes = Math.round((iaMes + rIA.pH * py.habiles + rIA.pF * py.findes) * 100) / 100;
+    filas.push(['Proyección del mes', 'mensajes por día hábil', 'por día no hábil', 'mensajes del mes', 'cobrados', 'WhatsApp US$', 'IA US$ (del mes)', 'total US$', 'supuesto']);
     py.esc.forEach(function (e) { filas.push([e.nombre, e.porHabil, e.porFinde, e.total, e.cobrados, e.usd, usdIaMes, Math.round((e.usd + usdIaMes) * 100) / 100, e.nota]); });
     filas.push([]);
-    filas.push(['Base', 'En el mes hasta el ' + py.ult + ': ' + mesHasta + ' mensajes. Quedan ' + py.habiles + ' días hábiles y ' + py.findes + ' de fin de semana. Los feriados no se descuentan. WhatsApp: US$ ' + costo + ' cada uno después de ' + gratis + ' gratis.']);
-    filas.push(['', 'Los primeros días del mes pesan por el arranque (fichas); si el período incluye ese pico, el "Esperable" queda alto. La IA es el gasto de las fechas elegidas por día, a todo el mes.']);
+    filas.push(['Base', 'En el mes hasta el ' + py.ult + ': ' + mesHasta + ' mensajes. Quedan ' + py.habiles + ' días hábiles' + (py.medios ? ' (' + py.medios + ' medio día, que vale la mitad)' : '') + ' y ' + py.findes + ' no hábiles (sábados, domingos y feriados). ' +
+      (Object.keys(py.cal.fer).length ? 'Feriados: ' + Object.keys(py.cal.fer).sort().join(', ') + '.' : 'Sin feriados cargados (propiedad METRICAS_FERIADOS).') + ' WhatsApp: US$ ' + costo + ' cada uno después de ' + gratis + ' gratis.']);
+    filas.push(['', 'Los primeros días del mes pesan por el arranque (fichas); si el período incluye ese pico, el "Esperable" queda alto. La IA: US$ ' + metUsd_(iaMes) + ' gastados en el mes hasta esa fecha, más US$ ' + metUsd_(rIA.pH) + ' por día hábil y US$ ' + metUsd_(rIA.pF) + ' por no hábil en lo que queda.']);
   }
   metEscribir_(ss, 'Metricas_dias', filas);
   Logger.log('Listo: hoja Metricas_dias (' + fechas.join(', ') + ').');

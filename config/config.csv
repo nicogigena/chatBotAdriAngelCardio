@@ -17,6 +17,8 @@ METRICAS,si,
 METRICAS_DIAS,2,
 METRICAS_FECHA,2026-12-03,
 METRICAS_FECHAS,,
+METRICAS_FERIADOS,"2026-12-08, 2026-12-25",feriados para la proyección del mes (cuentan como un sábado)
+METRICAS_MEDIO_DIA,,"días que valen medio día hábil (ej.: 2026-12-24, 2026-12-31)"
 METRICAS_EXCLUIR_WA,<teléfono>,
 MODO_PRUEBA,no,
 NOTIFY_EMAIL,<mail de Nico>,
