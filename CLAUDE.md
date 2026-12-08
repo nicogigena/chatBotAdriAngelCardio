@@ -278,6 +278,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
   - **Primer día:** 60% bot solo (75% sin contar recetas).
   - **Recetas:** el punto flojo, solo 3 de 10 sin ayuda.
   - **Automática (sale de la ficha), desde la 1.9.434:** la derivación a especialista sin ningún mensaje (la genera el bot al cerrar la ficha) va aparte, fuera del porcentaje y del promedio de mensajes (`MET_AUTO`, `metCuentan_`). Antes contaba como "Bot solo" con 0 mensajes.
+- **Pedidos de turno sin cerrar (desde la 1.9.445, `metricasSinCerrar`):** arma la hoja `Metricas_sin_cerrar` con los chats que tienen un turno (primera vez o control) en curso, o la ficha que se llena para ese turno (`_espera`), y se movieron en el día (o el de `METRICAS_FECHA`): paciente, teléfono, trámite, quién lo tiene, última frase del paciente, quién habló último y hace cuánto. Primero los que esperan respuesta nuestra. Con `METRICAS_SIN_CERRAR_MAIL` = si (por defecto no) le manda la lista a Pablo por mail (Brevo, nunca WhatsApp); sin pedidos a medias no manda nada. Necesita un disparador diario propio, al final del día.
 - **Fechas en las hojas:** Sheets devuelve `Date`, no texto, así que hay que usar `metDia_`. Un filtro por fecha falló por eso.
 
 ---

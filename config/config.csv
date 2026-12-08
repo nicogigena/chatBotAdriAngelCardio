@@ -20,6 +20,7 @@ METRICAS_FECHAS,,
 METRICAS_FERIADOS,"2026-12-08, 2026-12-25",feriados para la proyección del mes (cuentan como un sábado)
 METRICAS_MEDIO_DIA,,"días que valen medio día hábil (ej.: 2026-12-24, 2026-12-31)"
 AFILIADO_ESPERA,si,"si = después de mostrar el número de afiliado leído de la foto, espera la confirmación del paciente antes de seguir; no = sigue sin esperar"
+METRICAS_SIN_CERRAR_MAIL,no,"si = metricasSinCerrar le manda a Pablo por mail la lista de turnos a medio pedir del día; no = solo arma la hoja Metricas_sin_cerrar"
 METRICAS_VENTANA_HABILES,3,cuántos de los últimos días hábiles medidos se promedian para proyectar el mes
 METRICAS_EXCLUIR_WA,<teléfono>,
 MODO_PRUEBA,no,

@@ -780,3 +780,76 @@ function metricasDias() {
   metEscribir_(ss, 'Metricas_dias', filas);
   Logger.log('Listo: hoja Metricas_dias (' + fechas.join(', ') + ').');
 }
+
+/* ===================== Pedidos de turno sin cerrar (1.9.445) =====================
+ * Los chats que tienen un turno (primera vez o control) en curso y no llegaron a la solicitud: el paciente dejó de contestar, se trabó en una
+ * pregunta o el bot lo pasó al equipo sin terminar. Antes no había forma de verlos: en el hub son un chat más y a Pablo no le llega nada hasta
+ * que la solicitud se cierra. metricasSinCerrar arma la hoja Metricas_sin_cerrar con los del día (o el de METRICAS_FECHA) y, con
+ * METRICAS_SIN_CERRAR_MAIL = si, le manda la lista a Pablo por mail (Brevo). Nunca por WhatsApp: no suma mensajes.
+ * Pensado para correr una vez al final del día, con un disparador diario.
+ */
+/** "35 min", "2 h 15 min", "1 día 3 h". */
+function metHace_(ms) {
+  const m = Math.max(0, Math.round((Number(ms) || 0) / 60000));
+  if (m < 60) return m + ' min';
+  if (m < 1440) return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d + (d === 1 ? ' día' : ' días') + (h ? ' ' + h + ' h' : '');
+}
+/** Los chats con un turno en curso que se movieron entre desde y hasta. Cada uno: { wa, nombre, tramite, tiene, frase, ultimo, ts }. */
+function metSinCerrar_(ss, desde, hasta) {
+  const sh = ss.getSheetByName('Chats');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const excl = String(prop_('METRICAS_EXCLUIR_WA') || '').split(/[,;\s]+/).map(function (x) { return x.replace(/\D/g, ''); }).filter(String);
+  const I = function (k) { return H_CHAT.indexOf(k); }, por = {};
+  sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(H_CHAT.length, sh.getLastColumn())).getValues().forEach(function (r) {
+    const wa = String(r[0]).replace(/\D/g, ''), t = String(r[I('tramite')] || '');
+    if (!wa || excl.indexOf(wa) >= 0) return;
+    let d = {}; try { d = JSON.parse(String(r[I('datos')] || '{}')) || {}; } catch (e) {}
+    // el turno en curso, o la ficha que se está llenando para ese turno (el pedido queda en _espera)
+    const turno = esTurno_(t) ? t : (t === FICHA_T && esTurno_(String(d._espera || '')) ? String(d._espera) : '');
+    if (!turno) return;
+    const mov = Math.max(Number(r[I('ultimo_ts')]) || 0, Number(r[I('ultimo_in_ts')]) || 0);
+    if (mov < desde || mov > hasta) return;
+    por[wa] = { wa: wa, nombre: String((d[ID_TRAMITE] || {}).nombre_apellido || r[I('nombre')] || '').trim(), tramite: etiquetaTramite_(turno) + (t === FICHA_T ? ' (llenando la ficha)' : ''),
+      tiene: String(r[I('estado')]) === 'humano' ? 'el equipo' : 'el bot', frase: '', ultimo: '', ts: mov, _txt: String(r[I('ultimo_texto')] || '') };
+  });
+  if (!Object.keys(por).length) return [];
+  // La última frase del paciente y quién habló último salen de Mensajes (la hoja Chats solo guarda el último texto, sea de quien sea)
+  metLeer_(ss, 'Mensajes', 13, function (r) { const t = Number(r[0]); return t >= desde && t <= hasta && r[12] !== 'si' && !!por[String(r[1]).replace(/\D/g, '')]; }, desde).forEach(function (r) {
+    if (String(r[11]) === 'en_espera') return; // quedó en cola, no salió
+    const o = por[String(r[1]).replace(/\D/g, '')], tx = String(r[5] || '').trim();
+    if (String(r[2]) === 'in') { o.frase = tx || '[' + (String(r[4]) || 'mensaje') + ']'; o.ultimo = 'el paciente'; }
+    else o.ultimo = /^bot$/i.test(String(r[3])) ? 'el bot' : (String(r[3]) || 'el equipo');
+    o.ts = Number(r[0]) || o.ts;
+  });
+  // primero los que esperan una respuesta nuestra (habló el paciente), y dentro de cada grupo el que más tiempo lleva
+  return Object.keys(por).map(function (k) { const o = por[k]; if (!o.ultimo) o.ultimo = '(sin mensajes en el día)'; if (!o.frase) o.frase = o.ultimo === 'el paciente' ? o._txt : ''; delete o._txt; return o; })
+    .sort(function (a, b) { return (a.ultimo === 'el paciente' ? 0 : 1) - (b.ultimo === 'el paciente' ? 0 : 1) || a.ts - b.ts; });
+}
+function metricasSinCerrar() {
+  if (typeof EX_SIN_ESCRIBIR !== 'undefined' && EX_SIN_ESCRIBIR) return; // durante los exámenes no se escribe ni se manda nada
+  const ss = ss_(), fP = String(prop_('METRICAS_FECHA') || '').trim(), f = fP || Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const desde = Utilities.parseDate(f + ' 00:00', TZ, 'yyyy-MM-dd HH:mm').getTime(), hasta = desde + 86400000 - 1, ahora = Math.min(Date.now(), hasta);
+  const lista = metSinCerrar_(ss, desde, hasta);
+  const filas = [['Pedidos de turno sin cerrar del ' + f, '', 'armado ' + metFecha_(Date.now())], [],
+    ['Paciente', 'Teléfono', 'Trámite', 'Lo tiene', 'Última frase del paciente', 'Quién habló último', 'Hace cuánto']];
+  // el nombre y la frase los escribió el paciente: con sinFormula_, para que un "=..." no quede como fórmula
+  lista.forEach(function (o) { filas.push([sinFormula_(o.nombre || '(sin nombre)'), "'+" + o.wa, o.tramite, o.tiene, sinFormula_(short_(o.frase, 200)), o.ultimo, metHace_(ahora - o.ts)]); });
+  if (!lista.length) filas.push(['Ninguno: no hay turnos a medio pedir con movimiento en el día.']);
+  metEscribir_(ss, 'Metricas_sin_cerrar', filas);
+  let mando = false;
+  if (lista.length && /^si/i.test(String(prop_('METRICAS_SIN_CERRAR_MAIL') || 'no').trim())) {
+    const hub = prop_('HUB_URL'), E = function (x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    const link = function (o) { return hub ? linkHub_(hub, o.wa, 'Pablo') : 'https://wa.me/' + o.wa; };
+    const intro = 'Estos pacientes empezaron a pedir un turno hoy y no terminaron. Arriba van los que escribieron último y están esperando una respuesta.';
+    const cuerpo = [intro, ''].concat(lista.map(function (o) { return '- ' + (o.nombre || '(sin nombre)') + ' (+' + o.wa + '), ' + o.tramite + '. Lo tiene ' + o.tiene + '. Habló último ' + o.ultimo + ', hace ' + metHace_(ahora - o.ts) + (o.frase ? '. Lo último que dijo: "' + short_(o.frase, 200) + '"' : '') + '\n  ' + link(o); })).join('\n');
+    const td = 'padding:6px 10px;border-bottom:1px solid #e5e7eb;vertical-align:top;font-size:13px;color:#111827';
+    const html = '<div style="font-family:Arial,Helvetica,sans-serif"><p style="font-size:14px;color:#111827">' + E(intro) + '</p><table style="border-collapse:collapse">' +
+      '<tr>' + ['Paciente', 'Trámite', 'Lo tiene', 'Lo último que dijo', 'Habló último', 'Hace'].map(function (h) { return '<th style="padding:6px 10px;text-align:left;font-size:11px;color:#6b7280;border-bottom:2px solid #e5e7eb">' + h + '</th>'; }).join('') + '</tr>' +
+      lista.map(function (o) { return '<tr><td style="' + td + '"><a href="' + E(link(o)) + '">' + E(o.nombre || '(sin nombre)') + '</a><br><span style="color:#6b7280">+' + E(o.wa) + '</span></td><td style="' + td + '">' + E(o.tramite) + '</td><td style="' + td + '">' + E(o.tiene) + '</td><td style="' + td + '">' + E(short_(o.frase, 200)) + '</td><td style="' + td + '">' + E(o.ultimo) + '</td><td style="' + td + '">' + E(metHace_(ahora - o.ts)) + '</td></tr>'; }).join('') + '</table></div>';
+    mail_(prop_('MAIL_PABLO') || notifyTo_(), 'Pedidos de turno sin cerrar (' + lista.length + ') - ' + f, cuerpo, html);
+    mando = true;
+  }
+  Logger.log('Listo: hoja Metricas_sin_cerrar (' + lista.length + ' del ' + f + ')' + (mando ? ', con mail a Pablo.' : ', sin mail (METRICAS_SIN_CERRAR_MAIL = si lo manda).'));
+}
