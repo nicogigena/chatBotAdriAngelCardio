@@ -42,4 +42,8 @@ eq(f.some(x=>x[1]===iRep+1&&x[2]===2&&x[3]===1+datos&&x[4]===4&&x[5]==='0'),true
 eq(f.every(x=>x[1]+x[3]-1<iDet+1||x[1]>iDet+1+2),true,'el detalle no se toca: su columna B es la hora');
 eq(f.length,2,'dos formatos: avisos y preguntas repetidas');
 eq(v.slice(iDet+1,iDet+4).map(r=>[r[1],r[2],r[3],r[4],r[6]]),[["'04/12 09:05",'Ana Prueba',"'+5491100000001",'motivo','se frenó'],["'04/12 11:15",'Carla Ejemplo',"'+5491100000003",'ya cargado: dni','sin dato'],["'04/12 12:40",'Carla Ejemplo',"'+5491100000003",'cuántas toma por día','le llegó']],'el detalle, con el nombre de la hoja Chats');
+// 1.9.433: METRICAS_IA apagada por defecto: el informe del día no llama a la IA, y la columna G trae lo que dijo el bot
+eq(R('__ia'),0,'metricasHoy no gasta en IA si METRICAS_IA no está en si');
+eq([v[iRep][6],v[iRep].length>7?v[iRep][7]:''],['ejemplos de lo que dijo el bot (hasta 2)',''],'ejemplos en lugar de la causa');
+eq(v.find(r=>r[0]==='ficha / trámite: motivo')[6],'¿Para qué necesita ver al otorrino?','el ejemplo real');
 console.log('metricas_hoy_repetidas: '+ok+' ok, '+fail+' fallas'); process.exit(fail?1:0);

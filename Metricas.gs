@@ -546,8 +546,9 @@ function metricasHoy() {
 /* ===================== Preguntas repetidas (1.9.387) ===================== */
 /** Qué se le volvió a preguntar al paciente, por dato de la ficha o de un trámite y por dato de cada remedio, con la cantidad, cuántas se frenaron,
  *  cuántas le llegaron y a cuántos pacientes. Sale de los registros de la hoja Errores (pregunta_anotado, pregunta_anotado_frenada/_salio,
- *  pide_dato_cargado, receta_repregunta, receta_no_dijo). Con conIA, Haiku dice en una línea la causa probable de las 4 más frecuentes
- *  (propiedad METRICAS_IA = no para apagarlo). err: filas de la hoja Errores [fecha, wa, origen, código, detalle]. */
+ *  pide_dato_cargado, receta_repregunta, receta_no_dijo). Cada fila trae hasta 2 ejemplos reales de lo que dijo el bot (en recetas, por qué se
+ *  repreguntó). Solo con METRICAS_IA = si (apagada por defecto desde la 1.9.433) y conIA, Haiku suma en otra columna la causa probable de las 4 más
+ *  frecuentes: la causa era una suposición de la IA sobre un par de frases, y los ejemplos dicen más y no gastan. err: filas de la hoja Errores [fecha, wa, origen, código, detalle]. */
 const MET_REP_ORIGEN = /^(pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo)/; // los registros de Errores que son preguntas repetidas
 const MET_RC_DATO = { por_dia: 'cuántas toma por día', indico: 'quién lo indicó', mg: 'los miligramos', forma: 'la forma (pastillas, gotas...)', x_caja: 'cuántas trae la caja', cajas: 'cuántas cajas por mes' };
 /** Nombre del paciente (identificacion.nombre_apellido de sus datos) por teléfono, de la hoja Chats: para el detalle de las preguntas repetidas.
@@ -574,7 +575,7 @@ function metFmtRepetidas_(ss, hoja, donde) {
 }
 function metRepetidas_(err, conIA, nombres) {
   const G = {};
-  const g = function (k) { return G[k] = G[k] || { det: 0, fren: 0, salio: 0, pac: {}, ej: [], rem: {} }; };
+  const g = function (k) { return G[k] = G[k] || { det: 0, fren: 0, salio: 0, pac: {}, ej: [], rem: {}, porQue: {} }; };
   // Detalle, una fila por pregunta repetida (1.9.430): antes el teléfono se guardaba para contar pacientes y se imprimía solo la cantidad,
   // así que para ver un caso había que buscarlo a mano en la hoja Errores. La frenada o la salida de una pregunta de la ficha viene en un registro
   // aparte, justo después: se le pone a la fila de esa pregunta en vez de sumar otra.
@@ -593,6 +594,8 @@ function metRepetidas_(err, conIA, nombres) {
       x = g('receta: ' + (MET_RC_DATO[m[2]] || m[2])); x.rc = true;
       if (o === 'receta_repregunta') { x.salio++; x.det++; } else x.fren++;
       x.rem[m[1]] = (x.rem[m[1]] || 0) + 1;
+      const pq = o === 'receta_repregunta' ? (det.match(/\): (.+)$/) || [])[1] : ''; // la causa que anota el bot desde la 1.9.429 ("foto nueva", "respuesta no entendida"...)
+      if (pq) x.porQue[pq] = (x.porQue[pq] || 0) + 1;
       d(r, MET_RC_DATO[m[2]] || m[2], m[1], o === 'receta_repregunta' ? 'le llegó' : 'se frenó (quedó "no sabe")');
     }
     if (x) x.pac[wa] = 1;
@@ -600,7 +603,8 @@ function metRepetidas_(err, conIA, nombres) {
   const ks = Object.keys(G).sort(function (a, b) { return (G[b].det + G[b].fren) - (G[a].det + G[a].fren); });
   if (!ks.length) return [];
   const causas = {};
-  if (conIA && !/^no/i.test(String(prop_('METRICAS_IA') || ''))) {
+  const conCausa = !!conIA && /^s[ií]/i.test(String(prop_('METRICAS_IA') || ''));
+  if (conCausa) {
     ks.filter(function (k) { return G[k].ej.length || Object.keys(G[k].rem).length; }).slice(0, 4).forEach(function (k) {
       try {
         const o = G[k], herr = { name: 'causa', description: 'Causa probable y qué cambiar.', input_schema: { type: 'object', properties: { causa: { type: 'string' } }, required: ['causa'] } };
@@ -611,13 +615,16 @@ function metRepetidas_(err, conIA, nombres) {
       } catch (e) { console.error('causa ' + k + ': ' + e); }
     });
   }
-  const filas = [['PREGUNTAS REPETIDAS (qué se le volvió a preguntar)', 'veces', 'se frenaron', 'le llegaron al paciente', 'pacientes', 'remedios o ejemplo', 'causa probable (IA)']];
+  const filas = [['PREGUNTAS REPETIDAS (qué se le volvió a preguntar)', 'veces', 'se frenaron', 'le llegaron al paciente', 'pacientes', 'remedios', 'ejemplos de lo que dijo el bot (hasta 2)'].concat(conCausa ? ['causa probable (IA)'] : [])];
   ks.forEach(function (k) {
     const o = G[k], rem = Object.keys(o.rem).sort(function (a, b) { return o.rem[b] - o.rem[a]; });
     // Sin registro de frenada ni de salida no se sabe si le llegó (1.9.432): pide_dato_cargado no lo anota nunca, y pregunta_anotado tampoco antes de la 1.9.387.
     // Antes esas filas mostraban 0 en "le llegaron", que se leía como "se frenaron todas". Si falta el registro de una parte, se dice de cuántas.
     const sinReg = o.rc ? 0 : Math.max(0, o.det - o.fren - o.salio), nada = sinReg && !(o.fren + o.salio);
-    filas.push([k, o.rc ? o.det + o.fren : Math.max(o.det, o.fren + o.salio), nada ? 'sin dato' : o.fren, nada ? 'sin dato' : sinReg ? o.salio + ' (y ' + sinReg + ' sin dato)' : o.salio, Object.keys(o.pac).length, rem.length ? rem.slice(0, 6).map(function (x) { return x + (o.rem[x] > 1 ? ' (' + o.rem[x] + ')' : ''); }).join(', ') : String(o.ej[0] || '').slice(0, 120), causas[k] || '']);
+    // Hasta 2 ejemplos distintos de lo que dijo el bot; en recetas no hay frase (la pregunta la arma el código): va por qué se repreguntó
+    const ej = o.ej.map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim().slice(0, 160); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2);
+    const ejTxt = ej.length ? ej.map(function (x, i) { return (ej.length > 1 ? (i + 1) + ') ' : '') + x; }).join('\n') : Object.keys(o.porQue).sort(function (a, b) { return o.porQue[b] - o.porQue[a]; }).map(function (x) { return x + (o.porQue[x] > 1 ? ' (' + o.porQue[x] + ')' : ''); }).join(', ');
+    filas.push([k, o.rc ? o.det + o.fren : Math.max(o.det, o.fren + o.salio), nada ? 'sin dato' : o.fren, nada ? 'sin dato' : sinReg ? o.salio + ' (y ' + sinReg + ' sin dato)' : o.salio, Object.keys(o.pac).length, rem.length ? rem.slice(0, 6).map(function (x) { return x + (o.rem[x] > 1 ? ' (' + o.rem[x] + ')' : ''); }).join(', ') : '', ejTxt].concat(conCausa ? [causas[k] || ''] : []));
   });
   filas.push(['  se frenaron: la pregunta no le llegó (se rehízo, o en recetas quedó "no sabe" para Natalia). Le llegaron: salió igual. Sin dato: no quedó registro de si se frenó o salió.', '', '', '', '', '', '']);
   filas.nTabla = ks.length + 1; // el título y una fila por dato: lo que sigue es la nota y el detalle

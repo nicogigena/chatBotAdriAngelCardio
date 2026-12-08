@@ -34,6 +34,8 @@
  *   PLANTILLA_ORDEN   lo mismo para "orden emitida" (por defecto orden_emitida). {{1}} = quién firma, {{2}} = de qué es la orden
  *   PLANTILLA_ORDEN_TXT   el texto aprobado de esa plantilla (por defecto AVISO_ORDEN_TXT)
  *   PARTIR_BOTONES  hasta cuántas letras lo de antes de una pregunta con botones va en el mismo mensaje (por defecto 1000)
+ *   METRICAS_IA          vacía o no (por defecto, desde la 1.9.433): la tabla de preguntas repetidas muestra ejemplos reales de lo que dijo el bot | si: suma
+ *                        la columna "causa probable (IA)", con una llamada a Haiku por cada una de las 4 más frecuentes (antes estaba encendida salvo "no")
  *   FICHA_OBSERVACIONES  si (por defecto): la ficha termina con "¿Quiere agregar alguna otra observación para su ficha?" | no: no se pregunta cuando
  *                   la ficha se hace por un pedido concreto (receta, orden). Falta confirmar con Nico si la Dra. usa ese campo
  *   HAIKU_GUIA      si: suma la guía corta para Haiku al final del prompt del turno
@@ -80,7 +82,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.432';
+const BOT_VERSION = '1.9.433';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
