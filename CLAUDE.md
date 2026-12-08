@@ -116,6 +116,9 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 ### Estudios con la orden ya recibida (desde la 1.9.438)
 - **Con la foto o el PDF de la orden del médico no se pregunta qué estudio necesita** (`estudiosConOrden_`): el tipo queda como "Otro estudio" y el detalle dice que es lo de la orden (`ESTUDIO_SEGUN_ORDEN`); Natalia la ve en el chat. Se anota apenas llega la foto clasificada como orden médica (antes de que conteste la IA) y también cuando la IA anota `foto_indicacion` = Si. Si el paciente ya dijo qué estudio es, no se pisa. Antes salía "Recibimos la orden" y, en el mismo turno, "¿Qué estudio necesita?".
 
+### La credencial y el número de afiliado
+- **Credencial repetida (desde la 1.9.442, `credencialRepetida_`):** con el número ya verificado, otra foto de la credencial no se vuelve a leer ni a verificar (si estaba en duda y la foto trae el mismo número que ya confirmó, tampoco). Si lo pendiente es la modalidad del turno y ya se le preguntó, el código repite la pregunta corta (`modalidadCorta_`, textos `turnos_pausa_modalidad_corta` y `modalidad_corta`) en un solo mensaje, sin IA. Si es otra cosa, contesta la IA avisada (`c._credRep`).
+
 ### Cuando escribe un familiar (desde la 1.9.356)
 - **La pregunta de quién escribe va una sola vez por charla (desde la 1.9.439):** se reconoce con cualquier redacción (`QE_PREG_RE`) y queda marcada (`datos._qeQ` = la sesión). Si la IA la repite sin haber anotado la respuesta y el mensaje lo dice claro ("para mí", "es para mi mamá"), lo anota el código (`quienEscribeDeTexto_`) y la red de `pide_dato_cargado` la frena. Si no contestó o es dudoso, no se adivina.
 - **El nombre de quien escribe nunca es el del paciente** (`nombreDeQuienEscribe_`): si la IA anota en `nombre_apellido` la respuesta a "¿Cómo se llama usted?", pasa a `quien_escribe`. La guía de Tramites ya no da ejemplos de familiares ("su mamá o su tía"): la IA los tomaba como respuesta.

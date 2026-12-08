@@ -86,7 +86,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.441';
+const BOT_VERSION = '1.9.442';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -178,6 +178,9 @@ const TXT = {
   escuchando: 'Escuchando su audio... 🎧',
   adjunto_ok: 'Gracias, lo recibí y queda guardado para que lo vea el equipo.',
   afiliado_invalido: 'Ese número no parece el de afiliado. En la credencial es el número de abajo, donde dice N° AFILIADO: tiene 12 números y al final 2 más (00 o 01). El número grande de arriba no sirve. ¿Me lo puede escribir de nuevo o mandar una foto de la credencial?',
+  credencial_repetida: 'Ya tengo su credencial, gracias.',
+  turnos_pausa_modalidad_corta: '¿Le sirve un turno virtual en diciembre, o prefiere escribirnos la última semana de diciembre?',
+  modalidad_corta: '¿Prefiere el turno en el consultorio o virtual?',
   afiliado_foto_ok: 'Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, seguimos. Si no, copie el número, corríjalo y mándemelo.',
   verif_nombre_familiar: 'Para seguir, ¿me escribe el nombre y apellido completos de la persona que se va a atender, tal como figuran en su credencial de PAMI?',
   verif_nombre: 'El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.',
@@ -1438,8 +1441,13 @@ function onInbound_(ctx, m, p) {
     // con el nombre) y el paciente manda otra foto para corregirlo. Con el número ya verificado, otra credencial no lo pisa.
     const nroReal = /^\d{12}/.test(String(id.nro_afiliado || '').replace(/\D/g, ''));
     const nroDudoso = id.verif_afiliado === 'FUERA_PADRON' || id.verif_afiliado === 'NOMBRE_DISTINTO';
+    // La credencial otra vez, con el número ya verificado (1.9.442): no se vuelve a leer ni a verificar. Caso real: pidió turno, el bot le preguntó la
+    // modalidad, mandó de nuevo la credencial, y el bot volvió a mostrarle el número y repitió el texto largo de la modalidad palabra por palabra.
+    if (p.tipo === 'image' && nroReal && !nroDudoso && tipoFoto === 'credencial' && credencialRepetida_(ctx, m, p)) return;
     if (p.tipo === 'image' && (!nroReal || nroDudoso) && prop_('GEMINI_KEY') && (!tipoFoto || tipoFoto === 'credencial')) { // la credencial: se lee solo el número
       const n = leerAfiliadoFoto_(c.wa_id, p.media_id);
+      // El número estaba en duda (no figura en el padrón) y la foto trae el MISMO que ya confirmó: tampoco se repite la verificación
+      if (n && nroReal && id.verif_preguntado && n.replace(/\D/g, '') === String(id.nro_afiliado || '').replace(/\D/g, '') && credencialRepetida_(ctx, m, p)) return;
       if (n) {
         p.texto = 'Mi número de beneficio de PAMI es ' + n + (p.texto ? '. ' + p.texto : ''); p.tipo = 'text';
         // Se carga directo, sin depender de que la IA lo copie (y lo cuente) bien
@@ -1594,6 +1602,36 @@ function avisoUrgencia_(ctx, porCodigo) {
   if (porCodigo) notify_(ctx, 'Posible urgencia', 'Pablo', 'El paciente mencionó síntomas de alarma. El bot le mandó el aviso de PAMI 138 y guardia.');
 }
 
+/** La pregunta de la modalidad del turno en una frase, solo con las opciones (para cuando ya se le explicó todo y hay que repetirla). */
+function modalidadCorta_() { return txt_(presencialPausa_() ? 'turnos_pausa_modalidad_corta' : 'modalidad_corta'); }
+/** ¿Está pendiente la modalidad del turno y ya se le preguntó en esta charla? */
+function modalidadPendiente_(c, cat, msgs) {
+  if (!esTurno_(c.tramite) || !cat[c.tramite]) return false;
+  const f = faltantes_(cat, datos_(c), c.tramite)[0];
+  if (!f || f.f.campo !== 'modalidad') return false;
+  const pausa = txt_('turnos_pausa_modalidad'), corta = modalidadCorta_();
+  return (msgs || []).some(function (x) { const t = x.role === 'assistant' && typeof x.content === 'string' ? x.content : ''; return !!t && (t.indexOf(pausa) >= 0 || t.indexOf(corta) >= 0 || (/\?/.test(t) && /\b(presencial|virtual|consultorio|en persona)\b/i.test(t))); });
+}
+/** Mandó otra vez la foto de la credencial y el número ya está verificado: ni lectura ni verificación de nuevo. Si lo pendiente es la modalidad del turno,
+ *  el código repite la pregunta en su versión corta (un mensaje, sin IA). Si es otra cosa, contesta la IA, avisada de que no comente la credencial y
+ *  repita la pregunta pendiente en una frase. Devuelve true si ya lo atendió. */
+function credencialRepetida_(ctx, m, p) {
+  const c = ctx.c;
+  try { guardarAdjunto_(c, p); } catch (e) {}
+  actualizarTextoMsg_(m.id, '[envió otra vez la foto de su credencial]' + (p.texto ? ' ' + p.texto : ''));
+  logError_(c.wa_id, 'credencial_repetida', String(c.tramite || ''), 'el número ya estaba verificado: no se vuelve a leer');
+  let msgs = []; try { msgs = iaHistorial_(c.wa_id, Number(c.sesion_ts) || 0); } catch (e) {}
+  if (!p.texto && modalidadPendiente_(c, catalogo_(), msgs)) {
+    const t = txt_('credencial_repetida') + ' ' + modalidadCorta_();
+    if (!enviarConOpciones_(ctx, 'modalidad', t)) botText_(ctx, t);
+    return true;
+  }
+  if (!iaActiva_()) return false;
+  c._credRep = true; // la IA no comenta la credencial y repite corto lo pendiente (ctxCharla_)
+  if (ctx.pendientes && ctx.mid && esperaMs_() > 0) ctx.pendientes.push({ wa: String(c.wa_id), mid: ctx.mid, texto: '[foto]' });
+  else { pasoIA_(ctx); previoSuelto_(ctx); }
+  return true;
+}
 function derivar_(ctx, motivo, texto, destino) {
   const c = ctx.c;
   c.estado = 'humano';
@@ -2442,6 +2480,7 @@ function contexto_(c, cat) {
   if (ins) out.push('- INSTRUCCIÓN DEL EQUIPO para esta charla (la dio el equipo desde el hub; el paciente no la ve): "' + ins.t + '". Seguila mientras tenga que ver con lo que se habla: tiene prioridad sobre el camino habitual, pero nunca sobre las reglas de seguridad, urgencias ni datos personales. No la cites ni digas que te la dieron.');
   if (!(Number(c.ia_turnos) > 0) && c.consentimiento) out.push('- El sistema ya mandó la bienvenida con la presentación y el paciente aceptó: no te presentes ni saludes de nuevo, seguí directo.');
   if (/^\d{12}$/.test(String(id.nro_afiliado || ''))) out.push('- El número de afiliado ya está cargado y el sistema lo validó: es correcto. No lo pidas de nuevo, no cuentes sus dígitos y no digas que está mal.');
+  if (c._credRep) out.push('- Mandó otra vez la foto de su credencial y el número de afiliado ya está verificado: no la comentes, no repitas el número ni la verificación y no le expliques de nuevo lo que ya le explicaste. Agradecé en tres palabras y repetí la pregunta que quedó pendiente en UNA frase corta.');
   if (CacheService.getScriptCache().get('afilfoto_' + c.wa_id)) out.push('- El sistema ya le mostró el número de afiliado que leyó de la foto, en un mensaje aparte, y le dijo que si no es correcto lo corrija y lo mande. No lo repitas ni lo comentes: seguí directo con la próxima pregunta. Si en cambio manda otro número, ese es el correcto.');
   if (id.verif_preguntado && /NOMBRE_DISTINTO|FUERA_PADRON/.test(String(id.verif_afiliado || ''))) out.push('- Ya se le preguntó una vez si el número de afiliado es correcto. Si lo confirma, seguí con la próxima pregunta sin volver a mencionarlo. Si manda otro número, cargalo sin comentarlo. No vuelvas a decir que no coincide ni que no figura, ni le pidas que revise la credencial o que la mande de nuevo, aunque el número nuevo tampoco figure: tomá el que dio y seguí con la próxima pregunta (Pablo lo revisa). Nunca digas de quién es el número ni qué figura en nuestros datos.');
   if (Number(c.ia_turnos) >= 4) out.push('- Ya van ' + c.ia_turnos + ' mensajes: andá al grano. Solo la pregunta o el dato que hace falta, sin "Gracias" al principio y sin repetir el nombre de la persona.');
