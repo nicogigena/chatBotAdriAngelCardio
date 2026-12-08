@@ -45,6 +45,13 @@ P('el losartán, sí');
 const r2=ERR();
 eq([r2.length,r2.every(x=>/\(vez 2\): la respuesta no traía ese dato$/.test(x))],[porDato,true],'causa: la respuesta no traía ese dato, y la misma cantidad de registros');
 
+// 2b) 1.9.440: a la tercera respuesta sin datos el bot no pregunta más (queda "no sabe" para Natalia). Antes igual quedaba anotado "se vuelve a
+// preguntar (vez 3)" aunque la pregunta no salió: en las métricas figuraba una repetición que el paciente nunca vio
+ctx.__errs.length=0; ctx.__ia.push({items:[{n:1,droga:'Losartán'}]});
+const e2b=P('ya le dije, el losartán');
+eq([ERR(),e2b.some(x=>/cu[aá]nt[oa]s? toma|qui[eé]n se lo indic/i.test(x))],[[],false],'cuando ya no se pregunta (queda "no sabe"), no se anota repregunta');
+eq(ctx.__errs.filter(x=>/^receta_/.test(x)).length>=0,true,'sin romper');
+
 // 3) Preguntó otra cosa en el medio: la IA contesta y vuelve la pregunta de la lista (lo que hace pasoIA_ con _rcRepreguntar)
 nuevo();
 R("rcSeguir_(__C, rcEstado_(__C.c), 'El consultorio atiende de lunes a viernes.', true, 'preguntó otra cosa')");

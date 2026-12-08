@@ -50,7 +50,7 @@ eq(det,[
  ['',"'04/12 12:40",'',"'+5491100000003",'cuántas toma por día','Losartán','le llegó'],
  ['',"'04/12 12:41",'',"'+5491100000004",'quién lo indicó','Enalapril','se frenó (quedó "no sabe")'],
 ],'una fila por pregunta repetida: la frenada o la salida va en la fila de su pregunta, no en otra');
-eq(R('metRepetidas_(__err, false, __nom).nTabla'),6,'nTabla: el título y las 5 filas de datos (para dar formato a las cantidades)');
+eq(R('metRepetidas_(__err, false, __nom).nTabla'),7,'nTabla: el título, las 5 filas de datos y el total (para dar formato a las cantidades)');
 // sin nombres (llamadas viejas) no rompe; sin registros, nada
 eq(JSON.parse(R('JSON.stringify(metRepetidas_(__err, false))')).slice(iDet+1).map(r=>r[2]),['','','','','',''],'sin el mapa de nombres: detalle sin nombres');
 eq(R('metRepetidas_([[new Date(),"5491100000004","bloque_global","x","y"]], false).length'),0,'sin preguntas repetidas no hay tabla ni detalle');

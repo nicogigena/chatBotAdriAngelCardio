@@ -593,7 +593,11 @@ function metFmtRepetidas_(ss, hoja, donde) {
 }
 function metRepetidas_(err, conIA, nombres) {
   const G = {};
-  const g = function (k) { return G[k] = G[k] || { det: 0, fren: 0, salio: 0, pac: {}, ej: [], rem: {}, porQue: {} }; };
+  const g = function (k) { return G[k] = G[k] || { det: 0, fren: 0, salio: 0, pac: {}, ej: [], rem: {}, porQue: {}, msj: {} }; };
+  // Por MENSAJE además de por dato (1.9.440): un mensaje que repregunta 3 datos de 2 remedios son 6 registros, pero al paciente le llegó un solo mensaje repetido.
+  // Los registros de un mismo chat en el mismo minuto son el mismo mensaje. Solo los que llegaron (receta_repregunta y pregunta_anotado_salio).
+  const MSJ = {}, PACM = {};
+  const msj = function (x, r) { const t = r[0] instanceof Date ? r[0].getTime() : (typeof r[0] === 'number' ? r[0] : Date.parse(r[0]) || 0), k = String(r[1] || '') + '|' + Math.floor(t / 60000); x.msj[k] = 1; MSJ[k] = 1; PACM[String(r[1] || '')] = 1; };
   // Detalle, una fila por pregunta repetida (1.9.430): antes el teléfono se guardaba para contar pacientes y se imprimía solo la cantidad,
   // así que para ver un caso había que buscarlo a mano en la hoja Errores. La frenada o la salida de una pregunta de la ficha viene en un registro
   // aparte, justo después: se le pone a la fila de esa pregunta en vez de sumar otra.
@@ -605,12 +609,12 @@ function metRepetidas_(err, conIA, nombres) {
     let x = null;
     if (o === 'pregunta_anotado') { x = g('ficha / trámite: ' + (cod.split(' = ')[0] || '?')); x.det++; if (x.ej.length < 5) x.ej.push(det); d(r, cod.split(' = ')[0] || '?', '', 'sin dato'); }
     else if (o === 'pregunta_anotado_frenada') { x = g('ficha / trámite: ' + (cod || '?')); x.fren++; dCierra(r, cod || '?', 'se frenó'); }
-    else if (o === 'pregunta_anotado_salio') { x = g('ficha / trámite: ' + (cod || '?')); x.salio++; dCierra(r, cod || '?', 'le llegó'); }
+    else if (o === 'pregunta_anotado_salio') { x = g('ficha / trámite: ' + (cod || '?')); x.salio++; msj(x, r); dCierra(r, cod || '?', 'le llegó'); }
     else if (o === 'pide_dato_cargado') { x = g('dato ya cargado: ' + (cod || '(versión vieja, sin el dato)')); x.det++; if (x.ej.length < 5) x.ej.push(det); d(r, 'ya cargado: ' + (cod || '?'), '', 'sin dato'); }
     else if (o === 'receta_repregunta' || o === 'receta_no_dijo') {
       const m = cod.match(/^(.*): ([a-z_]+)$/) || [null, cod, '?'];
       x = g('receta: ' + (MET_RC_DATO[m[2]] || m[2])); x.rc = true;
-      if (o === 'receta_repregunta') { x.salio++; x.det++; } else x.fren++;
+      if (o === 'receta_repregunta') { x.salio++; x.det++; msj(x, r); } else x.fren++;
       x.rem[m[1]] = (x.rem[m[1]] || 0) + 1;
       const pq = o === 'receta_repregunta' ? (det.match(/\): (.+)$/) || [])[1] : ''; // la causa que anota el bot desde la 1.9.429 ("foto nueva", "respuesta no entendida"...)
       if (pq) x.porQue[pq] = (x.porQue[pq] || 0) + 1;
@@ -633,7 +637,7 @@ function metRepetidas_(err, conIA, nombres) {
       } catch (e) { console.error('causa ' + k + ': ' + e); }
     });
   }
-  const filas = [['PREGUNTAS REPETIDAS (qué se le volvió a preguntar)', 'veces', 'se frenaron', 'le llegaron al paciente', 'pacientes', 'remedios', 'ejemplos de lo que dijo el bot (hasta 2)'].concat(conCausa ? ['causa probable (IA)'] : [])];
+  const filas = [['PREGUNTAS REPETIDAS (qué se le volvió a preguntar)', 'veces', 'se frenaron', 'le llegaron al paciente', 'pacientes', 'remedios', 'ejemplos de lo que dijo el bot (hasta 2)', 'en cuántos mensajes le llegó'].concat(conCausa ? ['causa probable (IA)'] : [])];
   ks.forEach(function (k) {
     const o = G[k], rem = Object.keys(o.rem).sort(function (a, b) { return o.rem[b] - o.rem[a]; });
     // Sin registro de frenada ni de salida no se sabe si le llegó (1.9.432): pide_dato_cargado no lo anota nunca, y pregunta_anotado tampoco antes de la 1.9.387.
@@ -642,10 +646,11 @@ function metRepetidas_(err, conIA, nombres) {
     // Hasta 2 ejemplos distintos de lo que dijo el bot; en recetas no hay frase (la pregunta la arma el código): va por qué se repreguntó
     const ej = o.ej.map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim().slice(0, 160); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2);
     const ejTxt = ej.length ? ej.map(function (x, i) { return (ej.length > 1 ? (i + 1) + ') ' : '') + x; }).join('\n') : Object.keys(o.porQue).sort(function (a, b) { return o.porQue[b] - o.porQue[a]; }).map(function (x) { return x + (o.porQue[x] > 1 ? ' (' + o.porQue[x] + ')' : ''); }).join(', ');
-    filas.push([k, o.rc ? o.det + o.fren : Math.max(o.det, o.fren + o.salio), nada ? 'sin dato' : o.fren, nada ? 'sin dato' : sinReg ? o.salio + ' (y ' + sinReg + ' sin dato)' : o.salio, Object.keys(o.pac).length, rem.length ? rem.slice(0, 6).map(function (x) { return x + (o.rem[x] > 1 ? ' (' + o.rem[x] + ')' : ''); }).join(', ') : '', ejTxt].concat(conCausa ? [causas[k] || ''] : []));
+    filas.push([k, o.rc ? o.det + o.fren : Math.max(o.det, o.fren + o.salio), nada ? 'sin dato' : o.fren, nada ? 'sin dato' : sinReg ? o.salio + ' (y ' + sinReg + ' sin dato)' : o.salio, Object.keys(o.pac).length, rem.length ? rem.slice(0, 6).map(function (x) { return x + (o.rem[x] > 1 ? ' (' + o.rem[x] + ')' : ''); }).join(', ') : '', ejTxt, nada ? 'sin dato' : Object.keys(o.msj).length].concat(conCausa ? [causas[k] || ''] : []));
   });
+  filas.push(['TOTAL: mensajes repetidos que le llegaron', '', '', Object.keys(MSJ).length, Object.keys(PACM).length, '', 'por chat y minuto: un mensaje que repite varios datos o remedios cuenta una vez', '']);
   filas.push(['  se frenaron: la pregunta no le llegó (se rehízo, o en recetas quedó "no sabe" para Natalia). Le llegaron: salió igual. Sin dato: no quedó registro de si se frenó o salió.', '', '', '', '', '', '']);
-  filas.nTabla = ks.length + 1; // el título y una fila por dato: lo que sigue es la nota y el detalle
+  filas.nTabla = ks.length + 2; // el título, una fila por dato y el total: lo que sigue es la nota y el detalle
   const nom = nombres || {}, hora = function (t) { try { const f = t instanceof Date ? t : new Date(typeof t === 'number' ? t : Date.parse(t)); return isNaN(f.getTime()) ? '' : "'" + Utilities.formatDate(f, TZ, 'dd/MM HH:mm'); } catch (e) { return ''; } };
   filas.push(['', '', '', '', '', '', '']);
   filas.push(['DETALLE DE PREGUNTAS REPETIDAS', 'hora', 'paciente', 'teléfono', 'dato', 'remedio', 'se frenó o le llegó']);

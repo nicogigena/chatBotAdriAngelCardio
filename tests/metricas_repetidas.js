@@ -42,7 +42,7 @@ eq(fila('ficha / trámite: motivo').slice(1,4),[2,1,1],'el caso de siempre no ca
 eq(t.some(r=>/bloque/.test(r[0])),false,'los bloques no entran');
 // 1.9.433: METRICAS_IA apagada por defecto. En lugar de la causa que suponía la IA, hasta 2 ejemplos reales de lo que dijo el bot
 eq(R('__ia.length'),0,'sin METRICAS_IA no se llama a la IA');
-eq(t[0].slice(5),['remedios','ejemplos de lo que dijo el bot (hasta 2)'],'sin la columna de la causa');
+eq(t[0].slice(5),['remedios','ejemplos de lo que dijo el bot (hasta 2)','en cuántos mensajes le llegó'],'sin la columna de la causa');
 eq(fila('ficha / trámite: motivo')[6],'1) ¿Para qué necesita ver al otorrino?\n2) ¿Para qué es la derivación?','dos ejemplos reales');
 eq(fila('dato ya cargado: dni').slice(5,7),['','¿Me indica su DNI?'],'un solo ejemplo: sin numerar');
 eq(fila('receta: quién lo indicó')[6],'','receta_no_dijo: sin ejemplo');
@@ -54,9 +54,26 @@ eq(t3.find(r=>r[0]==='receta: cuántas toma por día')[6],'foto nueva (2), respu
 eq(t3.find(r=>r[0]==='ficha / trámite: peso')[6],'1) ¿Cuánto pesa?\n2) ¿Me dice su peso?','como mucho 2, sin repetir el mismo');
 props.METRICAS_IA='si'; const tIA=JSON.parse(R('__ia.length=0; JSON.stringify(metRepetidas_(__err, true))'));
 eq(R('__ia.length'),4,'METRICAS_IA=si: causa con IA para las 4 primeras'); eq(R('__ia.every(function(x){return /haiku/.test(x.m) && x.rol==="metricas";})'),true,'con Haiku');
-eq([tIA[0][7],tIA.find(r=>r[0]==='ficha / trámite: motivo')[7]],['causa probable (IA)','La guía no dice que ya está anotado.'],'la causa va en una columna más, después de los ejemplos');
+eq([tIA[0][8],tIA.find(r=>r[0]==='ficha / trámite: motivo')[8]],['causa probable (IA)','La guía no dice que ya está anotado.'],'la causa va en una columna más, después de los ejemplos');
 eq(R('__ia.length=0; metRepetidas_(__err, false); __ia.length'),0,'sin conIA no se llama aunque esté encendida');
 props.METRICAS_IA='no'; R('__ia.length=0; metRepetidas_(__err, true)'); eq(R('__ia.length'),0,'METRICAS_IA=no la apaga');
 eq(R('MET_TURNO.indexOf("abierta")>=0'),true,'"abierta" es turno, no ajuste');
 eq([R('MET_NO_ERROR.test("pregunta_anotado_frenada")'),R('MET_NO_ERROR.test("receta_ia_falla")')],[true,false],'qué no cuenta como error');
+// 1.9.440: por MENSAJE además de por dato. Un mensaje del bot que repregunta 2 datos de 2 remedios son 4 registros y un solo mensaje repetido
+{
+  const T=(h,m,s)=>new Date(Date.UTC(2026,11,4,h,m,s||0)), rr=(t,wa,cod)=>[t,wa,'receta_repregunta',cod,'se vuelve a preguntar (vez 2): foto nueva'];
+  ctx.__err4=[rr(T(10,0,1),'5491100000001','Losartán: por_dia'),rr(T(10,0,1),'5491100000001','Losartán: cajas'),rr(T(10,0,2),'5491100000001','Enalapril: por_dia'),rr(T(10,0,2),'5491100000001','Enalapril: cajas'),
+   rr(T(10,7),'5491100000001','Enalapril: cajas'),            // el mismo chat, otro mensaje 7 minutos después
+   rr(T(10,0,30),'5491100000002','Losartán: cajas'),           // otro chat en el mismo minuto: otro mensaje
+   [T(11,0),'5491100000003','pregunta_anotado','peso = 70','¿Cuánto pesa?'],[T(11,0),'5491100000003','pregunta_anotado_salio','peso','no se pudo rehacer'],
+   [T(11,5),'5491100000003','pregunta_anotado','altura = 160','¿Cuánto mide?'],[T(11,5),'5491100000003','pregunta_anotado_frenada','altura','¿Fuma?'],
+   [T(11,9),'5491100000004','receta_no_dijo','Losartán: indico','contestó otros datos'],[T(11,10),'5491100000005','pide_dato_cargado','dni','¿Me indica su DNI?']];
+  const t4=JSON.parse(R('JSON.stringify(metRepetidas_(__err4, false))')), f4=k=>t4.find(r=>r[0]===k)||[];
+  eq([f4('receta: cuántas cajas por mes')[1],f4('receta: cuántas cajas por mes')[7]],[4,3],'cajas: 4 registros (por remedio) en 3 mensajes');
+  eq([f4('receta: cuántas toma por día')[1],f4('receta: cuántas toma por día')[7]],[2,1],'dosis: 2 remedios, un solo mensaje');
+  eq([f4('ficha / trámite: peso')[7],f4('ficha / trámite: altura')[7],f4('receta: quién lo indicó')[7],f4('dato ya cargado: dni')[7]],[1,0,0,'sin dato'],'la ficha: cuenta la que salió; frenadas, 0; sin registro, sin dato');
+  const tot=f4('TOTAL: mensajes repetidos que le llegaron');
+  eq([tot[3],tot[4]],[4,3],'total: 4 mensajes repetidos le llegaron a 3 pacientes (los registros eran 7)');
+  eq(R('metRepetidas_(__err4, false).nTabla'),t4.findIndex(r=>/^TOTAL/.test(r[0]))+1,'el total entra en el formato de número');
+}
 console.log(ok+' ok, '+fail+' fallas');

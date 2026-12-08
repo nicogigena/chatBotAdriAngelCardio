@@ -85,7 +85,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.439';
+const BOT_VERSION = '1.9.440';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5248,9 +5248,12 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep, causa) {
   const porQue = causa || (rep === 'avance' ? 'contestó solo una parte' : rep ? 'otra' : 'la respuesta no traía ese dato');
   const pedir = soloNuevo ? sinPreguntar : faltas, eranNuevos = st.cola.map(function (it) { return !it._pq; });
   st.cola.forEach(function (it) { it._pq = it._pq || {}; }); // queda marcado que ya estuvo en una pregunta, aunque no le faltara nada
-  st.cola.forEach(function (it, i) { if (pedir[i].length) { it._pq = it._pq || {}; pedir[i].forEach(function (k) { it._pq[k] = (Number(it._pq[k]) || 0) + 1; if (it._pq[k] > 1) { try { logError_(c.wa_id, 'receta_repregunta', rcNom_(it) + ': ' + k, 'se vuelve a preguntar (vez ' + it._pq[k] + '): ' + porQue); } catch (e) {} } }); } });
+  // La repregunta se anota solo si la pregunta sale (1.9.440). Antes se anotaba antes de decidirlo: a las dos vueltas el bot no pregunta más (queda "no sabe"
+  // para Natalia), pero igual quedaba "se vuelve a preguntar (vez 2)". En las métricas, "cuántas cajas por mes" figuraba repetida habiéndose preguntado una vez.
+  const sale = faltas.some(function (f) { return f.length; }) && (rep || (Number(st.cortoN) || 0) < 2);
+  st.cola.forEach(function (it, i) { if (pedir[i].length) { it._pq = it._pq || {}; pedir[i].forEach(function (k) { it._pq[k] = (Number(it._pq[k]) || 0) + 1; if (sale && it._pq[k] > 1) { try { logError_(c.wa_id, 'receta_repregunta', rcNom_(it) + ': ' + k, 'se vuelve a preguntar (vez ' + it._pq[k] + '): ' + porQue); } catch (e) {} } }); } });
   st.cola.forEach(function (it, i) { if (pedir[i].indexOf('x_caja') >= 0) it._pxc = 1; if (pedir[i].indexOf('mg') >= 0) it._pmg = 1; });
-  if (faltas.some(function (f) { return f.length; }) && (rep || (Number(st.cortoN) || 0) < 2)) {
+  if (sale) {
     st.cortoN = rep === 'avance' ? (Number(st.cortoN) || 0) + 1 : rep ? Math.max(1, Number(st.cortoN) || 0) : (Number(st.cortoN) || 0) + 1; // avance: contestó algo, se sigue preguntando lo que falta ("Me falta un poco más")
     st.paso = 'corto'; st.preguntaAnt = st.preguntaSig || ''; st.preguntaSig = rcPreguntaSig_(st);
     rcGuardar_(c, st);
