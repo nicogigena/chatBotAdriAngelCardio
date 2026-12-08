@@ -167,11 +167,13 @@ function metricasInforme() {
   if (!M.length) senales.push('La hoja Metricas no tiene datos del período: poné la propiedad METRICAS = si para ver tiempos y combinaciones de llamadas por turno.');
   if (!senales.length) senales.push('Nada llamativo en el período.');
   senales.forEach(function (x) { res.push(['•', x]); });
-  try { const rep = metRepetidas_(err, true, metNombresChats_(ss, err.filter(function (r) { return MET_REP_ORIGEN.test(String(r[2])); }).map(function (r) { return r[1]; }))); if (rep.length) { res.push(['', '']); rep.forEach(function (x) { res.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
+  let fmtRep = null; // dónde quedó la tabla de preguntas repetidas, para darle formato de número a las cantidades después de escribir
+  try { const rep = metRepetidas_(err, true, metNombresChats_(ss, err.filter(function (r) { return MET_REP_ORIGEN.test(String(r[2])); }).map(function (r) { return r[1]; }))); if (rep.length) { res.push(['', '']); fmtRep = [res.length + 1, rep.nTabla]; rep.forEach(function (x) { res.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
   res.push(['', '']); res.push(['ERRORES POR ORIGEN', 'cantidad']);
   Object.keys(ER).sort(function (a, b) { return ER[b] - ER[a]; }).forEach(function (k) { res.push([k, ER[k]]); });
 
   metEscribir_(ss, 'Metricas_resumen', res);
+  metFmtRepetidas_(ss, 'Metricas_resumen', fmtRep);
   metEscribir_(ss, 'Metricas_rol', filasRol);
   metEscribir_(ss, 'Metricas_turnos', M.length ? filasTurnos : [['Sin datos: poné la propiedad METRICAS = si y esperá unos días.']]);
   metEscribir_(ss, 'Metricas_chats', filasChat);
@@ -520,7 +522,8 @@ function metricasHoy() {
   // bloque_global / bloque_lista no son errores: anotan cómo se cargaron las respuestas en bloque de la ficha. Se cuentan aparte, sin el detalle.
   const cod = {}; let bloques = 0;
   err.forEach(function (r) { if (MET_NO_ERROR.test(String(r[2]))) { bloques++; return; } const k = String(r[2]) + (r[3] && String(r[3]).length < 40 ? ' / ' + r[3] : ''); cod[k] = (cod[k] || 0) + 1; });
-  try { const rep = metRepetidas_(err, true, metNombresChats_(ss, err.filter(function (r) { return MET_REP_ORIGEN.test(String(r[2])); }).map(function (r) { return r[1]; }))); if (rep.length) { filas.push([]); rep.forEach(function (x) { filas.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
+  let fmtRep = null;
+  try { const rep = metRepetidas_(err, true, metNombresChats_(ss, err.filter(function (r) { return MET_REP_ORIGEN.test(String(r[2])); }).map(function (r) { return r[1]; }))); if (rep.length) { filas.push([]); fmtRep = [filas.length + 1, rep.nTabla]; rep.forEach(function (x) { filas.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
   filas.push([]);
   const iAv = filas.length; // las cantidades de esta tabla salían como "0:00": la columna quedaba con formato de hora (ver abajo)
   filas.push(['Avisos y errores del día (hoja Errores)', 'veces', bloques ? '(aparte: ' + bloques + ' registros que no son errores: bloques de la ficha, preguntas repetidas, avisos frenados)' : '']);
@@ -536,6 +539,7 @@ function metricasHoy() {
   });
   metEscribir_(ss, 'Metricas_hoy', filas);
   try { const shH = ss.getSheetByName('Metricas_hoy'); shH.getRange(iAv + 1, 2, nAv, 1).setNumberFormat('0'); } catch (e) {}
+  metFmtRepetidas_(ss, 'Metricas_hoy', fmtRep);
   Logger.log('Listo: hoja Metricas_hoy (' + f + ', ' + lista.length + ' solicitudes).');
 }
 
@@ -561,6 +565,12 @@ function metNombresChats_(ss, was) {
     });
   } catch (e) { console.error('nombres de Chats: ' + e); }
   return out;
+}
+/** Las cantidades de la tabla de preguntas repetidas (columnas B a E: veces, se frenaron, le llegaron, pacientes) salían como "0:00": las celdas
+ *  quedaban con formato de hora, igual que pasaba en Avisos. Se les pone formato de número después de escribir. donde = [fila del título, filas de la tabla]. */
+function metFmtRepetidas_(ss, hoja, donde) {
+  if (!donde || !(donde[1] > 0)) return;
+  try { ss.getSheetByName(hoja).getRange(donde[0], 2, donde[1], 4).setNumberFormat('0'); } catch (e) { console.error('formato repetidas: ' + e); }
 }
 function metRepetidas_(err, conIA, nombres) {
   const G = {};
