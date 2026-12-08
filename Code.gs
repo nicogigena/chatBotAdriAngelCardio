@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.423';
+const BOT_VERSION = '1.9.424';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2803,7 +2803,11 @@ function bloqueGlobal_(c, cat, msgs) {
   const aB = (msgs || []).filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).pop();
   if (!u || u.role !== 'user' || typeof u.content !== 'string' || !aB) return [];
   const tu = norm_(u.content).replace(/[.!¡,;]+/g, ' ').replace(/\s+/g, ' ').trim();
-  try { const lis = bloqueLista_(c, cat, t, aB.content, norm_(u.content), String(u.content).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')); if (lis.length) return lis; } catch (e) { console.error('bloque lista: ' + e); }
+  try {
+    const lis = bloqueLista_(c, cat, t, aB.content, norm_(u.content), String(u.content).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    if (lis === null) return []; // nombró ítems pero no quedó claro cuáles sí y cuáles no: nada de lo de abajo (todoNo, "todas") la anota por otro camino, la lee la IA
+    if (lis.length) return lis;
+  } catch (e) { console.error('bloque lista: ' + e); }
   if (!tu || tu.split(' ').length > 14) return []; // una respuesta larga la reparte la IA
   const excepcion = /\b(menos|excepto|salvo|pero|aunque|solo que|me cuesta|le cuesta|me ayuda|le ayuda|me ayudan|le ayudan|con ayuda)\b/.test(tu);
   if (excepcion) return [];
@@ -2840,20 +2844,40 @@ const ITEM_BLOQUE_RE = {
 /** Qué dijo de cada una, por partes ("antigripal y covid, pero no la de herpes"): en cada parte, lo nombrado después de un "no" queda en No
  *  ("me di la antigripal no la de covid"); si el "no" va al final, vale para lo de antes ("covid no"). Lo mismo con "no me acuerdo" (No recuerdo).
  *  "solo la antigripal" es Sí aunque antes diga "no, ninguna". Una parte sin nombres dice qué pasa con el resto ("las otras no me acuerdo"). */
-function bloqueValores_(pedidos, tuP) {
+/** Ante la duda, duda = true y no se anota nada: lo interpreta la IA (un dato equivocado en la historia clínica es peor que un turno más de IA).
+ *  Casos reales que quedaron mal anotados (1.9.424): "corazon si diabetes si cancer no demencia no" (sin comas: quedaban casi todas en Sí),
+ *  "No, nada. Corazón, diabetes, cáncer, demencia no" (la negación general no llegaba a cada parte), y en antecedentes familiares lo que tuvo
+ *  el propio paciente ("yo tuve 2 infartos", "tengo tiroides y presión") quedaba como enfermedad de la familia. fam: es el bloque fam_*. */
+const BLOQUE_YO_RE = /\b(yo|tuve|tengo|soy|estoy|sufri|padezco|me (operaron|pusieron|dio|dieron|hicieron|diagnosticaron|detectaron|encontraron|sacaron))\b/;
+const BLOQUE_FAMILIAR_RE = /\b(papa|mama|padres?|madres?|herman[oa]s?|abuel[oa]s?|ti[oa]s?|hij[oa]s?|prim[oa]s?|niet[oa]s?|famili\w*)\b/;
+const BLOQUE_NEG_GENERAL_RE = /^(no|nada|ningun[oa]?|nadie|nunca)\b|\bno hubo\b|\bnada de eso\b|\bfamilia\b.*\b(no|nada|nadie|ningun[oa]?)\b/;
+function bloqueValores_(pedidos, tuP, fam) {
   const val = {}, nombra = [];
-  let resto = 'No';
+  let resto = 'No', duda = false, negGeneral = false, negAntes = false;
+  // Antecedentes familiares: habla de sí mismo y no nombra a ningún familiar. No es de la familia: que lo lea la IA
+  if (fam && BLOQUE_YO_RE.test(String(tuP || '')) && !BLOQUE_FAMILIAR_RE.test(String(tuP || ''))) duda = true;
   const REC = /\b(no (se|lo se|recuerdo|me acuerdo|sabe|recuerda|se acuerda)|ni idea)\b/, NEG = /\b(no|nunca|sin|ni|tampoco)\b/, SOLO = /\b(solo|solamente|unicamente)\b/;
   String(tuP || '').split(/[,.;:\n]+|\s+(?:y|e|pero|tambien|ademas|aunque)\s+/).map(function (x) { return x.trim(); }).filter(String).forEach(function (cl) {
     const its = pedidos.map(function (k) { const m = ITEM_BLOQUE_RE[k].exec(cl); return m ? { k: k, i: m.index } : null; }).filter(Boolean);
     const mr = REC.exec(cl), clSinRec = mr ? cl.slice(0, mr.index) + ' '.repeat(mr[0].length) + cl.slice(mr.index + mr[0].length) : cl;
     const mn = NEG.exec(clSinRec), ms = SOLO.exec(cl);
     if (!its.length) {
+      if (!mr && BLOQUE_NEG_GENERAL_RE.test(cl)) negGeneral = true; // "No", "nada de eso", "en mi familia no": vale para lo que nombre después
       if (mr) resto = 'No recuerdo';
       else if (/\b(las otras|las demas|el resto|los demas|todas las demas)\b/.test(cl) && /\b(si|tambien)\b/.test(cl) && !mn) resto = 'Si';
       return;
     }
     const despues = function (m, it) { return m && it.i > m.index; }, alguno = function (m) { return m && its.some(function (it) { return it.i > m.index; }); };
+    // "corazon si diabetes si cancer no demencia no": varios ítems seguidos, cada uno con su sí o su no después y nada antes del primero. Vale el de cada uno
+    if (its.length >= 2 && !mr && !ms) {
+      const ord = its.slice().sort(function (a, b) { return a.i - b.i; });
+      const marcas = ord.map(function (it, j) { return cl.slice(it.i, j + 1 < ord.length ? ord[j + 1].i : cl.length).match(/\b(si|tambien|no|tampoco|nunca)\b/g) || []; });
+      if (!NEG.test(cl.slice(0, ord[0].i)) && marcas.every(function (m) { return m.length === 1; })) {
+        ord.forEach(function (it, j) { nombra.push(it.k); val[it.k] = /^(si|tambien)$/.test(marcas[j][0]) ? 'Si' : 'No'; });
+        return;
+      }
+    }
+    const nNeg = (clSinRec.match(/\b(no|nunca|sin|ni|tampoco)\b/g) || []).length;
     its.forEach(function (it) {
       nombra.push(it.k);
       let v = 'Si';
@@ -2861,9 +2885,15 @@ function bloqueValores_(pedidos, tuP) {
       else if (mr && (despues(mr, it) || !alguno(mr))) v = 'No recuerdo';
       else if (mn && (despues(mn, it) || !alguno(mn))) v = 'No';
       val[it.k] = v;
+      if (v !== 'Si' || (ms && it.i > ms.index)) return;
+      // Quedaría en Sí. Ante cualquiera de estas dudas no se anota nada:
+      if (mn && !(nNeg === 1 && it.i < mn.index && alguno(mn))) duda = true; // hay una negación en su misma parte que no es la forma conocida ("me di la antigripal no la de covid")
+      if ((negGeneral || negAntes) && !/\bsi\b/.test(cl)) duda = true; // venía de "No, nada" (o de "no me di la antigripal, la de covid") y lo nombra sin un "sí": nunca Sí por descarte
+      if (fam && BLOQUE_YO_RE.test(cl) && !BLOQUE_FAMILIAR_RE.test(cl)) duda = true; // "mi papá diabetes y yo tengo presión": lo suyo no es de la familia
     });
+    negAntes = !!mn && its.every(function (it) { return it.i > mn.index; }); // la parte arrancó negando: puede seguir valiendo para la que sigue
   });
-  return { val: val, nombra: nombra, resto: resto };
+  return { val: val, nombra: nombra, resto: resto, duda: duda };
 }
 /** Contesta la pregunta de la lista (vacunas o antecedentes familiares) nombrando solo algunas: las que nombra quedan en Sí y las que no nombra en No,
  *  sin volver a preguntar ("para la gripe, covid, neumococo" -> herpes y doble adulto: No). "Todas menos X" -> X en No. "Las otras no me acuerdo" -> No recuerdo.
@@ -2872,13 +2902,14 @@ function bloqueLista_(c, cat, t, pregunta, tu, tuP) {
   tuP = tuP || tu; // con la puntuación: para ver qué dice de cada una ("covid, las otras no me acuerdo")
   const d = datos_(c), dt = d[t] = d[t] || {};
   const tiene = function (k) { return cat[t].campos.some(function (f) { return f.campo === k; }); };
-  let out = [];
+  let out = [], duda = false;
   ['vac_antigripal', 'fam_cardiovascular'].forEach(function (k0) {
     if (out.length || !bloqueAbierto_(k0, pregunta) || !tiene(k0)) return;
     const pq = norm_(pregunta);
     const pedidos = BLOQUES_FICHA[k0].filter(function (k) { return tiene(k) && !String(dt[k] || '').trim() && ITEM_BLOQUE_RE[k].test(pq); });
     if (pedidos.length < 2) return;
-    const bv = bloqueValores_(pedidos, tuP);
+    const bv = bloqueValores_(pedidos, tuP, k0 === 'fam_cardiovascular');
+    if (bv.duda) { duda = true; logError_(c.wa_id, 'bloque_lista_duda', k0, String(tu).slice(0, 300)); return; } // no quedó claro: no se anota nada y la lee la IA
     if (!bv.nombra.length) return; // "no", "todas", "ninguna": lo ve bloqueGlobal_ o la IA
     const salvo = /\b(todas?|todos?)( las vacunas| esas)? (menos|salvo|excepto)\b/.test(tu);
     const val = {};
@@ -2890,9 +2921,9 @@ function bloqueLista_(c, cat, t, pregunta, tu, tuP) {
     Object.keys(val).forEach(function (k) { dt[k] = val[k]; });
     out = Object.keys(val);
     c.datos = JSON.stringify(d); delete c._datos;
-    logError_(c.wa_id, 'bloque_lista', out.map(function (k) { return k + '=' + val[k]; }).join(', '), String(tu).slice(0, 100));
+    logError_(c.wa_id, 'bloque_lista', out.map(function (k) { return k + '=' + val[k]; }).join(', '), String(tu).slice(0, 300)); // 300 letras (antes 100): para poder revisar después qué contestó
   });
-  return out;
+  return duda ? null : out; // null: había ítems nombrados pero con dudas (bloqueGlobal_ tampoco anota nada)
 }
 
 /** Lo que dice del turno en su mensaje, se anota sin depender de la IA:

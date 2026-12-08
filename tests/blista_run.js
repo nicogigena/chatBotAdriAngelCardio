@@ -29,4 +29,38 @@ eq(V(run(VQ,'la antitetanica nada mas')),['No','No','No','No','Si'],'antitetanic
 // segunda pregunta con botones: ahora sin botones si nombra varias
 eq(vm.runInContext("bloqueAbierto_('vac_covid','¿Se dio también alguna de estas: COVID, herpes zóster o doble adulto?')",ctx),true,'segunda pregunta del bloque: abierta');
 eq(vm.runInContext("bloqueAbierto_('vac_herpes','¿Se dio la de herpes zóster?')",ctx),false,'una sola: con botones');
+
+// ===== 1.9.424: antecedentes familiares y vacunas anotados al revés (hoja Errores, bloque_lista). Los textos son inventados; la forma es la real =====
+// Ante la duda no se anota nada (queda {} y bloqueGlobal_ devuelve []): lo interpreta la IA.
+const F=r=>[r.fam_cardiovascular,r.fam_diabetes,r.fam_cancer,r.fam_demencia];
+const N=(q,a)=>{ const r=run(q,a); return [vm.runInContext('bloqueGlobal_(__c,CAT,__m)',ctx).length, Object.keys(r).length]; }; // [lo que devuelve, cuántos campos anotó]
+// 1) negación general al principio
+eq(F(run(FQ,'No, en mi familia nada de eso. Corazón diabetes cáncer demencia no')),['No','No','No','No'],'1) negación general y los ítems con el no al final: todos No');
+eq(run(FQ,'No, nada. Corazón, diabetes, cáncer, demencia no'),{},'1) negación general y los ítems separados por comas: no se anota (antes Sí, Sí, Sí, No)');
+eq(run(FQ,'No hubo. Corazón, diabetes, cáncer'),{},'1) "no hubo" y después los nombra: nunca Sí');
+eq(run(FQ,'en mi familia no, cáncer'),{},'1) "en mi familia no" y un ítem suelto: no se anota');
+eq(F(run(FQ,'No. Corazón no, diabetes no')),['No','No','No','No'],'1) cada uno con su no: se resuelve solo');
+// 2) sí y no alternados sin comas
+eq(F(run(FQ,'corazon si diabetes si cancer no demencia no')),['Si','Si','No','No'],'2) ítem sí/no sin comas: el de cada uno (antes Sí, Sí, Sí, No)');
+eq(V(run(VQ,'antigripal no neumococo no covid si')),['No','No','Si','No','No'],'2) lo mismo en vacunas');
+eq(V(run(VQ,'antigripal si neumococo si covid si herpes no doble no')),['Si','Si','Si','No','No'],'2) las cinco');
+// 3) lo que tuvo él no es de la familia
+eq(run(FQ,'yo tuve 2 infartos y me pusieron 3 stents'),{},'3) "yo tuve": no se anota (antes Cardiovascular familiar = Sí)');
+eq(run(FQ,'no tuve nada de eso, la presión la tengo yo'),{},'3) "la presión la tengo yo": no se anota');
+eq(run(FQ,'tengo tiroides y presión'),{},'3) "tengo": no se anota');
+eq(run(FQ,'mi papá tuvo diabetes y yo tengo presión'),{},'3) nombra al papá, pero la presión es suya: no se anota');
+// 4) varias negaciones en vacunas
+eq(V(run(VQ,'no me di ni la antigripal ni la del neumococo, la del covid sí y las otras tampoco')),['No','No','Si','No','No'],'4) varias negaciones: solo covid en Sí');
+eq(run(VQ,'no me di la antigripal, la del neumococo, la de herpes'),{},'4) el "no" del principio puede valer para las que siguen: no se anota');
+eq(run(VQ,'la antigripal no me la di nunca ni la de covid sin embargo la doble'),{},'4) negaciones que no se sabe a cuál van: no se anota');
+// red de seguridad: con dudas, bloqueGlobal_ devuelve [] y no anota por otro camino
+eq(N(FQ,'yo tuve 2 infartos y me pusieron 3 stents'),[0,0],'con dudas: bloqueGlobal_ devuelve [] y no anota nada');
+eq(N(FQ,'no, nada, tengo presión'),[0,0],'con dudas y un "no" adelante: el todoNo tampoco la anota');
+// camino feliz de cada uno
+eq(F(run(FQ,'mi mamá tuvo cáncer y mi papá diabetes')),['No','Si','Si','No'],'feliz: mamá cáncer y papá diabetes');
+eq(F(run(FQ,'mi hermano tiene diabetes')),['No','Si','No','No'],'feliz: "tiene" es del hermano');
+eq(F(run(FQ,'tengo un hermano con diabetes')),['No','Si','No','No'],'feliz: "tengo un hermano" nombra a un familiar');
+eq(V(run(VQ,'la antigripal sí, la de herpes no')),['Si','No','No','No','No'],'feliz: una sí y otra no');
+eq(V(run(VQ,'tengo la antigripal y la de covid')),['Si','No','Si','No','No'],'feliz: en vacunas "tengo" es lo normal');
+eq(F(run(FQ,'no')),['No','No','No','No'],'feliz: "no" solo sigue anotando todo en No');
 console.log(ok+' ok, '+f+' fallas');
