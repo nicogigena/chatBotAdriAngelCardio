@@ -87,7 +87,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.443';
+const BOT_VERSION = '1.9.444';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -174,6 +174,7 @@ const TXT = {
   receta_post_envio: 'Gracias, ya se lo pasé a Natalia junto con su pedido. No hace falta que mande nada más: le escribimos por este chat cuando estén las recetas.',
   fecha_turno: 'Por último, para darle el turno Pablo necesita su fecha de nacimiento. ¿Me la escribe? Por ejemplo: 15/03/1950.',
   fecha_turno_familiar: 'Por último, para darle el turno Pablo necesita la fecha de nacimiento de la persona que se va a atender. ¿Me la escribe? Por ejemplo: 15/03/1950.',
+  turno_sin_cerrar: 'Le paso su pedido de turno a Pablo, que le va a escribir por este chat para coordinarlo. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   pablo_toma: 'Listo, ya le aviso a Pablo para que le escriba. Él responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   urgencia: 'Por este chat no podemos atender urgencias ni dar turnos en el día. Si los síntomas son fuertes o empeoran, comuníquese ahora con PAMI al 138 o vaya a la guardia más cercana. Igual sigo con su consulta.',
   escuchando: 'Escuchando su audio... 🎧',
@@ -1616,6 +1617,21 @@ function modalidadPendiente_(c, cat, msgs) {
   const pausa = txt_('turnos_pausa_modalidad'), corta = modalidadCorta_();
   return (msgs || []).some(function (x) { const t = x.role === 'assistant' && typeof x.content === 'string' ? x.content : ''; return !!t && (t.indexOf(pausa) >= 0 || t.indexOf(corta) >= 0 || (/\?/.test(t) && /\b(presencial|virtual|consultorio|en persona)\b/i.test(t))); });
 }
+/** Cuántas veces se le preguntó la modalidad del turno en esta charla, contando esta (datos._modQ). La primera va completa, la segunda corta y a la
+ *  tercera no se insiste: se deriva a Pablo (turnoSinCerrar_). */
+function modalidadVez_(c) {
+  const d = datos_(c), s = String(c.sesion_ts || '1'), q = d._modQ && d._modQ.s === s ? d._modQ : { s: s, n: 0 };
+  q.n++; d._modQ = q; c.datos = JSON.stringify(d); delete c._datos;
+  return q.n;
+}
+/** La modalidad se preguntó dos veces y no la contestó: en vez de la tercera pregunta, el chat pasa a Pablo como "turno sin cerrar", con lo que ya
+ *  se sabe (el aviso trae el nombre, el afiliado y el trámite). Un solo mensaje al paciente, en lugar de la pregunta: no suma ninguno. */
+function turnoSinCerrar_(ctx) {
+  const c = ctx.c, id = datos_(c)[ID_TRAMITE] || {};
+  logError_(c.wa_id, 'modalidad_repetida', String(c.tramite || ''), 'tercera vez sin respuesta: no se insiste, pasa a Pablo como turno sin cerrar');
+  try { etiquetaBot_(c.wa_id, 'Turno sin cerrar'); } catch (e) { console.error('etiqueta turno sin cerrar: ' + e); }
+  derivar_(ctx, 'Turno sin cerrar: quiere un turno (' + etiquetaTramite_(c.tramite).toLowerCase() + '). Se le preguntó dos veces la modalidad y no la contestó' + (presencialPausa_() ? ' (con los presenciales en pausa: virtual en diciembre o escribir la última semana de diciembre)' : '') + '. ' + (id.nombre_apellido ? 'Ya dio el nombre' + (id.nro_afiliado ? ' y el número de afiliado' : '') + '.' : 'Todavía no dio el nombre.'), txt_('turno_sin_cerrar'), 'Pablo');
+}
 /** Mandó otra vez la foto de la credencial y el número ya está verificado: ni lectura ni verificación de nuevo. Si lo pendiente es la modalidad del turno,
  *  el código repite la pregunta en su versión corta (un mensaje, sin IA). Si es otra cosa, contesta la IA, avisada de que no comente la credencial y
  *  repita la pregunta pendiente en una frase. Devuelve true si ya lo atendió. */
@@ -1626,6 +1642,7 @@ function credencialRepetida_(ctx, m, p) {
   logError_(c.wa_id, 'credencial_repetida', String(c.tramite || ''), 'el número ya estaba verificado: no se vuelve a leer');
   let msgs = []; try { msgs = iaHistorial_(c.wa_id, Number(c.sesion_ts) || 0); } catch (e) {}
   if (!p.texto && modalidadPendiente_(c, catalogo_(), msgs)) {
+    if (modalidadVez_(c) >= 3) { turnoSinCerrar_(ctx); return true; } // ya se le preguntó dos veces: no se insiste
     const t = txt_('credencial_repetida') + ' ' + modalidadCorta_();
     if (!enviarConOpciones_(ctx, 'modalidad', t)) botText_(ctx, t);
     return true;
@@ -3929,6 +3946,23 @@ function pasoIA_(ctx) {
         logError_(c.wa_id, 'modalidad_pausa', c.tramite, respuesta.slice(0, 300));
         respuesta = (antes ? antes + ' ' : '') + txt_('turnos_pausa_modalidad');
         r.pregunta_campo = 'modalidad';
+      }
+    }
+    // La modalidad repetida sin respuesta (1.9.444): la primera vez va completa; la segunda, corta, solo con las opciones; la tercera no se insiste y
+    // pasa a Pablo como "turno sin cerrar". Caso real: el paciente contestaba otra cosa (o mandaba la credencial) y recibía el texto largo una y otra vez.
+    // Si en su último mensaje preguntó algo, lo que la IA le contesta (las frases sin pregunta) se conserva adelante de la pregunta corta.
+    if (respuesta && !r.listo && !r.derivar && !pv && esTurno_(c.tramite)) {
+      const fQ = faltantes_(cat, datos_(c), c.tramite)[0];
+      if (fQ && fQ.f.campo === 'modalidad' && (r.pregunta_campo === 'modalidad' || (/\?/.test(respuesta) && /\b(presencial|virtual|consultorio|en persona)\b/i.test(respuesta)))) {
+        const nQ = modalidadVez_(c);
+        if (nQ >= 3) { turnoSinCerrar_(ctx); return; }
+        if (nQ === 2) {
+          const uQ = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(), larga = txt_('turnos_pausa_modalidad');
+          const antesQ = uQ && /\?/.test(uQ.content) ? String(respuesta).split(larga).join(' ').split(/\s*\|\|\s*|(?<=[.!?])\s+/).filter(function (o) { return o && !/\?/.test(o); }).join(' ').trim() : '';
+          logError_(c.wa_id, 'modalidad_repetida', c.tramite, 'segunda vez: va la pregunta corta');
+          respuesta = (antesQ ? antesQ + ' ' : '') + modalidadCorta_();
+          r.pregunta_campo = 'modalidad';
+        }
       }
     }
     // Alimentación y antecedentes familiares: la pregunta la arma el código, no la IA. La guía de Tramites pide una sola pregunta con la lista
@@ -9315,7 +9349,7 @@ function hubDevolverResponder(wa) {
  * Una etiqueta por chat, elegida desde el Hub (lista desplegable). Se guarda en la hoja Chats, columna revisar_dra (la de antes: "si" se lee como "Revisar Dra.").
  * Por ahora: Pendiente Pablo (azul), Pendiente Natalia (amarillo), Listo (verde), Revisar Dra. (rojo). Para cambiar la lista: propiedad ETIQUETAS, separadas por coma (sin propiedad, quedan estas cuatro).
  */
-const ETIQUETAS_DEF = ['Pendiente Pablo', 'Pendiente Natalia', 'Listo', 'Revisar Dra.', 'Presencial 2027'];
+const ETIQUETAS_DEF = ['Pendiente Pablo', 'Pendiente Natalia', 'Listo', 'Revisar Dra.', 'Presencial 2027', 'Turno sin cerrar'];
 function etiquetas_() {
   const p = String(prop_('ETIQUETAS') || '').split(',').map(function (x) { return x.trim(); }).filter(String);
   return p.length ? p : ETIQUETAS_DEF;
