@@ -20,14 +20,17 @@
  *   fuente         foto, receta, IA o equipo.
  *   notas          libre, para el equipo.
  *   laboratorio, cobertura_pami   del listado de PAMI (datos.gob.ar), para consulta.
+ *   venta_libre    "Sí": es de venta libre. El bot no pregunta quién lo indicó y, si se toma a demanda, tampoco cuántas cajas por mes (rcVentaLibre_).
+ *                  Vacío: no. La llena el equipo; si la hoja todavía no tiene la columna, se agrega a mano al final con ese nombre.
+ *                  Por defecto, sin tocar la hoja, ya cuentan paracetamol e ibuprofeno (RC_VENTA_LIBRE, en Code.gs).
  *
  * El equipo puede editar cualquier celda. El bot NUNCA pisa una celda con algo escrito: si la fila ya existe, solo completa
  * celdas vacías y suma veces_visto. Para buscar si ya existe, primero el sku y después los datos (por si se corrigió a mano).
  *
  * Orden para completar un remedio que pidió un paciente: 1) esta hoja, 2) la IA (rcPresentaciones_), 3) se pregunta una sola vez.
  */
-const H_MED = ['sku', 'marca', 'droga', 'concentracion', 'unica', 'forma', 'x_caja', 'unidad', 'otros_nombres', 'presentacion', 'veces_visto', 'ultima_vez', 'fuente', 'notas', 'laboratorio', 'cobertura_pami'];
-const MED_CAMPOS = ['sku', 'marca', 'droga', 'concentracion', 'unica', 'forma', 'x_caja', 'unidad', 'otros_nombres', 'veces_visto']; // los que se usan para buscar (lo demás no va a la caché)
+const H_MED = ['sku', 'marca', 'droga', 'concentracion', 'unica', 'forma', 'x_caja', 'unidad', 'otros_nombres', 'presentacion', 'veces_visto', 'ultima_vez', 'fuente', 'notas', 'laboratorio', 'cobertura_pami', 'venta_libre'];
+const MED_CAMPOS = ['sku', 'marca', 'droga', 'concentracion', 'unica', 'forma', 'x_caja', 'unidad', 'otros_nombres', 'veces_visto', 'venta_libre']; // los que se usan para buscar (lo demás no va a la caché)
 let MED_MEMO = null; // la tabla leída en esta ejecución
 const MED_FORMA_SKU = { 'comprimidos': 'COMP', 'cápsulas': 'CAPS', 'gotas': 'GOT', 'jarabe': 'JAR', 'crema': 'CREM', 'inhalador': 'INH', 'parches': 'PARCH', 'inyectable': 'INY', 'ampollas': 'AMP', 'sobres': 'SOB' };
 
@@ -204,6 +207,7 @@ function medCompletar_(it) {
   } else { const fx = fs.filter(function (f) { return medConcNorm_(f.concentracion) === mgN; }); if (fx.length) fs = fx; }
   if (!String(it.forma || '').trim() || it.forma === 'no sabe') { const fo = dist(fs, 'forma'); if (fo.length === 1) it.forma = fo[0]; }
   if (!it.unidad) { const un = dist(fs, 'unidad'); if (un.length === 1 && RC_UNIDADES[un[0]]) it.unidad = un[0]; }
+  if (fs.some(function (f) { return /^s[ií]/i.test(String(f.venta_libre || '')); })) it.venta_libre = true; // columna venta_libre = Sí: no se pregunta quién lo indicó
   medXCaja_(it);
 }
 /** Unidades por caja del catálogo, solo con la concentración ya sabida (escrita, de la foto o única): una sola, se completa (xCat); 2 a 4, quedan como

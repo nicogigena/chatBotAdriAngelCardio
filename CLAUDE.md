@@ -120,6 +120,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 
 ### Preguntas de bloque de la ficha armadas por código (desde la 1.9.355)
 - **Alimentación y antecedentes familiares** (`preguntaBloque_`): la IA partía los antecedentes en una pregunta por enfermedad y sacaba el ejemplo de alimentación. Ahora el código arma la pregunta con la lista (y el ejemplo) y, en antecedentes, una sola pregunta más con lo que falte, como mucho dos veces por charla (`_famQ`). Si escribe un familiar, nombra a la persona atendida ("la paciente"). Si el patrón se repite en otros bloques (vacunas, autonomía, caídas), se suma acá.
+- **Antecedentes familiares y vacunas (desde la 1.9.424, `bloqueValores_`):** el código anota solo los casos claros. Ante la duda (habla de sí mismo sin nombrar a un familiar, una negación que no sabe ubicar, "No, nada" seguido de ítems sin un "sí") no anota nada, `bloqueLista_` devuelve `null`, `bloqueGlobal_` devuelve `[]` y lo lee la IA. Queda un registro `bloque_lista_duda`. Un dato equivocado en la historia clínica es peor que un turno más de IA.
 - **Alimentación (desde la 1.9.394):** semillas y aceites no son obligatorios (se preguntan como "si come"), la sal va en cantidad (BAJO, NORMAL, ELEVADO; se pregunta "poca, normal o mucha") y las frecuencias suman 2 VECES POR SEMANA (en el PDF, amarillo como 1 vez). Lo obligatorio que falte se repregunta **una sola vez por charla, todo junto** (`_alimQ`); después lo pregunta la IA.
 
 ### Hojas
@@ -240,6 +241,10 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
   - **La base inicial son unas 8590 presentaciones** del listado público de PAMI (datos.gob.ar).
   - **Unidades por caja (desde la 1.9.405, `medXCaja_`):** con la concentración ya sabida, si la hoja tiene una sola presentación se completa y no se pregunta; con 2 a 4 (x30 y x60) tampoco se pregunta: van como opciones a Natalia en el mail (`xOpc`).
   - **Búsqueda tolerante a errores:** plegado fonético (`medFon_`) y Levenshtein (`medDist_`), con tolerancia de 1, 2 o 3 errores según el largo. Si hay dudas, Haiku elige entre 6 candidatos (rol `receta_catalogo`).
+- **Lo que nombró al pedir la receta no se pierde en la ficha (desde la 1.9.422):** al pasar la receta a la ficha, los remedios de sus últimos mensajes quedan en `datos._receta_pedida` (`recetaPedidaGuardar_`, vencen a las 48 h) y `recetaChatInicio_` arranca con "Anoté: …" en vez de `receta_juntar`. Falta el caso de quien pide la receta en medio de una ficha ya empezada.
+- **El bloque de preguntas sale una sola vez (desde la 1.9.423):** con el bloque ya mandado, una foto se contesta con un mensaje corto (`rcPreguntaAgregado_`, `rep = 'foto'` en `rcSeguirCorto_`): "Agregué Enalapril (4). De ese, dígame…". No se reenvía la lista ni se repregunta lo ya preguntado.
+- **Fotos que no se leen (desde la 1.9.425, `rcFotosTxt_`):** van al final de la respuesta de la tanda, en una frase. Si ya escribió sus remedios no se le pide que la reenvíe.
+- **Venta libre (desde la 1.9.426, `rcVentaLibre_`, `rcDemanda_`):** un remedio de venta libre nunca pregunta quién lo indicó; si además se toma a demanda ("solo si tengo malestar"), tampoco las cajas: va al mail como "a demanda". Se marca en la columna `venta_libre` de la hoja Medicamentos (Sí o vacío; hay que agregarla a mano al final) y, por defecto, paracetamol e ibuprofeno (`RC_VENTA_LIBRE`). El omeprazol no va por defecto.
 - **Revisión de repetidos con Opus (desde la 1.9.411, `rcRevisarRepetidos_`):** al juntar la lista, si los remedios vienen de fuentes distintas (escrito, caja, indicación), Opus (Sonnet si el gasto del mes pasó el 90% del tope) marca solo los que está seguro de que son el mismo con otro nombre (caso real: "Sarvalde" escrito y la caja "Starval D"). Las reglas mandan sobre la IA: dos drogas sabidas distintas no se juntan, y la misma droga en otra dosis solo si una es de una indicación. Rol `receta_revision`; se apaga con `RECETA_REVISION` = no.
 
 ---
@@ -314,6 +319,10 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - **Separar la hoja Mensajes por mes.** Nico lo quiere hacer, pero dijo "no lo hagamos aún" (2 de diciembre). No arrancarlo sin que lo pida.
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
 
+**A confirmar con Natalia**
+- **Remedios de venta libre (1.9.426):** cuáles son (hoy, por defecto, solo paracetamol e ibuprofeno), y si PAMI los cubre con receta o no se piden. Si no se piden, el bot tendría que avisarle al paciente en vez de anotarlos: **no hacerlo hasta que se confirme**.
+
 **A confirmar con Nico**
+- Corregir las fichas que quedaron con antecedentes familiares o vacunas mal anotados antes de la 1.9.424 (hoja Errores, `bloque_lista`). Se hace aparte.
 - Qué plantillas de Meta están aprobadas y con qué texto.
 - Reglas de la Dra. que estén solo en su cabeza.

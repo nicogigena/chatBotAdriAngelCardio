@@ -78,7 +78,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.426';
+const BOT_VERSION = '1.9.427';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4627,6 +4627,7 @@ function rcTexto_(it) {
   const p = [rcNom_(it), it.mg && it.mg !== 'no sabe' && it.mg !== 'única' ? it.mg : '', it.forma && it.forma !== 'no sabe' ? it.forma : '', it.x_caja && it.x_caja !== 'no sabe' ? (pas ? 'x' + String(it.x_caja).replace(/^x/i, '') : it.x_caja) : ''].filter(String).join(' ');
   const det = [];
   if (it.frecuencia) det.push('1 por receta (' + it.frecuencia + ')');
+  else if (rcDemanda_(it) && !(rcCajasDichas_(it) && !it.cajas_auto)) det.push('a demanda'); // de venta libre y "solo si tengo malestar": sin cajas por mes, decide Natalia
   else if (it.cajas && it.cajas !== 'no sabe') det.push(it.cajas + ' ' + rcUnidad_(it, it.cajas) + ' por mes');
   else if (pas && rcPorDiaNum_(it.por_dia)) det.push(Math.ceil(rcPorDiaNum_(it.por_dia) * 30) + ' comprimidos por mes'); // no sabe cuántas trae la caja: con la dosis alcanza
   let s = p + (det.length ? ', ' + det.join(', ') : '');
@@ -4755,6 +4756,31 @@ function rcCajasMes_(it) {
 }
 /** Lo que falta de un remedio, en orden: primero la foto de la caja (de ahí salen los mg y cuántas trae), después lo que no se vio,
  *  y si es nuevo o cambió (o es la primera vez), quién lo indicó y la foto de esa indicación (salvo que sea la Dra. Angel). */
+/** Remedios de venta libre: nunca se pregunta quién los indicó (ninguna opción sirve: no los indicó nadie) y, si se toman a demanda, tampoco
+ *  cuántas cajas por mes: van al mail como "a demanda" y decide Natalia. Caso real: a un paracetamol "solo si tengo algún malestar" se le preguntó,
+ *  solo a él, quién se lo indicó y cuántas cajas usa por mes. Se marcan en la hoja Medicamentos (columna venta_libre = Sí; medCompletar_ lo pasa a
+ *  it.venta_libre) y, por defecto, paracetamol e ibuprofeno (por la droga o por la marca: Tafirol, Ibupirac, Actron). El omeprazol no va por
+ *  defecto: no todas sus presentaciones son de venta libre.
+ *  PENDIENTE CON NATALIA: cuáles son de venta libre, y si PAMI los cubre con receta o no se piden (si no se piden, habría que avisarle al paciente). */
+const RC_VENTA_LIBRE = ['paracetamol', 'ibuprofeno'];
+function rcVentaLibre_(it) {
+  if (!it) return false;
+  if (it.venta_libre === true) return true;
+  return norm_(String(it.droga || '') + ' ' + (it.principio || '')).split(/[^a-z0-9]+/).some(function (w) { return RC_VENTA_LIBRE.indexOf(w) >= 0 || RC_VENTA_LIBRE.indexOf(RC_MARCAS[w]) >= 0; });
+}
+/** "Solo si tengo malestar", "si necesito", "cuando me duele", "de vez en cuando": se toma a demanda, no todos los días. */
+const RC_DEMANDA_RE = /\ba demanda\b|\bsolo (si|cuando)\b|\b(si|cuando) (me |le |lo |la )?(duele|necesit\w*|hace falta|siento|siente|tengo|tiene|agarra|da)\b|\bde vez en cuando\b|\bcada tanto\b|\ba veces\b|\bsegun (necesidad|dolor)\b|\bocasional\w*\b|\bpor las dudas\b/;
+function rcDemanda_(it) { return rcVentaLibre_(it) && RC_DEMANDA_RE.test(norm_(String((it || {}).por_dia || ''))); }
+/** Contestó "el paracetamol solo si tengo algún malestar": si la IA no lo anotó como dosis, queda acá (con un solo remedio de venta libre sin dosis, o nombrándolo). */
+function rcDemandaTexto_(cola, texto) {
+  const tn = norm_(texto), m = tn.match(RC_DEMANDA_RE);
+  if (!m) return;
+  const pend = (cola || []).filter(function (it) { return rcVentaLibre_(it) && (!String(it.por_dia || '').trim() || it.por_dia === 'no sabe'); });
+  const nombrado = pend.filter(function (it) { return norm_(it.droga + ' ' + (it.principio || '')).split(/[^a-z0-9]+/).some(function (w) { return w.length >= 4 && tn.indexOf(w) >= 0; }); });
+  // Queda la parte del mensaje que lo dice ("el geniol solo si tengo algún malestar"), no el mensaje entero
+  const parte = String(texto || '').split(/[,.;\n]+/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(function (x) { return RC_DEMANDA_RE.test(norm_(x)); })[0] || 'a demanda';
+  (nombrado.length ? nombrado : pend.length === 1 ? pend : []).forEach(function (it) { it.por_dia = short_(parte, 60); });
+}
 /** ¿Dijo cuántas cajas (frascos, pomos) usa por mes? Un número, no "no sabe". */
 function rcCajasDichas_(it) { return /\d/.test(String(it.cajas || '')); }
 function rcFaltas_(it) {
@@ -4762,9 +4788,10 @@ function rcFaltas_(it) {
   if (!it.foto) f.push('foto');
   // Ya dijo cuántas cajas usa por mes ("de todos 1 caja por mes"): no se pregunta cuántas toma por día ni cuántas trae la caja (eran solo para calcular las cajas)
   const yaCajas = rcCajasDichas_(it);
-  ['forma', 'mg', 'x_caja', 'por_dia'].forEach(function (k) { if (yaCajas && (k === 'x_caja' || k === 'por_dia')) return; if (rcPide_(it, k) && !String(it[k] || '').trim()) f.push(k); });
-  if (!String(it.cajas || '').trim() && !(it.forma && it.x_caja && it.por_dia && rcCajasMes_(it))) f.push('cajas');
-  if (it.nuevo === true) { if (!it.indico) f.push('indico'); else if (!it.foto_ind && rcPideInd_(it)) f.push('foto_ind'); }
+  const demanda = rcDemanda_(it); // de venta libre y a demanda: ni cuántas trae la caja ni cuántas cajas por mes (lo decide Natalia); y de venta libre nunca se pregunta quién lo indicó
+  ['forma', 'mg', 'x_caja', 'por_dia'].forEach(function (k) { if ((yaCajas || demanda) && (k === 'x_caja' || k === 'por_dia')) return; if (rcPide_(it, k) && !String(it[k] || '').trim()) f.push(k); });
+  if (!demanda && !String(it.cajas || '').trim() && !(it.forma && it.x_caja && it.por_dia && rcCajasMes_(it))) f.push('cajas');
+  if (it.nuevo === true && !rcVentaLibre_(it)) { if (!it.indico) f.push('indico'); else if (!it.foto_ind && rcPideInd_(it)) f.push('foto_ind'); }
   const pas = !it.forma || RC_PASTILLA.test(String(it.forma)); // de las pastillas, las cajas se calculan: se preguntan solo si no se puede
   return f.filter(function (k) { return k !== 'cajas' || (pas ? ['forma', 'x_caja', 'por_dia'].every(function (x) { return String(it[x] || '').trim(); }) : !!String(it.forma || '').trim()); });
 }
@@ -5086,6 +5113,7 @@ function rcFaltaFoto_(st) { const rep = rcFotoRepite_(); return (st.lista || [])
  *  Lo de otro especialista sí, sin exigirla. Los psicofármacos siempre (salvo que los indicó la Dra.), aunque no sepa quién se los dio. */
 function rcFaltaInd_(st) { return (st.lista || []).filter(function (it) { return it.nuevo === true && !it.foto_ind && rcPideInd_(it); }); }
 function rcPideInd_(it) {
+    if (rcVentaLibre_(it)) return false; // de venta libre: no hay indicación que pedir
     const i = String(it.indico || '');
     if (RC_PSICO.test(String(it.droga || ''))) return i !== 'Dra. Angel';
     return !!i && i !== 'Dra. Angel' && i !== 'no sabe' && i !== 'médico de cabecera anterior';
@@ -5254,6 +5282,7 @@ function rcAplicarCorto_(st, r, texto) {
   const cola = st.cola || [], items = (r.items || []).filter(Boolean), porIndice = items.length === cola.length;
   rcFrecuencia_(cola, texto);
   rcNotaPaciente_(st, texto);
+  const demandaAlFinal = function () { rcDemandaTexto_(st.cola || cola, texto); };
   const usados = [];
   items.forEach(function (x0, i) {
     const x = rcLimpio_(x0);
@@ -5289,6 +5318,7 @@ function rcAplicarCorto_(st, r, texto) {
     if (fuera) st.suspendidos = (st.suspendidos || []).concat([rcNom_(y)]); // en el mail a Natalia: "dejó ..."
     return !fuera;
   });
+  demandaAlFinal(); // después de lo que anotó la IA: solo si el de venta libre quedó sin dosis
   const dias = String(r.dias || '').trim();
   if (dias && (st.dias === '' || st.dias == null)) {
     const nd = rcDias_(dias);
@@ -6218,7 +6248,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
 
 /** El aviso rojo del mail de receta: qué pide y, en otra línea, por qué ("Motivo:", o "Motivos:" con uno por línea). */
 function rcMotivoAprobacion_(nuevos, quitados, suspendidos, hayAnterior) {
-  const quien = function (it) { return rcNom_(it) + (it.indico === 'no sabe' ? ', sin decir quién lo indicó' : it.indico ? ', indicado por ' + (/^dra\b/i.test(it.indico) ? 'la ' + it.indico : /^(dr\b|m[eé]dico)/i.test(it.indico) ? 'el ' + it.indico : it.indico) : ''); };
+  const quien = function (it) { return rcNom_(it) + (rcVentaLibre_(it) && !it.indico ? ', de venta libre (no se le preguntó quién lo indicó)' : it.indico === 'no sabe' ? ', sin decir quién lo indicó' : it.indico ? ', indicado por ' + (/^dra\b/i.test(it.indico) ? 'la ' + it.indico : /^(dr\b|m[eé]dico)/i.test(it.indico) ? 'el ' + it.indico : it.indico) : ''); };
   const mot = [];
   if (nuevos.length) mot.push((hayAnterior ? 'Remedio nuevo o con cambios respecto de la receta anterior: ' : 'Es su primera receta por el bot, así que todos los remedios cuentan como nuevos: ') + nuevos.map(quien).join('; ') + '.');
   if (quitados.length) mot.push('Dice que dejó de tomar: ' + quitados.join(', ') + '.');
