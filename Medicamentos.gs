@@ -22,7 +22,7 @@
  *   laboratorio, cobertura_pami   del listado de PAMI (datos.gob.ar), para consulta.
  *   venta_libre    "Sí": es de venta libre. El bot no pregunta quién lo indicó y, si se toma a demanda, tampoco cuántas cajas por mes (rcVentaLibre_).
  *                  Vacío: no. La llena el equipo; si la hoja todavía no tiene la columna, se agrega a mano al final con ese nombre.
- *                  Por defecto, sin tocar la hoja, ya cuentan paracetamol e ibuprofeno (RC_VENTA_LIBRE, en Code.gs).
+ *                  Por defecto, sin tocar la hoja, ya cuentan paracetamol, ibuprofeno, diclofenac, dipirona, hioscina, loratadina, loperamida, simeticona, bisacodilo y los antiácidos con aluminio (RC_VENTA_LIBRE, en Code.gs).
  *
  * El equipo puede editar cualquier celda. El bot NUNCA pisa una celda con algo escrito: si la fila ya existe, solo completa
  * celdas vacías y suma veces_visto. Para buscar si ya existe, primero el sku y después los datos (por si se corrigió a mano).

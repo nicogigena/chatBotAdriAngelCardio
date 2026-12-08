@@ -63,4 +63,8 @@ eq(/Geniol \(paracetamol\) 500 mg comprimidos x20, a demanda/.test(e[0]),true,'s
 let n=0; while(!R('__mail') && n++<6){ const st=ST(); e=P(st.paso==='fotos'||st.paso==='ind'?'no la tengo':st.paso==='final'?'Sí, enviar':'no'); }
 eq(/2\. Geniol \(paracetamol\) 500 mg comprimidos x20, a demanda \(.*malestar.*\)/.test(R('__mail.receta.medicamentos')),true,'en la solicitud: "a demanda", con lo que dijo');
 eq(/Geniol \(paracetamol\), de venta libre \(no se le preguntó quién lo indicó\)/.test(R('__mail.mail.alertas[0]')),true,'a la Dra. y a Natalia se les avisa que es de venta libre');
+// 1.9.437: lista ampliada (Nico, 8/12): el diclofenac también en pastillas, y las marcas comunes. Omeprazol y aspirina siguen fuera (suelen ser indicados)
+const VL=(d,p)=>R('rcVentaLibre_('+JSON.stringify({droga:d,principio:p||''})+')');
+eq([VL('Diclofenac 50 mg comprimidos'),VL('Voltaren 75'),VL('Buscapina'),VL('Novalgina 500'),VL('Loratadina 10 mg'),VL('Mylanta'),VL('Imodium')],[true,true,true,true,true,true,true],'venta libre: diclofenac en pastillas y marcas comunes');
+eq([VL('Omeprazol 20 mg'),VL('Aspirineta 100'),VL('Enalapril 10'),VL('Lotrial')],[false,false,false,false],'no son de venta libre: omeprazol, aspirina, los de la presión');
 console.log(ok+' ok, '+fail+' fallas');

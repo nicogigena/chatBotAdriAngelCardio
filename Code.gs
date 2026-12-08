@@ -85,7 +85,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.436';
+const BOT_VERSION = '1.9.437';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4668,7 +4668,7 @@ const RC_EJEMPLOS = {
   mirtazapina: '15 mg', quetiapina: '25 mg', risperidona: '1 mg', donepecilo: '5 mg', memantina: '10 mg', tamsulosina: '0,4 mg', finasteride: '5 mg', alopurinol: '100 mg',
   prednisona: '5 mg', meprednisona: '4 mg', amiodarona: '200 mg', digoxina: '0,25 mg', levetiracetam: '500 mg'
 };
-const RC_MARCAS = { rivotril: 'clonazepam', neuryl: 'clonazepam', alplax: 'alprazolam', tranquinal: 'alprazolam', trapax: 'lorazepam', valium: 'diazepam', tafirol: 'paracetamol', ilduc: 'amlodipina', amloc: 'amlodipina', lotrial: 'enalapril', cozaar: 'losartan', taural: 'losartan', atorvan: 'atorvastatina', lipitor: 'atorvastatina', crestor: 'rosuvastatina', glucophage: 'metformina', t4: 'levotiroxina', eutirox: 'levotiroxina', aspirineta: 'aspirina', plavix: 'clopidogrel', sintrom: 'acenocumarol', lasix: 'furosemida', aldactone: 'espironolactona', lyrica: 'pregabalina', zoloft: 'sertralina', lexapro: 'escitalopram', seroquel: 'quetiapina', risperdal: 'risperidona', ebixa: 'memantina', secotex: 'tamsulosina', ibupirac: 'ibuprofeno', actron: 'ibuprofeno' };
+const RC_MARCAS = { rivotril: 'clonazepam', neuryl: 'clonazepam', alplax: 'alprazolam', tranquinal: 'alprazolam', trapax: 'lorazepam', valium: 'diazepam', tafirol: 'paracetamol', ilduc: 'amlodipina', amloc: 'amlodipina', lotrial: 'enalapril', cozaar: 'losartan', taural: 'losartan', atorvan: 'atorvastatina', lipitor: 'atorvastatina', crestor: 'rosuvastatina', glucophage: 'metformina', t4: 'levotiroxina', eutirox: 'levotiroxina', aspirineta: 'aspirina', plavix: 'clopidogrel', sintrom: 'acenocumarol', lasix: 'furosemida', aldactone: 'espironolactona', lyrica: 'pregabalina', zoloft: 'sertralina', lexapro: 'escitalopram', seroquel: 'quetiapina', risperdal: 'risperidona', ebixa: 'memantina', secotex: 'tamsulosina', ibupirac: 'ibuprofeno', actron: 'ibuprofeno', ibuevanol: 'ibuprofeno', termofren: 'paracetamol', novalgina: 'dipirona', novemina: 'dipirona', buscapina: 'hioscina', clarityne: 'loratadina', alergiral: 'loratadina', imodium: 'loperamida', mylicon: 'simeticona', dulcolax: 'bisacodilo', mylanta: 'aluminio', voltaren: 'diclofenac' };
 function rcEjemplo_(it) {
   const pal = norm_(it.droga || '').split(' ');
   for (let i = 0; i < pal.length; i++) {
@@ -4785,7 +4785,7 @@ function rcCajasMes_(it) {
  *  it.venta_libre) y, por defecto, paracetamol e ibuprofeno (por la droga o por la marca: Tafirol, Ibupirac, Actron). El omeprazol no va por
  *  defecto: no todas sus presentaciones son de venta libre.
  *  PENDIENTE CON NATALIA: cuáles son de venta libre, y si PAMI los cubre con receta o no se piden (si no se piden, habría que avisarle al paciente). */
-const RC_VENTA_LIBRE = ['paracetamol', 'ibuprofeno'];
+const RC_VENTA_LIBRE = ['paracetamol', 'ibuprofeno', 'diclofenac', 'diclofenaco', 'dipirona', 'metamizol', 'hioscina', 'loratadina', 'loperamida', 'simeticona', 'bisacodilo', 'aluminio']; // los que se compran solos y se toman de vez en cuando (Nico, 8/12; el diclofenac también en pastillas). No van: aspirina 100, omeprazol, vitamina D, calcio, lactulosa (suelen ser indicados)
 function rcVentaLibre_(it) {
   if (!it) return false;
   if (it.venta_libre === true) return true;
