@@ -37,6 +37,7 @@
  *   METRICAS_FERIADOS    feriados para la proyección del mes, en yyyy-MM-dd separados por coma (por defecto vacía). Cuentan como un sábado.
  *                        Diciembre de 2026: 2026-12-08, 2026-12-25
  *   METRICAS_MEDIO_DIA   días que valen medio día hábil en la proyección, igual formato (por defecto vacía). Ej.: 2026-12-24, 2026-12-31
+ *   AFILIADO_ESPERA  si (por defecto) = después de mostrar el número de afiliado leído de la foto, espera que el paciente lo confirme antes de la pregunta siguiente; no = sigue sin esperar (como antes de la 1.9.443)
  *   METRICAS_VENTANA_HABILES  cuántos días hábiles medidos (los últimos) se promedian para el ritmo de la proyección del mes (por defecto 3)
  *   METRICAS_IA          vacía o no (por defecto, desde la 1.9.433): la tabla de preguntas repetidas muestra ejemplos reales de lo que dijo el bot | si: suma
  *                        la columna "causa probable (IA)", con una llamada a Haiku por cada una de las 4 más frecuentes (antes estaba encendida salvo "no")
@@ -86,7 +87,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.442';
+const BOT_VERSION = '1.9.443';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -181,7 +182,7 @@ const TXT = {
   credencial_repetida: 'Ya tengo su credencial, gracias.',
   turnos_pausa_modalidad_corta: '¿Le sirve un turno virtual en diciembre, o prefiere escribirnos la última semana de diciembre?',
   modalidad_corta: '¿Prefiere el turno en el consultorio o virtual?',
-  afiliado_foto_ok: 'Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, seguimos. Si no, copie el número, corríjalo y mándemelo.',
+  afiliado_foto_ok: 'Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, respóndame "sí" y seguimos. Si no, copie el número, corríjalo y mándemelo.',
   verif_nombre_familiar: 'Para seguir, ¿me escribe el nombre y apellido completos de la persona que se va a atender, tal como figuran en su credencial de PAMI?',
   verif_nombre: 'El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.',
   verif_fuera: 'Ese número de afiliado no figura en nuestro padrón. ¿Es correcto? Si está bien así, escríbame "está bien" y seguimos. Si no, mándemelo de nuevo.',
@@ -431,7 +432,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -1463,7 +1464,10 @@ function onInbound_(ctx, m, p) {
         botText_(ctx, txt_('afiliado_foto_ok'));
         botText_(ctx, n.slice(0, 12) + (n.length > 12 ? '/' + n.slice(12) : ''));
         if (pvf) botText_(ctx, txt_(pvf)); // espera la respuesta del paciente antes de seguir
-        else { try { CacheService.getScriptCache().put('afilfoto_' + c.wa_id, n, 900); } catch (x) {} }
+        // Se espera la confirmación antes de seguir (1.9.443, AFILIADO_ESPERA). Antes, después de "Si es correcto, seguimos" salía enseguida la
+        // pregunta siguiente ("¿En qué le puedo ayudar?") y, cuando el paciente contestaba "Es correcto", la IA la repetía: un mensaje de más.
+        // 'afilesp_' solo avisa a la IA que el número ya se mostró; 'afilfoto_' además la hace seguir sin esperar (el comportamiento de antes).
+        else { try { CacheService.getScriptCache().put((String(prop_('AFILIADO_ESPERA') || 'si').toLowerCase() === 'no' ? 'afilfoto_' : 'afilesp_') + c.wa_id, n, 900); } catch (x) {} }
       }
       else { botText_(ctx, txt_('afiliado_foto_no')); return; }
     } else {
@@ -2481,7 +2485,7 @@ function contexto_(c, cat) {
   if (!(Number(c.ia_turnos) > 0) && c.consentimiento) out.push('- El sistema ya mandó la bienvenida con la presentación y el paciente aceptó: no te presentes ni saludes de nuevo, seguí directo.');
   if (/^\d{12}$/.test(String(id.nro_afiliado || ''))) out.push('- El número de afiliado ya está cargado y el sistema lo validó: es correcto. No lo pidas de nuevo, no cuentes sus dígitos y no digas que está mal.');
   if (c._credRep) out.push('- Mandó otra vez la foto de su credencial y el número de afiliado ya está verificado: no la comentes, no repitas el número ni la verificación y no le expliques de nuevo lo que ya le explicaste. Agradecé en tres palabras y repetí la pregunta que quedó pendiente en UNA frase corta.');
-  if (CacheService.getScriptCache().get('afilfoto_' + c.wa_id)) out.push('- El sistema ya le mostró el número de afiliado que leyó de la foto, en un mensaje aparte, y le dijo que si no es correcto lo corrija y lo mande. No lo repitas ni lo comentes: seguí directo con la próxima pregunta. Si en cambio manda otro número, ese es el correcto.');
+  if (CacheService.getScriptCache().get('afilfoto_' + c.wa_id) || CacheService.getScriptCache().get('afilesp_' + c.wa_id)) out.push('- El sistema ya le mostró el número de afiliado que leyó de la foto, en un mensaje aparte, y le dijo que si no es correcto lo corrija y lo mande. No lo repitas ni lo comentes: si lo confirma ("sí", "es correcto"), seguí directo con la próxima pregunta, sin agradecer la confirmación. Si en cambio manda otro número, ese es el correcto.');
   if (id.verif_preguntado && /NOMBRE_DISTINTO|FUERA_PADRON/.test(String(id.verif_afiliado || ''))) out.push('- Ya se le preguntó una vez si el número de afiliado es correcto. Si lo confirma, seguí con la próxima pregunta sin volver a mencionarlo. Si manda otro número, cargalo sin comentarlo. No vuelvas a decir que no coincide ni que no figura, ni le pidas que revise la credencial o que la mande de nuevo, aunque el número nuevo tampoco figure: tomá el que dio y seguí con la próxima pregunta (Pablo lo revisa). Nunca digas de quién es el número ni qué figura en nuestros datos.');
   if (Number(c.ia_turnos) >= 4) out.push('- Ya van ' + c.ia_turnos + ' mensajes: andá al grano. Solo la pregunta o el dato que hace falta, sin "Gracias" al principio y sin repetir el nombre de la persona.');
   const qe = String(id.quien_escribe || '');
@@ -3483,7 +3487,7 @@ function pasoIA_(ctx) {
     }
   } catch (e) { console.error('sexo post: ' + e); }
   // Recién acá: la consulta extra del sexo arma el contexto de nuevo y tiene que ver lo mismo que la primera (charla nueva, foto del afiliado)
-  try { CacheService.getScriptCache().remove('afilfoto_' + c.wa_id); } catch (x) {}
+  try { CacheService.getScriptCache().remove('afilfoto_' + c.wa_id); CacheService.getScriptCache().remove('afilesp_' + c.wa_id); } catch (x) {}
   if (c.nota === 'charla_nueva' || c.nota === 'consentimiento_pedido') c.nota = '';
 
   const d = datos_(c);

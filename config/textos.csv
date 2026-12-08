@@ -20,7 +20,7 @@ ia_falla,Gracias por escribir. Pablo le responde de lunes a viernes de 9 a 13 y 
 baja_ok,"Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera."
 borrar_ok,Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.
 recordatorio,Hola 🙂 Le quedaron algunos datos pendientes para completar su solicitud. ¿Seguimos cuando pueda?
-afiliado_foto_ok,"Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, seguimos. Si no, copie el número, corríjalo y mándemelo."
+afiliado_foto_ok,"Le dejo abajo el número de afiliado que leí en la foto. Si es correcto, respóndame ""sí"" y seguimos. Si no, copie el número, corríjalo y mándemelo."
 verif_fuera,"Ese número de afiliado no figura en nuestro padrón. ¿Es correcto? Si está bien así, escríbame ""está bien"" y seguimos. Si no, mándemelo de nuevo."
 verif_nombre,"El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame ""está bien"" y seguimos."
 pausa_ficha,"Entiendo que sean muchas preguntas, lamentablemente es necesario tener todos estos datos. Pero no se preocupe: puede seguir completando la ficha en cualquier otro momento, solo pídame que retomemos. Ya tomé los datos hasta ahora, y seguimos cuando usted desee."

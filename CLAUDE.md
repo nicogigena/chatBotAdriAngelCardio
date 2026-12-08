@@ -118,6 +118,7 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 
 ### La credencial y el número de afiliado
 - **Credencial repetida (desde la 1.9.442, `credencialRepetida_`):** con el número ya verificado, otra foto de la credencial no se vuelve a leer ni a verificar (si estaba en duda y la foto trae el mismo número que ya confirmó, tampoco). Si lo pendiente es la modalidad del turno y ya se le preguntó, el código repite la pregunta corta (`modalidadCorta_`, textos `turnos_pausa_modalidad_corta` y `modalidad_corta`) en un solo mensaje, sin IA. Si es otra cosa, contesta la IA avisada (`c._credRep`).
+- **Después de leer el número de la foto se espera la confirmación (desde la 1.9.443, `AFILIADO_ESPERA`):** el aviso (`afiliado_foto_ok`, ahora "respóndame "sí" y seguimos") y el número salen solos; la pregunta siguiente la hace la IA cuando el paciente confirma (marca `afilesp_` en la caché). Antes salía enseguida "¿En qué le puedo ayudar?" y se repetía cuando contestaba "Es correcto". `AFILIADO_ESPERA` = no vuelve a seguir sin esperar (marca `afilfoto_`).
 
 ### Cuando escribe un familiar (desde la 1.9.356)
 - **La pregunta de quién escribe va una sola vez por charla (desde la 1.9.439):** se reconoce con cualquier redacción (`QE_PREG_RE`) y queda marcada (`datos._qeQ` = la sesión). Si la IA la repite sin haber anotado la respuesta y el mensaje lo dice claro ("para mí", "es para mi mamá"), lo anota el código (`quienEscribeDeTexto_`) y la red de `pide_dato_cargado` la frena. Si no contestó o es dudoso, no se adivina.
