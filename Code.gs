@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.447';
+const BOT_VERSION = '1.9.448';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4485,7 +4485,7 @@ function recetaPedida_(c) {
 }
 
 /** ¿Lo que la IA tomó como remedio es en realidad un dato que el paciente ya dio (la dirección, un nombre)? Caso real (1.9.447): pidió una cama
- *  ortopédica y recetas; contestó "Roseti 910" a "¿En qué domicilio habría que entregar la cama?" y, al arrancar la receta, salió "Anoté: Roseti 910".
+ *  ortopédica y recetas; contestó "Calle Falsa 123" a "¿En qué domicilio habría que entregar la cama?" y, al arrancar la receta, salió "Anoté: Calle Falsa 123".
  *  Se compara con los datos de domicilio, nombre y contacto ya cargados en el chat: si todas las palabras del "remedio" están en uno de ellos, no va. */
 const RC_DATO_NO_REMEDIO = /domicilio|direcci|calle|entrega|localidad|barrio|nombre|apellido|referente|contacto|correo|mail/i;
 function rcEsDatoDelChat_(it, d) {
@@ -5470,7 +5470,7 @@ function rcNotaPaciente_(st, texto) {
 }
 /** Lo que contestó al mensaje con todo junto: completa cada remedio (por nombre o por número), suma los que nombró de más y saca los que dijo que no necesita. */
 /** "Eso no es un remedio, es la dirección": se saca de la lista de verdad (1.9.447). Caso real: el paciente lo aclaró dos veces, la IA de la charla
- *  le contestó "ya lo saqué de la lista" y abajo volvió a salir la misma lista con "1. Roseti 910", cuatro veces. Se saca el que nombra; si no nombra
+ *  le contestó "ya lo saqué de la lista" y abajo volvió a salir la misma lista con "1. Calle Falsa 123", cuatro veces. Se saca el que nombra; si no nombra
  *  ninguno, el que coincide con un dato del chat o el único que hay. Si la lista queda vacía, vuelve a juntar remedios. true si lo atendió. */
 const RC_NO_REMEDIO_RE = /\bno (es|son|era|eran) (un |una |unos |ning[uú]n )?(remedios?|medicamentos?|medicaci[oó]n|pastillas?)\b(?!\s+(nuev|que\b|de\b|del\b|para\b|recetad|indicad|car[oa]s?\b|com[uú]n))|\b(es|era) (la|mi|una|el|su) (direcci[oó]n|domicilio|calle)\b/i;
 function rcSacarNoRemedio_(ctx, st, texto) {
