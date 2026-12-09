@@ -97,6 +97,11 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 - **`estado`:** `bot` = atiende el bot. `humano` = lo tiene el equipo y el bot no contesta; vuelve al bot solo a las 48 h sin actividad.
 - **Otros campos que mandan:** `tramite` (el trámite en curso) y `nota` (por ejemplo `cerrado:<tramite>`, `charla_nueva`, `consentimiento_pedido`).
 
+### Lo que llega después de cerrar, y las promesas de la IA (desde la 1.9.446)
+- **"Mandó algo más" para cualquier trámite** (`algoMasOPromesa_`): hasta 24 h después de cerrar un pedido (salvo receta, que tiene `rcDespuesDeEnviada_`), una foto o un texto con contenido (no cortesía, 6 palabras o más), sin otro trámite empezado y sin pregunta del bot, le llega por mail a la misma persona del pedido. No se abre otro trámite. Caso real (7/12): mandó la foto de sus controles de presión con un comentario importante, la IA le dijo "Le paso la foto a Pablo" y no le llegó a nadie hasta 20 h después.
+- **Red para las promesas:** si la IA escribe "le paso / le hago llegar / se lo paso" sin preguntar nada y no se cerró nada, el aviso sale igual (a Natalia si la nombra, si no a Pablo). Hasta 4 avisos cada 6 h por chat; registro `algo_mas` en Errores (no cuenta como error).
+- **El recordatorio de "datos pendientes" sale solo si el último mensaje del bot preguntaba algo** (`ultimoBotPregunta_`, que lee el mensaje entero en Mensajes porque `ultimo_texto` viene cortado en 90 letras).
+
 ### Ventana de 24 h de WhatsApp
 - **Pasadas 24 h del último mensaje del paciente, solo se pueden mandar plantillas aprobadas.**
 - **Desde el hub hay dos caminos:**

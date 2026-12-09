@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.445';
+const BOT_VERSION = '1.9.446';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3758,6 +3758,7 @@ function pasoIA_(ctx) {
   if (!r.listo && !r.derivar && t && cat[t] && cat[ID_TRAMITE] && r.datos && Object.keys(r.datos).some(function (k) { return String(r.datos[k] || '').trim() && cat[ID_TRAMITE].campos.some(function (f) { return f.campo === k && (f.obl_en || []).indexOf(t) >= 0; }); }) && !faltantes_(cat, datos_(c), t).length) {
     r.listo = true; logError_(c.wa_id, 'listo_al_final', t, short_(respuesta, 200));
   }
+  try { if (!r.listo && !r.derivar) algoMasOPromesa_(ctx, cat, msgs, respuesta); } catch (e) { console.error('algo mas: ' + e); }
   if (r.listo && t && cat[t]) {
     const falt = faltantes_(cat, datos_(c), t);
     if (falt.length) { // no le creemos el "listo" a ciegas
@@ -6931,6 +6932,8 @@ function recordatorioChat_(c, row, sh, now, soloMirar) {
   const texto = recTs < inTs && gap >= 20 * 3600 * 1000 && gap < 23.5 * 3600 * 1000;
   const tpl = !texto && !!plantilla && recTs < inTs + VENTANA_MS && gap >= VENTANA_MS && gap < 72 * 3600 * 1000;
   if (!texto && !tpl) return false;
+  // Sin nada preguntado no hay "datos pendientes": el bot se había despedido ("Le paso la foto a Pablo") y el recordatorio confundió a la paciente (7/12). Se mira el mensaje entero en Mensajes: ultimo_texto viene cortado
+  if (!soloMirar && !ultimoBotPregunta_(c)) return false;
   if (soloMirar) return true;
   const ctx = { c: c, row: row, sh: sh };
   if (texto) {
@@ -9135,6 +9138,51 @@ function rcDespuesDeEnviada_(ctx, extra, conIA) {
   try { if (cache) cache.put('rcpost_' + c.wa_id, '1', 900); } catch (e) {}
   if (!EX_SIN_ESCRIBIR) notify_(ctx, 'Mandó algo más para la receta', 'Natalia', extra);
   if (!conIA) botText_(ctx, txt_('receta_post_envio'));
+}
+/** Lo que manda después de cerrar una solicitud, o lo que la IA promete pasar sin que se cierre nada. Caso real (7/12): a las 20:40 se cerró
+ *  "quiere mandar sus controles de presión"; a las 22:24 mandó la foto con un comentario importante (la presión le bajaba y partió la dosis), la IA le
+ *  contestó "Le paso la foto y su comentario a Pablo" y no le llegó nada a nadie: no había trámite que cerrar. Llegó 20 h después, de casualidad.
+ *  1) Hasta 24 h después de cerrar un pedido (no receta: esa tiene rcDespuesDeEnviada_), una foto o un texto con contenido, sin otro trámite empezado
+ *     y sin pregunta del bot, le llega por mail a la misma persona ("Mandó algo más"). No se abre otro trámite.
+ *  2) Si no, y la IA dice "le paso / le hago llegar / se lo paso" sin preguntar nada, se le avisa igual a quien nombró (Natalia, o si no Pablo).
+ *  Hasta 4 avisos cada 6 h por chat. Devuelve true si avisó. */
+const PROMESA_RE = /\b(le|se (lo|la|los|las)) (paso|pasamos|hago llegar|hacemos llegar|reenvio|transmito|acerco)\b|\b(ya )?(le )?(dejo|queda) (anotad[oa] |registrad[oa] )?(para|con) (pablo|natalia|la doctora|la dra)\b/;
+function algoMasOPromesa_(ctx, cat, msgs, respuesta) {
+  const c = ctx.c, resp = String(respuesta || '');
+  if (!resp.trim() || /\?/.test(resp) || c.tramite === 'receta' || c.tramite === FICHA_T || c.estado === 'humano') return false;
+  const us = [];
+  for (let i = (msgs || []).length - 1; i >= 0 && msgs[i].role === 'user'; i--) if (typeof msgs[i].content === 'string') us.unshift(msgs[i].content);
+  const u = us.join('\n').trim();
+  if (!u) return false;
+  const foto = /\[envi[oó] (una foto|un archivo|un pdf|un documento)/i.test(u);
+  const contenido = foto || (!soloCortesia_(u) && norm_(u).split(' ').filter(Boolean).length >= 6);
+  const d = datos_(c), lim = Date.now() - 24 * 3600000;
+  const recien = (Array.isArray(d._pedidos) ? d._pedidos : []).filter(function (x) { return Number(x.ts) > lim && x.t !== 'receta' && cat[x.t]; }).pop();
+  let destino = '', asunto = '', motivo = '';
+  if (recien && contenido && (!c.tramite || c.tramite === recien.t)) {
+    destino = cat[recien.t].destino || 'Pablo'; asunto = 'Mandó algo más'; motivo = 'Escribió después de la solicitud de ' + etiquetaTramite_(recien.t);
+    c.tramite = ''; c.nota = 'cerrado:' + recien.t;
+  } else if (PROMESA_RE.test(norm_(resp))) {
+    const nr = norm_(resp);
+    destino = /\bnatalia\b/.test(nr) ? 'Natalia' : /\bpablo\b/.test(nr) ? 'Pablo' : (c.tramite && cat[c.tramite] && cat[c.tramite].destino) || 'Pablo';
+    if (destino === 'todos' || destino === 'Adriana') destino = 'Pablo';
+    asunto = 'Mensaje para el equipo'; motivo = 'El bot le dijo que se lo pasaba, sin una solicitud cerrada en este turno';
+  } else return false;
+  let n = 0;
+  try { const cache = CacheService.getScriptCache(); n = Number(cache.get('algomas_' + c.wa_id)) || 0; cache.put('algomas_' + c.wa_id, String(n + 1), 21600); } catch (e) {}
+  if (n >= 4) return false;
+  const extra = motivo + ':\n"' + short_(u, 500) + '"' + (foto ? '\nMandó una foto o archivo: está en el chat.' : '') + '\nEl bot le contestó: "' + short_(resp.replace(/\s*\|\|?\s*/g, ' '), 250) + '"';
+  if (!EX_SIN_ESCRIBIR) { notify_(ctx, asunto, destino, extra); logError_(c.wa_id, 'algo_mas', destino, short_(u, 200)); }
+  return true;
+}
+/** El último mensaje del bot, entero (ultimo_texto viene cortado en 90 letras): ¿preguntaba algo? Sin datos, sí (como antes). */
+function ultimoBotPregunta_(c) {
+  try {
+    const ms = ultimosMsgs_(c.wa_id, 8).filter(function (m) { return m.dir === 'out' && m.autor === 'bot'; });
+    if (!ms.length) return true;
+    const t = ms[ms.length - 1].texto;
+    return /\?/.test(t) || /\[[^\]]*\|[^\]]*\]\s*$/.test(t);
+  } catch (e) { return true; }
 }
 function rcRecienEnviada_(c) { const a = datos_(c)._receta_ant; return !!a && Date.now() - (Number(a.ts) || 0) < 24 * 3600 * 1000; }
 
