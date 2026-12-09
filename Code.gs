@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.449';
+const BOT_VERSION = '1.9.450';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3585,6 +3585,7 @@ function pasoIA_(ctx) {
   const nomPrev_ = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim();
   try { if (alimVegetariano_(cat, d, c.tramite, r, msgs)) logError_(c.wa_id, 'alim_vegetariano', '', ''); } catch (e) { console.error('vegetariano: ' + e); }
   mergeDatos_(cat, d, c.tramite, r.datos || {});
+  try { recetaDeMedicacion_(c, d, cat); } catch (e) { console.error('receta de la medicacion: ' + e); }
   // Turnos presenciales en pausa: eligió presencial (o esperar). Si ya no queda nada antes del turno (en primera vez, la ficha), se cierra sin mail
   // a Pablo, con la etiqueta "Presencial 2027", y se le pide que escriba más adelante. Si la ficha sigue a medias, sigue la ficha y se cierra al terminarla.
   if (presencialPausa_() && esTurno_(c.tramite) && !r.derivar && /presencial|consultorio|en persona/i.test(String((d[c.tramite] || {}).modalidad || '')) &&
@@ -4476,6 +4477,23 @@ function recetaPedidaGuardar_(c, d, charla) {
  *  de nuevo. Se lee solo el último mensaje del paciente, para no tomar como pedido lo que contestó en la ficha. No manda ningún mensaje. */
 function recetaPedidaEnFicha_(c, d, msgs) {
   try { const u = (msgs || []).filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(); if (u) recetaPedidaGuardar_(c, d, u.content); } catch (e) { console.error('receta pedida en ficha: ' + e); }
+}
+/** En la ficha del turno de primera vez contestó que necesita recetas (botón "Necesito recetas", 1.9.450): la receta queda en la cola, al final, y los
+ *  remedios que nombró en la medicación se guardan para arrancar la lista con ellos. Caso real (9/12): un hijo contestó "Necesito recetas" para la
+ *  levotiroxina de su mamá y mandó la foto de la caja; la IA dijo "al terminar con el turno seguimos con ellas", pero no abrió el pedido y, al
+ *  cerrar el turno, el bot se despidió. Una vez por charla (_recMed); no se encola si ya hay una receta en curso, en la cola o pedida hoy. */
+function recetaDeMedicacion_(c, d, cat) {
+  if (c.tramite !== 'primera_vez' || !cat.receta) return;
+  const med = String((d.primera_vez || {}).medicacion || '');
+  if (!/necesit\w*\s+(?:las\s+|unas\s+)?recetas?/i.test(med) || d._recMed === c.sesion_ts) return;
+  d._recMed = c.sesion_ts;
+  const hace12 = Date.now() - 12 * 3600000, cola = pendientesList_(c);
+  const hecha = (Array.isArray(d._pedidos) ? d._pedidos : []).some(function (x) { return x.t === 'receta' && Number(x.ts) > hace12; });
+  if (hecha || d._espera === 'receta' || cola.indexOf('receta') >= 0) return;
+  cola.push('receta'); c.pendientes = JSON.stringify(recetaAlFinal_(cola));
+  const nombres = med.replace(/\(?\s*(?:toma\s*,?\s*)?necesit\w*\s+(?:las\s+|unas\s+)?recetas?\s*\)?/ig, ' ').trim();
+  if (nombres) try { recetaPedidaGuardar_(c, d, nombres); } catch (e) { console.error('receta de la medicacion, remedios: ' + e); }
+  logError_(c.wa_id, 'pedido_en_ficha', 'receta', 'medicacion: ' + short_(med));
 }
 /** Los remedios guardados al pedir la receta que siguen valiendo (menos de 48 h). Los vencidos se borran. */
 function recetaPedida_(c) {
