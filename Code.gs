@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.446';
+const BOT_VERSION = '1.9.447';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -126,6 +126,8 @@ const TXT = {
   ficha_soporte: 'Gracias. Tengo que revisar un dato de su ficha con el equipo; le escribimos por este chat a la brevedad.',
   ficha_previa: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa, es un requisito del consultorio y se hace por única vez. Primero tomo su solicitud y después le hago unas preguntas sobre su salud y cómo vive.',
   ficha_previa_parcial: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa. Ya tenemos parte, así que después solo le pregunto lo que falta.',
+  receta_no_remedio: 'Disculpe, tiene razón: ya lo saqué de la lista.',
+  receta_no_remedio_sigue: 'Mándeme las fotos de las cajas o escríbame los nombres de los remedios que necesita. Cuando termine, toque *Listo*.',
   receta_juntar: 'Para armar su solicitud, mándeme todo junto: fotos de las cajas de los remedios que necesita (que se lea el nombre y los miligramos) y, si alguno se lo indicó un especialista (por ejemplo el psiquiatra o el cardiólogo), la foto o el PDF de la indicación. Pueden ser varias fotos. Si prefiere, también puede escribirme los nombres.',
   no_soportado: 'No pude abrir lo que me mandó. Si es una foto o un video de los que se ven una sola vez, mándelo de nuevo como foto común. Si es un PDF, mándelo como documento (con el clip 📎). Si no, escríbame lo que necesita.',
   seguir_pedido: 'También me había pedido {tramite}. ¿Seguimos con eso ahora?',
@@ -4462,7 +4464,7 @@ function recetaPedidaGuardar_(c, d, charla) {
   const t = String(charla || '').replace(/\[[^\]]*\]\s*/g, ' ').trim().slice(-1500); // sin las marcas del sistema ("[envió una foto o archivo]")
   if (!/[a-záéíóúñ]{5,}/i.test(t)) return;
   const r = rcIA_(c, 'item', t, null);
-  const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, t); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, t); });
+  const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, t); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, t) && !rcEsDatoDelChat_(it, d); });
   if (!its.length) return;
   // Si ya había guardados (pidió la receta, pasó a la ficha y a media ficha nombra otro), se suman sin repetir: antes los nuevos pisaban a los primeros
   const ya = d._receta_pedida && Array.isArray(d._receta_pedida.items) && Date.now() - (Number(d._receta_pedida.ts) || 0) <= RC_PEDIDA_MS ? d._receta_pedida.items : [];
@@ -4482,14 +4484,54 @@ function recetaPedida_(c) {
   return JSON.parse(JSON.stringify(p.items));
 }
 
+/** ¿Lo que la IA tomó como remedio es en realidad un dato que el paciente ya dio (la dirección, un nombre)? Caso real (1.9.447): pidió una cama
+ *  ortopédica y recetas; contestó "Roseti 910" a "¿En qué domicilio habría que entregar la cama?" y, al arrancar la receta, salió "Anoté: Roseti 910".
+ *  Se compara con los datos de domicilio, nombre y contacto ya cargados en el chat: si todas las palabras del "remedio" están en uno de ellos, no va. */
+const RC_DATO_NO_REMEDIO = /domicilio|direcci|calle|entrega|localidad|barrio|nombre|apellido|referente|contacto|correo|mail/i;
+function rcEsDatoDelChat_(it, d) {
+  const w = norm_([it.droga, it.mg].filter(String).join(' ')).split(/[^a-z0-9]+/).filter(function (x) { return x.length >= 3; });
+  if (!w.length) return false;
+  return Object.keys(d || {}).some(function (t) {
+    const o = d[t];
+    if (!o || typeof o !== 'object' || Array.isArray(o) || t.charAt(0) === '_') return false;
+    return Object.keys(o).some(function (k) {
+      if (!RC_DATO_NO_REMEDIO.test(k) || typeof o[k] !== 'string') return false;
+      const v = ' ' + norm_(o[k]).split(/[^a-z0-9]+/).join(' ') + ' ';
+      return w.every(function (x) { return v.indexOf(' ' + x + ' ') >= 0; });
+    });
+  });
+}
+/** Las fotos que ya mandó en esta charla, antes de que arrancara la lista (por ejemplo, las recetas con "le envío las 3 recetas"): se leen y quedan
+ *  en st.adjs, no se le vuelven a pedir. */
+function rcFotosDeLaCharla_(c, st) {
+  try {
+    const t0F = Date.now();
+    rcFotosSesion_(c).slice(-6).forEach(function (mid) {
+      if (Date.now() - t0F > 90000) return; // cada lectura tarda 15 a 30 s: con mucho, las que falten se le piden de nuevo
+      const r = rcLeer_(c.wa_id, mid) || {};
+      if (r.tipo === 'analisis') { st.analisis = 'si'; st.fotos = (st.fotos || []).concat([mid]); return; }
+      if (!(r.items || []).length) return;
+      st.adjs.push({ m: mid, tipo: r.tipo || 'caja', medico: r.medico || '', items: r.items });
+      st.fotos = (st.fotos || []).concat([mid]);
+      st.nuevas = (st.nuevas || []).concat([rcLeidoTxt_(r)]);
+    });
+  } catch (e) { console.error('fotos de la charla: ' + e); }
+}
 /** Primer mensaje de la lista. */
 function recetaChatInicio_(ctx, previo, charla) {
   const c = ctx.c;
   const st = { lista: [], cola: [], actual: null, paso: 'item', dias: '', diasTxt: '', repDias: 0, fotos: [] };
   // Si ya nombró remedios en la charla ("necesito la receta de la amlodipina"), se empieza por esos, sin volver a preguntarlos
+  // Si la receta arranca sola después de cerrar otro pedido (c._sigueAuto), los últimos mensajes son las respuestas a ESE pedido (la dirección de
+  // entrega, "otro médico"): no se leen como remedios. Lo que nombró al pedir la receta ya está en _receta_pedida y las fotos se leen abajo.
+  if (c._sigueAuto) charla = '';
   if (charla && /[a-záéíóúñ]{5,}/i.test(charla)) {
-    const r = rcIA_(c, 'item', charla, null);
-    st.cola = (r.items || []).map(rcLimpio_).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga); });
+    const r = rcIA_(c, 'item', charla, null), dCh = datos_(c);
+    st.cola = (r.items || []).map(rcLimpio_).filter(function (it) {
+      if (!it.droga || /^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga)) return false;
+      if (rcEsDatoDelChat_(it, dCh)) { logError_(c.wa_id, 'receta_no_remedio', it.droga, 'es un dato ya cargado del chat (dirección o nombre): no va a la lista'); return false; }
+      return true;
+    });
   }
   // Lo que nombró al pedir la receta, antes de la ficha: va primero y sin repetir lo que la charla reciente ya trajo. Ya quedan en la lista, así que se borran
   const pedida = recetaPedida_(c);
@@ -4513,26 +4555,17 @@ function recetaChatInicio_(ctx, previo, charla) {
   }
   if (st.cola.length && rcCorto_()) { // los que nombró quedan anotados y el resto (fotos u otros nombres) se junta como la primera vez
     st.paso = 'juntar'; st.modo = 'junto'; st.adjs = [{ m: '', tipo: 'texto', medico: '', items: st.cola }]; st.cola = [];
+    // Las fotos que mandó antes también se leen acá (1.9.447): antes, si había nombrado algún remedio, las fotos de la charla se perdían
+    rcFotosDeLaCharla_(c, st);
+    const tFA = st.adjs.length > 1 ? rcFotosTxt_(st) : ''; st.nuevas = [];
     rcGuardar_(c, st);
-    botButtons_(ctx, (previo ? previo + '\n\n' : '') + 'Anoté: ' + st.adjs[0].items.map(function (x) { return [rcNom_(x), x.mg].filter(String).join(' '); }).join(', ') + '.\n\nSi necesita otros remedios, mándeme las fotos de las cajas o escríbame los nombres. Cuando termine, toque *Listo*.', [{ id: 'rc_listo', title: 'Listo, es todo' }]);
+    botButtons_(ctx, (previo ? previo + '\n\n' : '') + 'Anoté: ' + st.adjs[0].items.map(function (x) { return [rcNom_(x), x.mg].filter(String).join(' '); }).join(', ') + '.' + (tFA ? '\n' + tFA : '') + '\n\nSi necesita otros remedios, mándeme las fotos de las cajas o escríbame los nombres. Cuando termine, toque *Listo*.', [{ id: 'rc_listo', title: 'Listo, es todo' }]);
     return;
   }
   if (st.cola.length) { rcGuardar_(c, st); rcSeguir_(ctx, st, previo || ''); return; }
   // Como en el formulario: manda todo junto (cajas, indicaciones, PDF) y el bot lo interpreta; después pregunta solo lo que falte
   st.paso = 'juntar'; st.modo = 'junto'; st.adjs = [];
-  // Las fotos que ya mandó en esta charla, antes de que arrancara la lista (por ejemplo, las recetas con "le envío las 3 recetas"): se usan, no se le vuelven a pedir
-  try {
-    const t0F = Date.now();
-    rcFotosSesion_(c).slice(-6).forEach(function (mid) {
-      if (Date.now() - t0F > 90000) return; // cada lectura tarda 15 a 30 s: con mucho, las que falten se le piden de nuevo
-      const r = rcLeer_(c.wa_id, mid) || {};
-      if (r.tipo === 'analisis') { st.analisis = 'si'; st.fotos = (st.fotos || []).concat([mid]); return; }
-      if (!(r.items || []).length) return;
-      st.adjs.push({ m: mid, tipo: r.tipo || 'caja', medico: r.medico || '', items: r.items });
-      st.fotos = (st.fotos || []).concat([mid]);
-      st.nuevas = (st.nuevas || []).concat([rcLeidoTxt_(r)]);
-    });
-  } catch (e) { console.error('fotos de la charla: ' + e); }
+  rcFotosDeLaCharla_(c, st);
   rcGuardar_(c, st);
   if (st.adjs.length) { const tF = rcFotosTxt_(st); st.nuevas = []; rcGuardar_(c, st); botButtons_(ctx, (previo ? previo + '\n\n' : '') + tF + '\n\nSi tiene más, mándelas. Cuando termine, toque *Listo*.', [{ id: 'rc_listo', title: 'Listo, es todo' }]); return; }
   botText_(ctx, (previo ? previo + '\n\n' : '') + txt_('receta_juntar'));
@@ -5436,6 +5469,26 @@ function rcNotaPaciente_(st, texto) {
   st.notas = (st.notas || []).concat([short_(t, 200)]).slice(-5);
 }
 /** Lo que contestó al mensaje con todo junto: completa cada remedio (por nombre o por número), suma los que nombró de más y saca los que dijo que no necesita. */
+/** "Eso no es un remedio, es la dirección": se saca de la lista de verdad (1.9.447). Caso real: el paciente lo aclaró dos veces, la IA de la charla
+ *  le contestó "ya lo saqué de la lista" y abajo volvió a salir la misma lista con "1. Roseti 910", cuatro veces. Se saca el que nombra; si no nombra
+ *  ninguno, el que coincide con un dato del chat o el único que hay. Si la lista queda vacía, vuelve a juntar remedios. true si lo atendió. */
+const RC_NO_REMEDIO_RE = /\bno (es|son|era|eran) (un |una |unos |ning[uú]n )?(remedios?|medicamentos?|medicaci[oó]n|pastillas?)\b(?!\s+(nuev|que\b|de\b|del\b|para\b|recetad|indicad|car[oa]s?\b|com[uú]n))|\b(es|era) (la|mi|una|el|su) (direcci[oó]n|domicilio|calle)\b/i;
+function rcSacarNoRemedio_(ctx, st, texto) {
+  if (!RC_NO_REMEDIO_RE.test(String(texto || ''))) return false;
+  const c = ctx.c, cola = st.cola || [], tn = norm_(texto), d = datos_(c);
+  const nombrado = cola.filter(function (y) { return norm_(y.droga).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4; }).some(function (w) { return tn.indexOf(w) >= 0; }); });
+  const fuera = nombrado.length ? nombrado : cola.filter(function (y) { return rcEsDatoDelChat_(y, d); }).length ? cola.filter(function (y) { return rcEsDatoDelChat_(y, d); }) : (cola.length === 1 ? cola.slice() : []);
+  if (!fuera.length) return false; // no se sabe cuál: lo contesta la IA
+  st.cola = cola.filter(function (y) { return fuera.indexOf(y) < 0; });
+  (st.adjs || []).forEach(function (a) { a.items = (a.items || []).filter(function (x) { return !fuera.some(function (y) { return rcMismo_(x, y); }); }); });
+  logError_(c.wa_id, 'receta_no_remedio', fuera.map(rcNom_).join(', '), 'el paciente avisó que no es un remedio: se saca de la lista');
+  if (st.cola.length) { rcSeguir_(ctx, st, txt_('receta_no_remedio'), true, 'se sacó lo que no era un remedio'); return true; }
+  // La lista quedó vacía: vuelve a juntar, como al principio (lo que mande ahora, escrito o en fotos, entra por ahí)
+  st.paso = 'juntar'; st.modo = 'junto'; st.adjs = []; st.nuevas = []; delete st.preguntaSig; delete st.preguntaAnt; delete st.cortoN;
+  rcGuardar_(c, st);
+  botButtons_(ctx, txt_('receta_no_remedio') + ' ' + txt_('receta_no_remedio_sigue'), [{ id: 'rc_listo', title: 'Listo, es todo' }]);
+  return true;
+}
 function rcAplicarCorto_(st, r, texto) {
   const tn = norm_(texto), tnum = String(texto || '').replace(/,/g, '.'), formaDicha = RC_FORMA_RE.test(String(texto || ''));
   const cola = st.cola || [], items = (r.items || []).filter(Boolean), porIndice = items.length === cola.length;
@@ -5851,6 +5904,7 @@ function recetaChatPaso_(ctx, texto, foto) {
   }
   if (paso === 'corto') { // contesta lo que faltaba de todos los remedios, en uno o varios mensajes seguidos
     if (/^\s*(no s[eé]|no lo s[eé]|no me acuerdo|ni idea)\s*[.!]*\s*$/i.test(texto)) { st.cortoN = 2; rcSeguir_(ctx, st, 'No hay problema, lo dejo anotado para que Natalia lo revise.'); return true; }
+    if (rcSacarNoRemedio_(ctx, st, texto)) return true;
     let r = rcCortoLocal_(st.cola, texto);
     if (!r) {
       r = rcIA_(c, 'corto', texto, st.cola);
