@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.450';
+const BOT_VERSION = '1.9.451';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3832,6 +3832,7 @@ function pasoIA_(ctx) {
       if (qe) { idQe.quien_escribe = qe; c.datos = JSON.stringify(dQe); delete c._datos; logError_(c.wa_id, 'quien_escribe_codigo', qe, short_(String(uQe.content), 120)); }
     }
   } catch (e) { console.error('quien escribe: ' + e); }
+  try { const sd = respuesta ? sinDisculpaYa_(respuesta) : respuesta; if (sd !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', '', short_(respuesta, 200)); respuesta = sd; } } catch (e) { console.error('disculpa: ' + e); }
   // Red de seguridad: la respuesta pide un dato que ya está cargado (nombre completo, número de afiliado) o que el bot nunca pide (DNI). Se rehace una vez con el modelo mayor; si sigue igual, se le saca esa parte.
   try {
     if (respuesta && !r.listo && !r.derivar && !pv && respuesta !== txt_('ficha_verif') && respuesta !== txt_('afiliado_invalido') && (pideDatoCargado_(respuesta, datos_(c), cat, c) || preguntaMedica_(respuesta))) {
@@ -4112,13 +4113,28 @@ function quienEscribeDeTexto_(texto) {
 }
 /** ¿La respuesta le pide al paciente un dato que ya está cargado (nombre completo, número de afiliado) o que el bot no pide nunca (DNI, si ningún trámite lo tiene como campo)? */
 /** Qué dato ya cargado pide la respuesta ('' si ninguno): el nombre del campo, para que el registro diga cuál era (antes salía vacío). */
+/** El nombre de la persona atendida pedido con otras palabras (1.9.451): "¿Cómo se llama su mamá?", "¿Cuál es el nombre de la paciente?". Caso real: escribía
+ *  un familiar, el nombre ya estaba cargado y se lo volvió a preguntar; contestó otra cosa y el bot dijo "Disculpe, ya lo tengo anotado". El nombre de
+ *  quien escribe ("¿Cómo se llama usted?") no entra: ese sí se pregunta. */
+const PIDE_NOMBRE_PAC_RE = /c[oó]mo se llama (?:su|la|el) (?:mam[aá]|pap[aá]|madre|padre|esposo|esposa|marido|mujer|hij[oa]|abuel[oa]|t[ií][oa]|herman[oa]|suegr[oa]|familiar|paciente|persona)|(?:cu[aá]l es el |me (?:dice|indica|pasa) el )?nombre(?: completo)? de (?:su|la|el) (?:mam[aá]|pap[aá]|madre|padre|esposo|esposa|marido|mujer|hij[oa]|abuel[oa]|t[ií][oa]|herman[oa]|suegr[oa]|familiar|paciente|persona)/i;
+/** "Disculpe, ya lo tengo anotado": el bot no se disculpa por tener un dato (1.9.451). Se saca esa frase; si la oración sigue con una pregunta, queda la pregunta. */
+function sinDisculpaYa_(texto) {
+  const t = String(texto || ''), ya = /\bya (?:lo |la |los |las |eso |su [a-zñáéíóú]+ |el [a-zñáéíóú]+ )?(?:tengo|ten[ií]a|est[aá]|qued[oó])\b|\b(?:anotad|registrad|cargad)[oa]s?\b/i;
+  const out = t.split(/(?<=[.!?])\s+/).map(function (o) {
+    if (!/^disculp(?:e|en|á)\b/i.test(o) || !ya.test(o)) return o;
+    if (!/\?/.test(o)) return '';
+    const resto = o.replace(/^disculp\w*[^,.]*,\s*ya[^,]*,\s*/i, '');
+    return resto === o ? o : resto.replace(/^([¿¡]?)(\S)/, function (m, x, y) { return x + y.toUpperCase(); });
+  }).filter(String).join(' ').trim();
+  return out || t;
+}
 function pideDatoCargado_(texto, d, cat, c) {
   const id = (d && d[ID_TRAMITE]) || {};
   const t = String(texto || '').split(/(?<=[.?!])\s+/).filter(function (o) { return /\?/.test(o) || !/\bya (lo )?(tengo|est[aá]|qued[oó])|anotad|registrad|cargad/i.test(o); }).join(' '); // "Ya tengo su número de afiliado." no lo está pidiendo
   if (!/\?|necesito|me podr[ií]a|me indica|me dice|dígame|diga/i.test(t)) return false;
   const conDni = Object.keys(cat || {}).some(function (k) { return cat[k].campos.some(function (f) { return /^(dni|documento)$/.test(f.campo); }); });
   if (!conDni && /\b(dni|documento|n[uú]mero de documento)\b/i.test(t)) return 'dni';
-  if (String(id.nombre_apellido || '').trim() && /nombre\s+(completo|y apellido)|apellido y nombre/i.test(t) && !(id.ficha_preg && !id.ficha_chk)) return 'nombre_apellido';
+  if (String(id.nombre_apellido || '').trim() && (/nombre\s+(completo|y apellido)|apellido y nombre/i.test(t) || PIDE_NOMBRE_PAC_RE.test(t)) && !(id.ficha_preg && !id.ficha_chk)) return 'nombre_apellido';
   if (String(id.fecha_nacimiento || '').trim() && /fecha de nacimiento|cu[aá]ndo naci[oó]|qu[eé] d[ií]a naci/i.test(t)) return 'fecha_nacimiento';
   if (String(id.quien_escribe || '').trim() && QE_PREG_RE.test(t)) return 'quien_escribe'; // ya se sabe quién escribe
   if (d && d._dirQ && /tel[eé]fono/i.test(t) && /contacto|otro|distinto|alternativ/i.test(t)) return 'otro_telefono'; // ya se le ofreció con la dirección
@@ -4673,6 +4689,7 @@ function rcConsolidar_(ctx, st) {
   if (typeof medCompletar_ === 'function') meds.forEach(function (it) { try { medCompletar_(it); } catch (e) { console.error('catálogo: ' + e); } }); // 1) la hoja Medicamentos
   try { rcPresentaciones_(ctx.c, meds); } catch (e) { console.error('presentaciones: ' + e); } // 2) la IA, para lo que la hoja no tiene
   rcUnirMismaDroga_(meds);
+  try { const u = rcSinRepetidos_(meds); meds.length = 0; u.forEach(function (x) { meds.push(x); }); } catch (e) { console.error('repetidos: ' + e); }
   try { rcRevisarRepetidos_(ctx.c, meds); } catch (e) { console.error('revisión: ' + e); } // 3) el modelo mayor mira si quedó alguno repetido con otro nombre
   st.suspendidos = dejar; st.cola = meds; st.paso = 'item'; st.total = meds.length;
   const dejo = dejar.length ? ' La indicación dice que deja ' + dejar.join(', ') + (dejar.length > 1 ? ': esos no los pido.' : ': ese no lo pido.') : '';
@@ -5199,20 +5216,24 @@ function rcDrogaDeFoto_(yy, x) {
   if (!g) { if (/\(/.test(x.droga) && !/\(/.test(yy.droga)) yy.droga = x.droga; return; }
   if (rcGenDe_(yy.droga) !== g) yy.droga = x.droga; // sin droga, o con otra droga (la de la IA): queda la de la caja
   yy.principio = g; yy.genFoto = true;
+  if (x.drogaConf && yy.droga === x.droga) yy.drogaConf = true; else if (yy.droga === x.droga) delete yy.drogaConf; // la droga de la caja que no está en el catálogo, a confirmar
 }
 function rcFotoTexto_(txt) {
   return String(txt || '').split(/\n+/).map(function (l) { return l.replace(/^[-*•\d.)\s]+/, '').trim(); }).filter(function (l) { return l && !/^nada$/i.test(l) && l.indexOf('|') >= 0; }).slice(0, 8).map(function (l) {
     let p = l.split('|').map(function (x) { return x.trim(); });
     let nombre = p[0];
     if (p.length >= 5) { // marca | droga | mg | forma | unidades
-      const marca = p[0], gen = p[1];
+      const marca = p[0]; let gen = p[1], genConf = false;
+      // La droga con la grafía del catálogo (1.9.451): "clorhidrato de donepecilo" queda donepezilo como en la hoja; si no está, queda la de la caja "a confirmar"
+      if (gen && typeof medDrogaCatalogo_ === 'function') { try { const dc = medDrogaCatalogo_(gen); if (dc && dc.droga) gen = dc.droga; else if (dc === '') genConf = true; } catch (e) {} }
       // "Losacor 50" sin los mg escritos aparte: el número de la marca son los mg (queda para confirmar al final, con todo el remedio)
       const nM = String(marca || '').match(/\s(\d+(?:[.,]\d+)?)\s*(mg)?\s*$/i);
       if (!String(p[2] || '').trim() && nM && gen) p[2] = nM[1].replace('.', ',') + ' mg';
       nombre = marca && gen && norm_(marca).indexOf(norm_(gen)) < 0 ? marca + ' (' + gen.toLowerCase() + ')' : (marca || gen);
-      p = [nombre].concat(p.slice(2));
+      p = [nombre].concat(p.slice(2)); p.genConf = genConf;
     }
     const it = rcLimpio_({ droga: nombre, mg: p[1], forma: p[2], x_caja: (p[3] || '').replace(/\D/g, '') ? (p[3] || '').match(/\d+/)[0] : '', origen: 'foto' });
+    if (it && p.genConf) it.drogaConf = true;
     const gF = rcGenDe_(it && it.droga); if (it && gF && gF.length >= 4) { it.principio = gF; it.genFoto = true; } // la droga impresa en la caja o la receta
     return it;
   }).filter(function (it) { return it && it.droga; });
@@ -5499,6 +5520,18 @@ const RC_NOMBRA_RE = /\b(remedios?|medicamentos?) (son|que necesito)\b|\bcomprim
 function rcTrasOtraCosa_(ctx, respuesta) {
   const c = ctx.c, st = rcEstado_(c);
   st.otraN = (Number(st.otraN) || 0) + 1;
+  // Tope (1.9.451): a la segunda vez seguida sin el dato, lo ya preguntado queda "no sabe" para Natalia y el bot sigue (como receta_no_dijo). Antes la
+  // vuelta por "otra cosa" pasaba sin cuenta (rep) por el tope de dos vueltas de rcSeguirCorto_: en un caso real preguntó 3 veces seguidas forma, tomas
+  // por día y quién lo indicó del mismo remedio, y el equipo terminó cargando la receta. Lo que falta de esos remedios (también lo que recién ahora haría
+  // falta, como las cajas cuando no sabe cuántas toma) queda para Natalia; un remedio que nunca estuvo en una pregunta se pregunta igual.
+  if (st.otraN >= 2 && st.paso === 'corto') {
+    let n = 0;
+    (st.cola || []).forEach(function (it) {
+      if (!Object.keys(it._pq || {}).length) return; // nunca estuvo en una pregunta: se le pregunta
+      for (let v = 0; v < 3; v++) rcFaltasCorto_(it).forEach(function (k) { it[k] = 'no sabe'; n++; try { logError_(c.wa_id, 'receta_no_dijo', rcNom_(it) + ': ' + k, 'contestó otra cosa dos veces seguidas: queda para Natalia'); } catch (e) {} });
+    });
+    if (n) { st.otraN = 0; rcSeguir_(ctx, st, respuesta, true, 'contestó otra cosa dos veces: sigue sin esos datos'); return; }
+  }
   if (st.otraN >= 2 && st.paso === 'corto' && st.preguntaSig) {
     rcGuardar_(c, st);
     logError_(c.wa_id, 'receta_recordatorio', 'vez ' + st.otraN, 'contestó otra cosa de nuevo: va el recordatorio corto, no el bloque');
@@ -5681,8 +5714,23 @@ function rcFinal_(ctx, st, pre) {
 }
 
 /** Arma la próxima pregunta según el estado y la manda. */
+/** El mismo remedio dos veces en la lista con otra grafía ("Terbenol Duo" y "Terbenol Dúo", 1.9.451): se unen antes de preguntar, para que no se
+ *  pregunte ni salga dos veces en el mail. Solo si el nombre es igual sin acentos ni mayúsculas (y suena igual: b/v, s/z) y los mg no se contradicen;
+ *  lo parecido de verdad (marca y droga, mal escrito) lo resuelven rcUnirMismaDroga_ y la revisión de repetidos. Queda el primero, completado con el otro. */
+function rcSinRepetidos_(arr) {
+  const out = [], nom = function (x) { return typeof medFon_ === 'function' ? medFon_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).replace(/\s+/g, '') : norm_(x.droga); };
+  const mg = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
+  (arr || []).forEach(function (x) {
+    const y = out.filter(function (o) { return nom(o) && nom(o) === nom(x) && (!mg(o) || !mg(x) || mg(o) === mg(x)); })[0];
+    if (!y) { out.push(x); return; }
+    Object.keys(x).forEach(function (k) { if ((y[k] == null || y[k] === '' || y[k] === 'no sabe') && x[k] != null && x[k] !== '') y[k] = x[k]; });
+    if (x.foto === 'si') y.foto = 'si';
+  });
+  return out;
+}
 function rcSeguir_(ctx, st, prefijo, rep, causa) {
   const c = ctx.c;
+  try { const n0 = (st.cola || []).length + (st.lista || []).length; if (Array.isArray(st.cola)) st.cola = rcSinRepetidos_(st.cola); if (Array.isArray(st.lista)) st.lista = rcSinRepetidos_(st.lista); if ((st.cola || []).length + (st.lista || []).length < n0) logError_(c.wa_id, 'receta_repetido', '', 'el mismo remedio con otra grafía: quedó uno solo'); } catch (e) { console.error('repetidos: ' + e); }
   let pre = prefijo ? prefijo + '\n\n' : '';
   // Uno que ya está en la lista (misma marca o droga, y mismos mg o sin mg) no se vuelve a preguntar: pasaba con la foto de la caja del remedio que se estaba completando
   const antes = (st.cola || []).length;
@@ -6186,6 +6234,7 @@ function rcEnviar_(ctx, st, pre) {
     if (it.mgPami && it.foto !== 'si' && it.mg !== 'única') alertas.push(it.droga + ': la concentración (' + it.mg + ') salió del listado de PAMI (es la única que cubre), el paciente no la dijo. Revisar.');
     if (it.mgDif) alertas.push(it.droga + ': ' + it.mgDif + '. Se pidió con la concentración del paciente: revisar la dosis.');
     if (Array.isArray(it.xOpc) && it.xOpc.length && !String(it.x_caja || '').trim()) alertas.push(it.droga + ': se vende x' + it.xOpc.join(', x') + ' (hoja Medicamentos) y el paciente no dijo cuál usa' + (it.por_dia ? '; toma ' + it.por_dia + ' por día' : '') + '. Elegir la caja.');
+    if (it.drogaConf) alertas.push(it.droga + ': la droga se leyó de la foto de la caja y no está en la hoja Medicamentos. A confirmar cómo se escribe.');
     if (it.mgIA && it.foto !== 'si') alertas.push(it.droga + ': la concentración (' + it.mg + ') la propuso la IA, el paciente no la dijo. Revisar (y confirmarla en la hoja Medicamentos).');
     // Foto de la caja, quién lo indicó y la indicación del médico ya se ven en la tabla (columnas Foto y Cambio, en rojo si faltan): no van como aviso, que con 7 remedios eran 12 cartelitos amarillos (Nico, 3 de diciembre)
     if (it.nuevo === true && it.foto_ind === 'no sabe' && RC_PSICO.test(it.droga)) alertas.push(it.droga + ': no mandó la indicación del médico. Se le recomendó sacar turno con su psiquiatra.');

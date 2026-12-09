@@ -93,7 +93,17 @@ chat({insumos:{}}); ctx.__st=stCorto([{droga:'Enalapril',mg:'10 mg'}]); R('rcGua
 ctx.__env.length=0; R("rcTrasOtraCosa_(__C,'Las recetas tardan unos días.')");
 eq([ctx.__env.length,/^Las recetas tardan unos días\./.test(ctx.__env[0]),/Enalapril/.test(ctx.__env[0])],[1,true,true],'primera vez: la respuesta y el bloque con la lista (como siempre)');
 ctx.__env.length=0; R("rcTrasOtraCosa_(__C,'Sí, se las mandamos por acá.')");
-eq(ctx.__env,['Sí, se las mandamos por acá.\n\n'+R('TXT.receta_pendiente_corta')],'segunda vez seguida: la respuesta y un recordatorio de una línea (antes, el bloque entero otra vez; en el caso salió 4 veces)');
+eq([ctx.__env.length,/^Sí, se las mandamos por acá\./.test(ctx.__env[0]),/Dígame en un solo mensaje/.test(ctx.__env[0])],[1,true,false],'segunda vez seguida (1.9.451): no vuelve a preguntar, sigue con el paso siguiente');
+eq(R("['forma','por_dia','indico'].map(function(k){return (rcEstado_(__C.c).lista[0]||{})[k];})"),['no sabe','no sabe','no sabe'],'lo que faltaba queda "no sabe" para Natalia');
 ctx.__ia.push({items:[{droga:'Enalapril',por_dia:'uno por día',indico:'Dra. Angel'}]}); o=P('Uno por día, me lo dio la doctora');
 eq(R('rcEstado_(__C.c).otraN||0'),0,'cuando contesta algo de la lista, la cuenta vuelve a cero');
+// ===== 7) A12, caso real (anonimizado): remedio dudoso que no está en el catálogo y el paciente contesta otra cosa. Antes, el bloque con forma,
+// tomas por día y quién lo indicó salía una vez por cada mensaje (vez 2, 3 y 4, "preguntó otra cosa") y el equipo terminó cargando la receta =====
+chat({insumos:{}}); ctx.__st=stCorto([{droga:'Xilotrex'}]); ctx.__st.paso='juntar'; R('rcGuardar_(__C.c,__st)');
+ctx.__env.length=0; R("var __s=rcEstado_(__C.c); rcSeguir_(__C,__s,'',false)");
+const bloque=t=>/Dígame en un solo mensaje/.test(t)||/contésteme lo que le pregunté/.test(t);
+let preguntas=ctx.__env.filter(bloque).length;
+['Es para mi mamá, la de siempre','Ya se lo mandé a la farmacia','No sé qué más decirle'].forEach(function(t){ ctx.__ia.push({otra_cosa:true,items:[]}); ctx.__env.length=0; const r=R("recetaChatPaso_(__C,"+JSON.stringify(t)+",'')"); if(!r) R("rcTrasOtraCosa_(__C,'Entiendo.')"); preguntas+=ctx.__env.filter(bloque).length; });
+eq(preguntas,2,'el bloque sale como mucho dos veces (la primera y la de la primera "otra cosa"); antes salía 4 veces');
+eq([R('rcEstado_(__C.c).lista.length'),R('(rcEstado_(__C.c).lista[0]||{}).por_dia')],[1,'no sabe'],'el remedio queda en la lista con "no sabe" y el bot sigue');
 console.log('receta_no_remedio: '+ok+' ok, '+fail+' fallas'); process.exit(fail?1:0);

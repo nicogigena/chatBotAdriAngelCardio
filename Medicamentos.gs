@@ -98,7 +98,7 @@ function medTabla_() {
   MED_MEMO = desarmar(filas);
   return MED_MEMO;
 }
-function medOlvidar_() { MED_MEMO = null; MED_MARCAS = null; try { CacheService.getScriptCache().remove('med_n'); } catch (e) {} }
+function medOlvidar_() { MED_MEMO = null; MED_MARCAS = null; MED_DROGAS = null; try { CacheService.getScriptCache().remove('med_n'); } catch (e) {} }
 /** ¿Esta fila es la misma presentación? Por sku, o por los datos (si el equipo corrigió algo a mano el sku viejo ya no coincide). */
 function medMisma_(f, o, sku) {
   if (f.sku && f.sku === sku) return true;
@@ -277,6 +277,36 @@ function medMarcas_() {
   });
   MED_MARCAS = Object.keys(g).map(function (k) { return g[k]; });
   return MED_MARCAS;
+}
+/* ===================== La droga leída en la caja, con la grafía del catálogo (1.9.451) ===================== */
+/** La lectura de la foto deja lo que dice la caja aunque sea un error de lectura o la forma en inglés ("clorhidrato de donepecilo" por donepezilo,
+ *  "atorvastatin ezetimibe" por atorvastatina + ezetimibe). Se compara contra las drogas de la hoja Medicamentos, palabra por palabra y sin las sales
+ *  (clorhidrato, maleato, sódica...): cada palabra con 1 error si es corta y 2 si es larga, contando como iguales b/v, s/z/c (medFon_). */
+const MED_SALES = /^(clorhidrato|hidrocloruro|maleato|besilato|succinato|tartrato|bromhidrato|mesilato|fumarato|acetato|sodica|sodico|potasica|potasico|calcica|calcico|magnesica|magnesico|monohidrato|dihidrato|trihidrato|hemihidrato|de|y|con|mas)$/;
+let MED_DROGAS = null;
+function medDrogaPalabras_(s) { return norm_(String(s || '').replace(/[+\/,]/g, ' ')).split(/\s+/).filter(function (w) { return !MED_SALES.test(w); }).map(medFon_).filter(function (w) { return w.length >= 3 && !/^\d/.test(w); }).sort(); }
+/** La droga del catálogo que corresponde a lo que dice la caja: { droga, exacta } , '' si no hay ninguna, o null si no hay catálogo para comparar. */
+function medDrogaCatalogo_(gen) {
+  if (!MED_DROGAS) {
+    const vistas = {}; MED_DROGAS = [];
+    try { medTabla_().forEach(function (f) { const d = String(f.droga || '').trim(), k = norm_(d); if (!d || vistas[k]) return; vistas[k] = 1; MED_DROGAS.push({ droga: d.toLowerCase(), w: medDrogaPalabras_(d) }); }); } catch (e) {}
+  }
+  if (!MED_DROGAS.length) return null;
+  const q = medDrogaPalabras_(gen);
+  if (!q.length) return '';
+  let mejor = null;
+  MED_DROGAS.forEach(function (m) {
+    if (m.w.length !== q.length) return;
+    let tot = 0; const libres = m.w.slice();
+    for (let i = 0; i < q.length; i++) {
+      const tol = q[i].length <= 6 ? 1 : 2; let bi = -1, bd = 99;
+      libres.forEach(function (w, j) { const dd = medDist_(q[i], w, tol); if (dd < bd) { bd = dd; bi = j; } });
+      if (bi < 0 || bd > tol) return;
+      tot += bd; libres.splice(bi, 1);
+    }
+    if (!mejor || tot < mejor.d || (tot === mejor.d && m.droga.length < mejor.droga.length)) mejor = { droga: m.droga, d: tot };
+  });
+  return mejor ? { droga: mejor.droga, exacta: mejor.d === 0 && norm_(mejor.droga) === norm_(gen) } : '';
 }
 /** Las marcas que se parecen a lo que escribió (las 6 más parecidas). */
 function medParecidas_(it) {
