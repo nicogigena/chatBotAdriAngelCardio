@@ -88,22 +88,27 @@ eq([o.env.length,/^Agregué Daflon y Ampliar a la lista\./.test(o.env[0]),/Daflo
 chat({insumos:{}}); ctx.__st=stCorto([{droga:'Enalapril',mg:'10 mg'}]); R('rcGuardar_(__C.c,__st)'); ctx.__ia.push({otra_cosa:true,items:[]});
 o=P('¿Cuándo van a estar listas?');
 eq([o.r,ctx.__roles],[false,['receta_corta']],'una pregunta sin remedios: una sola lectura y contesta la charla');
-// ===== 6) "otra cosa" dos veces seguidas: la segunda no repite el bloque entero =====
+// ===== 6) "otra cosa" dos veces seguidas (1.9.452): la segunda pasa a una pregunta por mensaje, con botones =====
 chat({insumos:{}}); ctx.__st=stCorto([{droga:'Enalapril',mg:'10 mg'}]); R('rcGuardar_(__C.c,__st)');
 ctx.__env.length=0; R("rcTrasOtraCosa_(__C,'Las recetas tardan unos días.')");
 eq([ctx.__env.length,/^Las recetas tardan unos días\./.test(ctx.__env[0]),/Enalapril/.test(ctx.__env[0])],[1,true,true],'primera vez: la respuesta y el bloque con la lista (como siempre)');
 ctx.__env.length=0; R("rcTrasOtraCosa_(__C,'Sí, se las mandamos por acá.')");
-eq([ctx.__env.length,/^Sí, se las mandamos por acá\./.test(ctx.__env[0]),/Dígame en un solo mensaje/.test(ctx.__env[0])],[1,true,false],'segunda vez seguida (1.9.451): no vuelve a preguntar, sigue con el paso siguiente');
-eq(R("['forma','por_dia','indico'].map(function(k){return (rcEstado_(__C.c).lista[0]||{})[k];})"),['no sabe','no sabe','no sabe'],'lo que faltaba queda "no sabe" para Natalia');
-ctx.__ia.push({items:[{droga:'Enalapril',por_dia:'uno por día',indico:'Dra. Angel'}]}); o=P('Uno por día, me lo dio la doctora');
-eq(R('rcEstado_(__C.c).otraN||0'),0,'cuando contesta algo de la lista, la cuenta vuelve a cero');
+eq([ctx.__env.length,/^Sí, se las mandamos por acá\.\n\n/.test(ctx.__env[0]),/Dígame en un solo mensaje/.test(ctx.__env[0]),/\[.+\|.+\]$/.test(ctx.__env[0]),R('rcEstado_(__C.c).uno'),/^campo:/.test(R('rcEstado_(__C.c).paso'))],[1,true,false,true,true,true],'segunda vez: la respuesta y una sola pregunta con botones (antes el bloque entero otra vez)');
+const k1=R('rcEstado_(__C.c).paso');
+o=P('Pastillas'); 
+eq([o.env.length,R('rcEstado_(__C.c).paso')!==k1,R('rcEstado_(__C.c).otraN')],[1,true,1],'contesta con el botón: sigue con la próxima pregunta, de a una, y la cuenta vuelve a empezar');
 // ===== 7) A12, caso real (anonimizado): remedio dudoso que no está en el catálogo y el paciente contesta otra cosa. Antes, el bloque con forma,
 // tomas por día y quién lo indicó salía una vez por cada mensaje (vez 2, 3 y 4, "preguntó otra cosa") y el equipo terminó cargando la receta =====
 chat({insumos:{}}); ctx.__st=stCorto([{droga:'Xilotrex'}]); ctx.__st.paso='juntar'; R('rcGuardar_(__C.c,__st)');
+R("var __etq=[], __cierre=null; etiquetaBot_=function(w,e){__etq.push(e);}; var __cerrarT=cerrarTramite_; cerrarTramite_=function(ctx,t,r){__cierre=r;};");
 ctx.__env.length=0; R("var __s=rcEstado_(__C.c); rcSeguir_(__C,__s,'',false)");
-const bloque=t=>/Dígame en un solo mensaje/.test(t)||/contésteme lo que le pregunté/.test(t);
-let preguntas=ctx.__env.filter(bloque).length;
-['Es para mi mamá, la de siempre','Ya se lo mandé a la farmacia','No sé qué más decirle'].forEach(function(t){ ctx.__ia.push({otra_cosa:true,items:[]}); ctx.__env.length=0; const r=R("recetaChatPaso_(__C,"+JSON.stringify(t)+",'')"); if(!r) R("rcTrasOtraCosa_(__C,'Entiendo.')"); preguntas+=ctx.__env.filter(bloque).length; });
-eq(preguntas,2,'el bloque sale como mucho dos veces (la primera y la de la primera "otra cosa"); antes salía 4 veces');
-eq([R('rcEstado_(__C.c).lista.length'),R('(rcEstado_(__C.c).lista[0]||{}).por_dia')],[1,'no sabe'],'el remedio queda en la lista con "no sabe" y el bot sigue');
+const bloque=t=>/Dígame en un solo mensaje/.test(t);
+let bloques=ctx.__env.filter(bloque).length, envios=[];
+['Es para mi mamá, la de siempre','Ya se lo mandé a la farmacia','Gracias, mi hija se lo lleva'].forEach(function(t){ ctx.__ia.push({otra_cosa:true,items:[]}); ctx.__env.length=0; const r=R("recetaChatPaso_(__C,"+JSON.stringify(t)+",'')"); if(!r) R("rcTrasOtraCosa_(__C,'Entiendo.')"); bloques+=ctx.__env.filter(bloque).length; envios.push(ctx.__env.length); });
+eq(bloques,2,'el bloque sale dos veces (al principio y en la primera "otra cosa"); antes salía 4 veces');
+eq(envios,[1,1,0],'una respuesta por mensaje: el bloque, una pregunta corta y, a la tercera, el cierre');
+eq([R('__etq'),/le va a escribir/.test(R('__cierre'))],[['Receta incompleta'],true],'a la tercera: etiqueta "Receta incompleta" y se le avisa que Natalia le escribe');
+const al=R('__C.c._mailReceta.alertas').join(' | ');
+eq([/^Receta incompleta - /.test(R('__C.c._mailReceta.prefijo')),/Xilotrex: no contestó .*Completar con el paciente/.test(al),/Xilotrex: no sabe/.test(al)],[true,true,false],'el mail dice "no contestó" (no "no sabe") y va marcado como incompleta');
+R('cerrarTramite_=__cerrarT;');
 console.log('receta_no_remedio: '+ok+' ok, '+fail+' fallas'); process.exit(fail?1:0);
