@@ -78,4 +78,22 @@ o=P('Uno de esos no es un remedio');
 eq([o.r,R('rcEstado_(__C.c).cola.length')],[false,2],'si no se sabe cuál, no se saca nada y contesta la IA');
 // una respuesta común no se toma como "no es remedio"
 eq([R("RC_NO_REMEDIO_RE.test('uno por día, me lo indicó la Dra.')"),R("RC_NO_REMEDIO_RE.test('no es un medicamento nuevo, lo tomo hace años')")],[false,false],'"no es un medicamento nuevo, lo tomo hace años" no saca nada de la lista');
+// ===== 5) el lector de respuestas dice "otra cosa" pero el mensaje nombra remedios: se agregan (antes la charla decía "Anoto..." y no quedaban) =====
+chat({insumos:{}}); ctx.__st=stCorto([{droga:'Enalapril',mg:'10 mg'}]); R('rcGuardar_(__C.c,__st)');
+ctx.__ia.push({otra_cosa:true,items:[]}); ctx.__ia.push({items:[{droga:'Daflon',por_dia:'un comprimido diario'},{droga:'Ampliar',mg:'40',por_dia:'un comprimido diario'},{droga:'Enalapril'}]});
+o=P('Los remedios son:\nDaflon: un comprimido diario\nAmpliar 40: un comprimido diario\nTienen que estar hechos en recetas separadas');
+eq([o.r,ctx.__roles,R('rcEstado_(__C.c).cola.map(function(x){return x.droga;})')],[true,['receta_corta','receta_lista'],['Enalapril','Daflon','Ampliar']],'se vuelve a leer como lista y se agregan los que no estaban (sin duplicar el que ya estaba)');
+eq([o.env.length,/^Agregué Daflon y Ampliar a la lista\./.test(o.env[0]),/Daflon/.test(o.env[0].slice(30))],[1,true,true],'un mensaje: avisa que los agregó y pregunta lo que falta de ellos');
+// una pregunta de verdad no gasta la segunda lectura
+chat({insumos:{}}); ctx.__st=stCorto([{droga:'Enalapril',mg:'10 mg'}]); R('rcGuardar_(__C.c,__st)'); ctx.__ia.push({otra_cosa:true,items:[]});
+o=P('¿Cuándo van a estar listas?');
+eq([o.r,ctx.__roles],[false,['receta_corta']],'una pregunta sin remedios: una sola lectura y contesta la charla');
+// ===== 6) "otra cosa" dos veces seguidas: la segunda no repite el bloque entero =====
+chat({insumos:{}}); ctx.__st=stCorto([{droga:'Enalapril',mg:'10 mg'}]); R('rcGuardar_(__C.c,__st)');
+ctx.__env.length=0; R("rcTrasOtraCosa_(__C,'Las recetas tardan unos días.')");
+eq([ctx.__env.length,/^Las recetas tardan unos días\./.test(ctx.__env[0]),/Enalapril/.test(ctx.__env[0])],[1,true,true],'primera vez: la respuesta y el bloque con la lista (como siempre)');
+ctx.__env.length=0; R("rcTrasOtraCosa_(__C,'Sí, se las mandamos por acá.')");
+eq(ctx.__env,['Sí, se las mandamos por acá.\n\n'+R('TXT.receta_pendiente_corta')],'segunda vez seguida: la respuesta y un recordatorio de una línea (antes, el bloque entero otra vez; en el caso salió 4 veces)');
+ctx.__ia.push({items:[{droga:'Enalapril',por_dia:'uno por día',indico:'Dra. Angel'}]}); o=P('Uno por día, me lo dio la doctora');
+eq(R('rcEstado_(__C.c).otraN||0'),0,'cuando contesta algo de la lista, la cuenta vuelve a cero');
 console.log('receta_no_remedio: '+ok+' ok, '+fail+' fallas'); process.exit(fail?1:0);

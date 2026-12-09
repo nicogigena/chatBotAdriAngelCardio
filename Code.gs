@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.448';
+const BOT_VERSION = '1.9.449';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -126,6 +126,7 @@ const TXT = {
   ficha_soporte: 'Gracias. Tengo que revisar un dato de su ficha con el equipo; le escribimos por este chat a la brevedad.',
   ficha_previa: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa, es un requisito del consultorio y se hace por única vez. Primero tomo su solicitud y después le hago unas preguntas sobre su salud y cómo vive.',
   ficha_previa_parcial: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa. Ya tenemos parte, así que después solo le pregunto lo que falta.',
+  receta_pendiente_corta: 'Cuando pueda, contésteme lo que le pregunté arriba sobre los remedios, así le mando la solicitud a Natalia.',
   receta_no_remedio: 'Disculpe, tiene razón: ya lo saqué de la lista.',
   receta_no_remedio_sigue: 'Mándeme las fotos de las cajas o escríbame los nombres de los remedios que necesita. Cuando termine, toque *Listo*.',
   receta_juntar: 'Para armar su solicitud, mándeme todo junto: fotos de las cajas de los remedios que necesita (que se lea el nombre y los miligramos) y, si alguno se lo indicó un especialista (por ejemplo el psiquiatra o el cardiólogo), la foto o el PDF de la indicación. Pueden ser varias fotos. Si prefiere, también puede escribirme los nombres.',
@@ -3730,7 +3731,7 @@ function pasoIA_(ctx) {
     }
     if (!r.derivar && c.tramite === 'receta') {
       if (c._rcRepreguntar && rcEstado_(c)) { // contestó la IA: vuelve la pregunta de la lista (en la versión corta, en el mismo mensaje que la respuesta)
-        if (rcCorto_()) { rcSeguir_(ctx, rcEstado_(c), String(respuesta || '').replace(/\s*\|\|?\s*/g, '\n\n').trim(), true, 'preguntó otra cosa'); return; }
+        if (rcCorto_()) { rcTrasOtraCosa_(ctx, String(respuesta || '').replace(/\s*\|\|?\s*/g, '\n\n').trim()); return; }
         if (respuesta) botText_(ctx, respuesta); rcSeguir_(ctx, rcEstado_(c)); return;
       }
       if (!rcEstado_(c) && !rcRecienEnviada_(c) && recetaChatLista_(c, cat)) { // ya se sabe lo de la primera consulta: arranca la lista. Con la solicitud recién mandada, no: una paciente comentó "no hay ningún remedio nuevo" y le arrancó otra receta
@@ -5473,13 +5474,28 @@ function rcNotaPaciente_(st, texto) {
  *  le contestó "ya lo saqué de la lista" y abajo volvió a salir la misma lista con "1. Calle Falsa 123", cuatro veces. Se saca el que nombra; si no nombra
  *  ninguno, el que coincide con un dato del chat o el único que hay. Si la lista queda vacía, vuelve a juntar remedios. true si lo atendió. */
 const RC_NO_REMEDIO_RE = /\bno (es|son|era|eran) (un |una |unos |ning[uú]n )?(remedios?|medicamentos?|medicaci[oó]n|pastillas?)\b(?!\s+(nuev|que\b|de\b|del\b|para\b|recetad|indicad|car[oa]s?\b|com[uú]n))|\b(es|era) (la|mi|una|el|su) (direcci[oó]n|domicilio|calle)\b/i;
+/** ¿El mensaje nombra remedios o dosis? Para volver a leerlo cuando el lector de respuestas lo tomó como otro tema. */
+const RC_NOMBRA_RE = /\b(remedios?|medicamentos?) (son|que necesito)\b|\bcomprimidos?\b|\bpastillas?\b|\bc[aá]psulas?\b|\bgotas\b|\d\s*mg\b|\bpor d[ií]a\b|\bdiari[oa]s?\b/i;
+/** La charla contestó algo que no era para la lista y hay que volver a la pregunta pendiente. La primera vez va el bloque entero, como siempre. Si
+ *  pasa otra vez seguida, va un recordatorio de una línea (1.9.449): en un caso real el bloque con la lista salió 4 veces seguidas, igual. */
+function rcTrasOtraCosa_(ctx, respuesta) {
+  const c = ctx.c, st = rcEstado_(c);
+  st.otraN = (Number(st.otraN) || 0) + 1;
+  if (st.otraN >= 2 && st.paso === 'corto' && st.preguntaSig) {
+    rcGuardar_(c, st);
+    logError_(c.wa_id, 'receta_recordatorio', 'vez ' + st.otraN, 'contestó otra cosa de nuevo: va el recordatorio corto, no el bloque');
+    botText_(ctx, [respuesta, txt_('receta_pendiente_corta')].filter(String).join('\n\n'));
+    return;
+  }
+  rcSeguir_(ctx, st, respuesta, true, 'preguntó otra cosa');
+}
 function rcSacarNoRemedio_(ctx, st, texto) {
   if (!RC_NO_REMEDIO_RE.test(String(texto || ''))) return false;
   const c = ctx.c, cola = st.cola || [], tn = norm_(texto), d = datos_(c);
   const nombrado = cola.filter(function (y) { return norm_(y.droga).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4; }).some(function (w) { return tn.indexOf(w) >= 0; }); });
   const fuera = nombrado.length ? nombrado : cola.filter(function (y) { return rcEsDatoDelChat_(y, d); }).length ? cola.filter(function (y) { return rcEsDatoDelChat_(y, d); }) : (cola.length === 1 ? cola.slice() : []);
   if (!fuera.length) return false; // no se sabe cuál: lo contesta la IA
-  st.cola = cola.filter(function (y) { return fuera.indexOf(y) < 0; });
+  st.cola = cola.filter(function (y) { return fuera.indexOf(y) < 0; }); st.otraN = 0;
   (st.adjs || []).forEach(function (a) { a.items = (a.items || []).filter(function (x) { return !fuera.some(function (y) { return rcMismo_(x, y); }); }); });
   logError_(c.wa_id, 'receta_no_remedio', fuera.map(rcNom_).join(', '), 'el paciente avisó que no es un remedio: se saca de la lista');
   if (st.cola.length) { rcSeguir_(ctx, st, txt_('receta_no_remedio'), true, 'se sacó lo que no era un remedio'); return true; }
@@ -5910,7 +5926,26 @@ function recetaChatPaso_(ctx, texto, foto) {
       r = rcIA_(c, 'corto', texto, st.cola);
       if (!r.otra_cosa && !Array.isArray(r.items)) { logError_(c.wa_id, 'receta_ia_falla', short_(texto, 100), 'Falló la lectura de la respuesta: se repregunta'); rcSeguir_(ctx, st, 'Perdón, no le entendí bien.', true, 'respuesta no entendida'); return true; }
     }
-    if (r.otra_cosa || !Array.isArray(r.items) || !r.items.length) return false; // una pregunta u otra cosa: contesta la IA y se repite la pregunta
+    if (r.otra_cosa || !Array.isArray(r.items) || !r.items.length) {
+      // El lector dijo "no contesta nada" pero el mensaje nombra remedios (1.9.449). Caso real: con la lista mal armada, escribió "Los remedios son:
+      // Daflon: un comprimido diario / Ampliar 40: un comprimido diario", el lector lo tomó como otro tema, la charla le contestó "Anoto Daflon y
+      // Ampliar 40" y no quedaron anotados. Se lee de nuevo como una lista de remedios y los que no estaban se agregan.
+      if (RC_NOMBRA_RE.test(texto)) {
+        const dN = datos_(c), tnN = texto;
+        const nuevosN = ((rcIA_(c, 'item', texto, null) || {}).items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, tnN); }).filter(function (it) {
+          return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, tnN) && !rcEsDatoDelChat_(it, dN) &&
+            !(st.cola || []).some(function (y) { return rcMismo_(it, y) || norm_(it.droga).split(' ')[0] === norm_(y.droga).split(' ')[0]; });
+        });
+        if (nuevosN.length) {
+          st.cola = (st.cola || []).concat(nuevosN); st.otraN = 0;
+          logError_(c.wa_id, 'receta_agregado_codigo', nuevosN.map(rcNom_).join(', '), 'el lector de respuestas lo tomó como otro tema: se agregan a la lista');
+          rcSeguir_(ctx, st, 'Agregué ' + nuevosN.map(rcNom_).join(' y ') + ' a la lista.', true, 'nombró remedios nuevos');
+          return true;
+        }
+      }
+      return false; // una pregunta u otra cosa: contesta la IA y se repite la pregunta
+    }
+    st.otraN = 0; // contestó algo de la lista: la cuenta de "otra cosa" seguidas vuelve a cero
     const nF = function () { return (st.cola || []).reduce(function (a, it) { return a + rcFaltasCorto_(it).length; }, 0) + (st.modo === 'junto' && (st.dias === '' || st.dias == null) ? 1 : 0); };
     const antesF = nF(), antesIt = (st.cola || []).map(function (it) { return [it, rcFaltasCorto_(it).length]; });
     rcAplicarCorto_(st, r, texto);
