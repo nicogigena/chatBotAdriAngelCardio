@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.454';
+const BOT_VERSION = '1.9.455';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4697,6 +4697,7 @@ function rcConsolidar_(ctx, st) {
   try { rcPresentaciones_(ctx.c, meds); } catch (e) { console.error('presentaciones: ' + e); } // 2) la IA, para lo que la hoja no tiene
   rcUnirMismaDroga_(meds);
   try { const u = rcSinRepetidos_(meds); meds.length = 0; u.forEach(function (x) { meds.push(x); }); } catch (e) { console.error('repetidos: ' + e); }
+  try { if (rcMarcaYCaja_(meds)) logError_(ctx.c.wa_id, 'receta_repetido', meds.map(rcNom_).join(', '), 'la marca escrita y la caja de la misma marca: queda la caja'); } catch (e) { console.error('marca y caja: ' + e); }
   try { rcRevisarRepetidos_(ctx.c, meds); } catch (e) { console.error('revisión: ' + e); } // 3) el modelo mayor mira si quedó alguno repetido con otro nombre
   st.suspendidos = dejar; st.cola = meds; st.paso = 'item'; st.total = meds.length;
   const dejo = dejar.length ? ' La indicación dice que deja ' + dejar.join(', ') + (dejar.length > 1 ? ': esos no los pido.' : ': ese no lo pido.') : '';
@@ -4719,6 +4720,27 @@ function rcParecidoMg_(a, b) {
 /** Junta los que resultaron ser el mismo remedio con otro nombre (marca y droga: "T4" escrito y la receta de "Levotiroxina 75 mcg").
  *  Queda el primero (las recetas e indicaciones van primero), completado con lo del otro, y el nombre con la droga: "T4 Montpellier (levotiroxina)". */
 /** "sacubitrilo + valsartán" y "sacubitril valsartan" son la misma droga: palabras plegadas a sus primeras 6 letras, en orden. */
+/** La marca escrita sin datos y la foto de la caja de esa marca son el mismo remedio: queda la caja (1.9.455). Caso real: escribió "Siagris" (se corrigió
+ *  a Siaglix con el catálogo) y mandó la caja de Siaglix Met 50/500: quedaron dos, y al paciente se le preguntaron los mg de uno que no existía.
+ *  Solo si lo escrito no trae mg propios (o trae los mismos) y la primera palabra de la marca es la misma (o con un error). */
+function rcMarcaYCaja_(meds) {
+  const fon = typeof medFon_ === 'function' ? medFon_ : function (x) { return x; };
+  const marca = function (x) { return fon(norm_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).split(' ')[0] || ''); };
+  let junto = false;
+  for (let i = meds.length - 1; i >= 0; i--) {
+    const a = meds[i];
+    if (a.foto || a.foto_ind) continue;
+    const ma = marca(a); if (ma.length < 4) continue;
+    const b = meds.filter(function (y) { if (y === a || !y.foto) return false; const mb = marca(y); return mb.length >= 4 && (mb === ma || (typeof medDist_ === 'function' && medDist_(ma, mb, 1) <= 1)); })[0];
+    if (!b) continue;
+    const mgA = String(a.mg || '').trim();
+    const cn = typeof medConcNorm_ === 'function' ? medConcNorm_ : function (x) { return norm_(x); };
+    if (mgA && mgA !== 'no sabe' && b.mg && cn(mgA) !== cn(b.mg)) continue;
+    ['por_dia', 'cajas', 'indico'].forEach(function (k) { if (a[k] && !b[k]) b[k] = a[k]; });
+    meds.splice(i, 1); junto = true;
+  }
+  return junto;
+}
 function rcPrinClave_(p) { return norm_(p).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3; }).map(function (w) { return w.slice(0, 6); }).sort().join(' '); }
 function rcUnirMismaDroga_(meds) {
   for (let i = 0; i < meds.length; i++) {
@@ -5114,7 +5136,7 @@ function rcIA_(c, modo, texto, base) {
     ? 'Ayudás a armar un pedido de recetas. Te paso la lista actual de remedios (JSON) y lo que el paciente quiere cambiar. Devolvé la lista COMPLETA corregida en items, con los mismos campos. Si pide sacar uno, no lo incluyas. No inventes datos: lo que no dijo queda como estaba. ' +
       'Si no queda claro qué remedio de la lista quiere cambiar o qué cambio pide (hay dos lecturas posibles), no adivines: devolvé la lista sin cambios y en duda una pregunta corta, de usted, que nombre las opciones con su número en la lista ' +
       '(por ejemplo: "¿El Salbutamol en aerosol es el 1 (Frevia aerosol) o el 3 (Salbutral AC)?"). Si queda claro, duda vacío.'
-    : 'Ayudás a armar un pedido de recetas. Leé el mensaje del paciente y devolvé en items cada remedio que nombra y TOMA AHORA (no incluyas los que dice que tomaba antes, que dejó, que le sacaron o que le cambiaron por otro: "Antes tomaba bisoprolol" no va), con lo que diga de cada uno: droga (nombre del remedio, como lo escribe, con mayúscula inicial, sin la droga entre paréntesis), generico (la droga que el paciente escribió junto a la marca, por ejemplo "Coroval 5 (amlodipina)" es "amlodipina"; vacío si no la escribió: no la deduzcas), mg (lo que va al lado del nombre: "10 mg", "2 mg/ml"), forma (comprimidos, cápsulas, gotas, jarabe, inhalador, crema...), x_caja (cuántas trae cada caja o envase), por_dia (cuántas toma por día, en sus palabras) y cajas (cuántas cajas necesita, solo el número). Dejá vacío lo que no dijo: no inventes ni completes con lo habitual. nombre_real: si el nombre parece mal escrito o no es un remedio que exista en Argentina ("Basartan", "losartan" sin tilde no cuenta), poné el remedio real más probable, bien escrito (droga o marca, por ejemplo "Valsartán"); si está bien escrito, dejalo vacío. ej_mg: la presentación más habitual y baja de ese remedio en Argentina, solo para usar de ejemplo (por ejemplo "0,5 mg" para clonazepam o "500 mg" para paracetamol); vacío si no la sabés. No la pongas en mg. formas: en qué presentaciones se vende ese remedio en Argentina, con estas palabras: pastillas, cápsulas, gotas, jarabe, inhalador, crema, parches o inyectable; la más común primero, como mucho 3; vacío si no lo sabés. En forma poné solo lo que dijo el paciente, nunca lo deduzcas del remedio. termino=true si dice que no necesita más remedios ("no, eso es todo", "nada más"). otra_cosa=true si el mensaje no habla de remedios (una pregunta, otro tema, un saludo).';
+    : 'Ayudás a armar un pedido de recetas. Leé el mensaje del paciente y devolvé en items cada remedio que nombra y TOMA AHORA (no incluyas los que dice que tomaba antes, que dejó, que le sacaron o que le cambiaron por otro: "Antes tomaba bisoprolol" no va; tampoco los que dice que ya tiene la receta o se la bajaron, que compra por su cuenta o que no está pidiendo: "Tengo bajada la receta del losartán" o "el Sertal lo pago yo" no van), con lo que diga de cada uno: droga (nombre del remedio, como lo escribe, con mayúscula inicial, sin la droga entre paréntesis), generico (la droga que el paciente escribió junto a la marca, por ejemplo "Coroval 5 (amlodipina)" es "amlodipina"; vacío si no la escribió: no la deduzcas), mg (lo que va al lado del nombre: "10 mg", "2 mg/ml"), forma (comprimidos, cápsulas, gotas, jarabe, inhalador, crema...), x_caja (cuántas trae cada caja o envase), por_dia (cuántas toma por día, en sus palabras) y cajas (cuántas cajas necesita, solo el número). Dejá vacío lo que no dijo: no inventes ni completes con lo habitual. nombre_real: si el nombre parece mal escrito o no es un remedio que exista en Argentina ("Basartan", "losartan" sin tilde no cuenta), poné el remedio real más probable, bien escrito (droga o marca, por ejemplo "Valsartán"); si está bien escrito, dejalo vacío. ej_mg: la presentación más habitual y baja de ese remedio en Argentina, solo para usar de ejemplo (por ejemplo "0,5 mg" para clonazepam o "500 mg" para paracetamol); vacío si no la sabés. No la pongas en mg. formas: en qué presentaciones se vende ese remedio en Argentina, con estas palabras: pastillas, cápsulas, gotas, jarabe, inhalador, crema, parches o inyectable; la más común primero, como mucho 3; vacío si no lo sabés. En forma poné solo lo que dijo el paciente, nunca lo deduzcas del remedio. termino=true si dice que no necesita más remedios ("no, eso es todo", "nada más"). otra_cosa=true si el mensaje no habla de remedios (una pregunta, otro tema, un saludo).';
   const u = modo === 'corto' ? 'Remedios: ' + JSON.stringify((base || []).map(function (it, i) { return { n: i + 1, droga: it.droga, mg: it.mg || '', forma: it.forma || '', x_caja: it.x_caja || '', por_dia: it.por_dia || '', cajas: it.cajas || '', indico: it.indico || '' }; })) + '\nEl paciente contesta: ' + texto
     : modo === 'lista' ? 'Lista actual: ' + JSON.stringify(base || []) + '\nEl paciente dice: ' + texto : (base ? 'Remedio en curso: ' + JSON.stringify(base) + '\n' : '') + 'Mensaje del paciente: ' + texto;
   let r = {};
@@ -5549,7 +5571,9 @@ function rcNombradoFaltante_(c, st, texto) {
   const fon = typeof medFon_ === 'function' ? medFon_ : norm_;
   const conocidas = []; todos.forEach(function (it) { norm_(String(it.droga || '') + ' ' + String(it.principio || '')).split(' ').forEach(function (w) { if (w.length >= 4 && !/^\d/.test(w)) conocidas.push(fon(w)); }); });
   const cerca = function (w) { const f = fon(w); return conocidas.some(function (k) { return k === f || (typeof medDist_ === 'function' ? medDist_(f, k, 2) <= 2 : rcParecido_(f, k)) || (f.length >= 5 && k.indexOf(f) === 0); }); };
-  const nombres = String(texto || '').split(/\n+/).map(function (l) { return norm_(l).split(' ')[0] || ''; }).filter(function (w) { return w.length >= 4 && !/\d/.test(w) && !RC_NO_NOMBRE.test(w); });
+  // Solo las líneas con forma de remedio (un número o una dosis): un audio contado ("Tengo bajada la receta del losartán y la aspirineta...") empieza con
+  // "Tengo" y releía todo como lista (caso real, 10/12: entraron 7 remedios que ya tenía recetados o compraba por su cuenta)
+  const nombres = String(texto || '').split(/\n+/).filter(function (l) { return /\d|\bcomprimid|\bpastill|\bc[aá]psul|\bgotas\b|\bpor d[ií]a\b|\bdiari/i.test(l); }).map(function (l) { return norm_(l).split(' ')[0] || ''; }).filter(function (w) { return w.length >= 4 && !/\d/.test(w) && !RC_NO_NOMBRE.test(w); });
   if (!nombres.some(function (w) { return !cerca(w); })) return false;
   const dN = datos_(c), its = ((rcIA_(c, 'item', texto, null) || {}).items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, texto); }).filter(function (it) {
     return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, texto) && !rcEsDatoDelChat_(it, dN) && !todos.some(function (y) { return rcMismo_(it, y) || fon(norm_(it.droga).split(' ')[0]) === fon(norm_(y.droga).split(' ')[0]); });
@@ -6207,9 +6231,20 @@ function recetaChatPaso_(ctx, texto, foto) {
   }
   if (paso === 'final') {
     if (rcSi_(texto)) { rcEnviar_(ctx, st); return true; }
+    // Tocó "Sí, enviar" después de otros mensajes (audios) que llegaron juntos: el último manda. Caso real (10/12): dos audios y el botón, la charla
+    // contestó "Natalia le va a preparar las recetas" y la solicitud no salió. Lo de antes va como nota a Natalia.
+    const lnF = texto.split(/\n+/).map(function (x) { return x.trim(); }).filter(String);
+    if (lnF.length > 1 && /^s[ií],?\s*enviar[.!]?$/i.test(lnF[lnF.length - 1])) {
+      st.notas = (st.notas || []).concat([short_(lnF.slice(0, -1).join(' / '), 200)]).slice(-5);
+      logError_(c.wa_id, 'receta_enviar_junto', short_(texto, 150), 'el botón Enviar llegó con otros mensajes: se manda igual');
+      rcEnviar_(ctx, st); return true;
+    }
     if (/^\s*corregir\s*$/i.test(texto) || rcNo_(texto) && texto.length < 12) { st.paso = 'corregir_lista'; rcGuardar_(c, st); botText_(ctx, '¿Qué quiere cambiar? Por ejemplo: "sacar el losartán" o "del primero son 3 cajas".'); return true; }
   }
   if (paso === 'final' || paso === 'corregir_lista') {
+    // Una pregunta sin pedido de cambio ("¿Qué es el Glucemix?", "¿Estoy hablando con una máquina?") la contesta la charla y después vuelve la lista.
+    // Antes se leía como corrección y salía "No pude hacer ese cambio" con la lista entera.
+    if (/\?\s*$/.test(texto) && !/\d/.test(texto) && !/\b(sac|saq|quit|borr|elimin|agreg|sum|cambi|corrij|correg|falta|no exist|repetid|sobra)/i.test(norm_(texto))) return false;
     if (st.lista.length === 1) { // un solo remedio: "son 2 cajas", "de 10 mg", "tomo 3 por día" sin IA
       const tn1 = norm_(texto), it1 = st.lista[0]; let cb = false;
       const c1 = tn1.match(/(\d+)\s*cajas?\b/), m1 = tn1.match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|ml)\b/), d1 = tn1.match(/(\d+)\s*(por dia|al dia|diarias?)\b/);
@@ -6243,7 +6278,7 @@ function recetaChatPaso_(ctx, texto, foto) {
       if (viejo.nuevo != null) it.nuevo = igual ? viejo.nuevo : (viejo.nuevo === true ? true : null);
     });
     // La IA devuelve la lista entera: si se olvidó de alguno y el paciente no pidió sacar nada, ese queda (antes desaparecía sin que lo pidiera)
-    if (!(paso === 'corregir_lista' && st.cincoN) && !/\b(sac|saq|quit|borr|elimin|dej[eoa]|ya no|no (lo|la|los|las) (necesito|tomo|uso|quiero)|sin el|sin la|no va|no van|\w+ no\s*$)/.test(norm_(texto))) {
+    if (!(paso === 'corregir_lista' && st.cincoN) && !/\b(sac|saq|quit|borr|elimin|dej[eoa]|ya no|no (lo|la|los|las) (necesito|tomo|uso|quiero)|sin el|sin la|no va|no van|no exist|repetid|de mas|sobra|no corresponde|no es (un )?remedio|\w+ no\s*$)/.test(norm_(texto))) {
       st.lista.forEach(function (v, i) { if (usados.indexOf(v) < 0 && !nueva.some(function (it) { return norm_(it.droga) === norm_(v.droga) || rcMismo_(v, it); })) nueva.splice(Math.min(i, nueva.length), 0, v); });
     }
     // Se vuelve a preguntar solo lo que falta y antes no faltaba (un remedio nuevo, o uno que cambió): elegir 5 de la lista preguntaba "cuántas
@@ -6260,11 +6295,15 @@ function recetaChatPaso_(ctx, texto, foto) {
       if (!st.dudaN) {
         st.dudaN = 1; st.paso = 'corregir_lista'; rcGuardar_(c, st);
         const du = String(r.duda || '').trim();
-        botText_(ctx, du && /\?\s*$/.test(du) ? du : 'No entendí qué cambiar. Dígame el número del remedio en la lista y cómo tiene que quedar. Por ejemplo: "el 3 es Salbutamol en aerosol, 2 cajas".');
+        botText_(ctx, du && /\?\s*$/.test(du) ? du : 'No entendí qué cambiar. Dígame el número del remedio en la lista y qué hay que hacer. Por ejemplo: "sacar el 1" o "del 3 son 2 cajas".');
         return true;
       }
-      st.notas = (st.notas || []).concat([texto.slice(0, 200)]);
+      const yaNota = (st.notas || []).length > 0 && st.notaCorta;
+      st.notas = (st.notas || []).concat([texto.slice(0, 200)]).slice(-5);
       delete st.dudaN;
+      // Ya se le mostró la lista con "No pude hacer ese cambio": no se repite entera (caso real: la misma lista de 11 remedios salió 3 veces)
+      if (yaNota) { st.paso = 'final'; rcGuardar_(c, st); botButtons_(ctx, 'Eso también se lo paso a Natalia tal como me lo dijo, y ella lo corrige. ¿Le mando la solicitud?', [{ id: 'rc_env', title: 'Sí, enviar' }, { id: 'rc_corrl', title: 'Corregir' }]); return true; }
+      st.notaCorta = true;
       rcResumen_(ctx, st, 'No pude hacer ese cambio, pero se lo paso a Natalia tal como me lo dijo.');
       return true;
     }
