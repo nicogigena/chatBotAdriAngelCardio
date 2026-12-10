@@ -352,7 +352,7 @@ eq(/"x_caja":"30"/.test(R("JSON.stringify(rcLeerTexto_('TIPO: receta\\nSinlip | 
 nuevoChat(); R("rcGuardar_(__C.c,{lista:[{droga:'LEVOTIROXINA',mg:'75 mcg',forma:'comprimidos',x_caja:'50',por_dia:'1',cajas:'1',foto:'si'}],cola:[{droga:'Rivotril (clonazepam)',mg:'0,5 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',foto:'si',indico:'Pablo Lagos'},{droga:'Krytantek Ofteno',forma:'gotas',unidad:'frasco',por_dia:'1',foto:'si',indico:'otro médico'}],actual:null,paso:'corto',modo:'junto',cortoN:1,dias:'10'});");
 eq(R("JSON.stringify(rcCortoLocal_(rcEstado_(__C.c).cola,'rivotril 1 caja\\nLevotiroxina 1 caja\\nRosuvastatina 10 cajas'))"),'{"items":[{"droga":"Rivotril (clonazepam)","cajas":"1"}]}','lectura local');
 var nIA=ctx.__roles.length; x=P('rivotril 1 caja\nLevotiroxina 1 caja\nRosuvastatina 10 cajas');
-eq([ctx.__roles.length-nIA, x.r, /Krytantek/.test(x.env[0])],[0,true,true],'sin IA: anota y pregunta lo de Krytantek');
+eq([ctx.__roles.slice(nIA), x.r, /Krytantek/.test(x.env[0])],[['receta_lista:claude-haiku-5-5'],true,true],'sin IA para leer la respuesta: anota y pregunta lo de Krytantek; la Rosuvastatina no estaba en la lista y se relee como lista (1.9.453: lo nombrado no se pierde)');
 ctx.__ia.length=0; x=P('no se cuantos frascos, mas o menos'); // la IA no devuelve nada (falla)
 eq([x.r, /no le entendí/i.test(x.env[0])],[true,true],'IA falla: repregunta, no deriva');
 // T4 es levotiroxina: no queda duplicado

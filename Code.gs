@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.452';
+const BOT_VERSION = '1.9.453';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4917,8 +4917,24 @@ function rcMismo_(a, b) {
   const pal = function (n) { const ws = norm_(n).split(/[^a-z0-9]+/); return ws.concat(ws.map(function (w) { return RC_ALIAS[w] || ''; })).filter(function (w) { return w.length >= 4 && !/^\d/.test(w); }); };
   const pa = pal(a.droga + ' ' + (a.principio || '')), pb = pal(b.droga + ' ' + (b.principio || ''));
   if (!pa.some(function (w) { return pb.indexOf(w) >= 0; })) return false;
+  if (rcComboDistinto_(a, b) || rcComboDistinto_(b, a)) return false;
   const mg = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
   return !mg(a) || !mg(b) || mg(a) === mg(b);
+}
+/** Una combinación y un remedio de una sola droga no son el mismo, aunque compartan la droga y los mg (1.9.453). Caso real: la caja de Alpertan D
+ *  (valsartán + hidroclorotiazida) 160/12,5 y "Paliax valsartan 160" escrito: rcMismo_ los daba por iguales (comparten "valsartan" y el 160) y el
+ *  Paliax desapareció del pedido. Se aplica cuando a es una combinación conocida (dos drogas en su droga genérica), las marcas son distintas y b no
+ *  nombra alguna de las drogas de a. Con la misma marca ("Alpertan D 160/12.5" escrito y la caja) siguen siendo el mismo. */
+function rcComboDistinto_(a, b) {
+  const gen = String(a.principio || rcGenDe_(a.droga) || '');
+  const drogas = gen.replace(/\s+y\s+|,|\//g, '+').split('+').map(function (x) { return norm_(x).split(' ')[0]; }).filter(function (x) { return x.length >= 4; });
+  if (drogas.length < 2) return false;
+  const marca = function (x) { return norm_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).split(' ')[0]; };
+  const ma = marca(a), mb = marca(b);
+  const fon = typeof medFon_ === 'function' ? medFon_ : function (x) { return x; };
+  if (ma && mb && (ma === mb || fon(ma) === fon(mb) || (typeof medDist_ === 'function' && medDist_(fon(ma), fon(mb), 1) <= 1))) return false; // la misma marca, aunque mal escrita ("Alpertan" y "Alpertam")
+  const tb = norm_(String(b.droga || '') + ' ' + String(b.principio || ''));
+  return drogas.some(function (d) { return tb.indexOf(d.slice(0, 6)) < 0; });
 }
 /** Cuántas por día, en número: "2", "una a la mañana y otra a la noche" (2), "media" (0,5), "1 cada 8 horas" (3), "1/2 por noche" (0,5), "1 y 1/2" (1,5),
  *  "1,5" (1,5), "15 al mes" (0,5), "3 por semana", "día por medio" (la mitad). '' si no se puede saber.
@@ -5417,7 +5433,7 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep, causa) {
     return;
   }
   st.cola.forEach(function (it, i) { faltas[i].forEach(function (k) { it[k] = 'no sabe'; }); }); // dos vueltas y sigue faltando: queda "no sabe" y lo revisa Natalia (no se traba)
-  st.cola.forEach(function (it) { const iD = st.lista.findIndex(function (y) { return rcMismo_(it, y); }); if (iD >= 0) st.lista[iD] = it; else st.lista.push(it); }); // se confirman todos juntos, en el resumen
+  st.cola.forEach(function (it) { const iD = st.lista.findIndex(function (y) { return rcMismo_(it, y); }); if (iD >= 0 && norm_(it.droga).split(' ')[0] !== norm_(st.lista[iD].droga).split(' ')[0]) { try { logError_(c.wa_id, 'receta_unido', rcNom_(it) + ' = ' + rcNom_(st.lista[iD]), 'se tomó como el mismo remedio: revisar si se perdió uno'); } catch (e) {} } if (iD >= 0) st.lista[iD] = it; else st.lista.push(it); }); // se confirman todos juntos, en el resumen
   st.cola = []; st.cortoN = 0;
   if (!rcPedirInd_(ctx, st, pre)) rcPedirFotos_(ctx, st, pre);
 }
@@ -5517,6 +5533,26 @@ function rcNotaPaciente_(st, texto) {
 const RC_NO_REMEDIO_RE = /\bno (es|son|era|eran) (un |una |unos |ning[uú]n )?(remedios?|medicamentos?|medicaci[oó]n|pastillas?)\b(?!\s+(nuev|que\b|de\b|del\b|para\b|recetad|indicad|car[oa]s?\b|com[uú]n))|\b(es|era) (la|mi|una|el|su) (direcci[oó]n|domicilio|calle)\b/i;
 /** ¿El mensaje nombra remedios o dosis? Para volver a leerlo cuando el lector de respuestas lo tomó como otro tema. */
 const RC_NOMBRA_RE = /\b(remedios?|medicamentos?) (son|que necesito)\b|\bcomprimidos?\b|\bpastillas?\b|\bc[aá]psulas?\b|\bgotas\b|\d\s*mg\b|\bpor d[ií]a\b|\bdiari[oa]s?\b/i;
+/** Red para lo que el paciente nombró y no quedó en la lista (1.9.453). Caso real: contestó "Alpertan D 160/12.5 1 cada 24 hs / Paliax valsartan 160
+ *  1 cada 24 hs / Sommit 10 1 cada 24 hs" y el resumen salió sin el Paliax. Cada entrada que se arregló antes cubría un camino (juntar, fotos, "otra
+ *  cosa"); esta mira el resultado: si una línea empieza con un nombre que no se parece a ningún remedio de la lista, se lee el mensaje como lista
+ *  (rol receta_lista, una llamada solo cuando hace falta) y se agregan los que no estaban. Registro receta_agregado_codigo. */
+const RC_NO_NOMBRE = /^(uno|una|un|dos|tres|cada|por|para|dia|dias|de|del|la|el|los|las|y|con|sin|me|mi|lo|le|es|son|tomo|toma|tambien|todos|todas|ambos|medio|media|comprimidos?|pastillas?|capsulas?|gotas|caja|cajas|mg|mcg|ml|hs|horas?|noche|manana|tarde|indico|indicado|doctora|dra|dr|medico|cardiologo|cabecera|si|no|ok|gracias|hola|listo|nada|ninguno|antes|despues|ahora|solo|el|al|que)$/;
+function rcNombradoFaltante_(c, st, texto) {
+  const todos = (st.cola || []).concat(st.lista || [], st.actual ? [st.actual] : []);
+  const fon = typeof medFon_ === 'function' ? medFon_ : norm_;
+  const conocidas = []; todos.forEach(function (it) { norm_(String(it.droga || '') + ' ' + String(it.principio || '')).split(' ').forEach(function (w) { if (w.length >= 4 && !/^\d/.test(w)) conocidas.push(fon(w)); }); });
+  const cerca = function (w) { const f = fon(w); return conocidas.some(function (k) { return k === f || (typeof medDist_ === 'function' ? medDist_(f, k, 2) <= 2 : rcParecido_(f, k)) || (f.length >= 5 && k.indexOf(f) === 0); }); };
+  const nombres = String(texto || '').split(/\n+/).map(function (l) { return norm_(l).split(' ')[0] || ''; }).filter(function (w) { return w.length >= 4 && !/\d/.test(w) && !RC_NO_NOMBRE.test(w); });
+  if (!nombres.some(function (w) { return !cerca(w); })) return false;
+  const dN = datos_(c), its = ((rcIA_(c, 'item', texto, null) || {}).items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, texto); }).filter(function (it) {
+    return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, texto) && !rcEsDatoDelChat_(it, dN) && !todos.some(function (y) { return rcMismo_(it, y) || fon(norm_(it.droga).split(' ')[0]) === fon(norm_(y.droga).split(' ')[0]); });
+  });
+  if (!its.length) return false;
+  st.cola = (st.cola || []).concat(its);
+  logError_(c.wa_id, 'receta_agregado_codigo', its.map(rcNom_).join(', '), 'nombró un remedio que no quedó en la lista al leer la respuesta: se agrega');
+  return true;
+}
 /** La charla contestó algo que no era para la lista y hay que volver a la pregunta pendiente. La primera vez va el bloque entero, como siempre. Si
  *  pasa otra vez seguida, va un recordatorio de una línea (1.9.449): en un caso real el bloque con la lista salió 4 veces seguidas, igual. */
 function rcTrasOtraCosa_(ctx, respuesta) {
@@ -5750,7 +5786,11 @@ function rcSeguir_(ctx, st, prefijo, rep, causa) {
   let pre = prefijo ? prefijo + '\n\n' : '';
   // Uno que ya está en la lista (misma marca o droga, y mismos mg o sin mg) no se vuelve a preguntar: pasaba con la foto de la caja del remedio que se estaba completando
   const antes = (st.cola || []).length;
-  st.cola = (st.cola || []).filter(function (x) { return !st.lista.some(function (y) { return rcMismo_(x, y); }) && !(st.actual && rcMismo_(x, st.actual)); });
+  st.cola = (st.cola || []).filter(function (x) {
+    const y = st.lista.filter(function (y) { return rcMismo_(x, y); })[0] || (st.actual && rcMismo_(x, st.actual) ? st.actual : null);
+    if (y && norm_(x.droga).split(' ')[0] !== norm_(y.droga).split(' ')[0]) { try { logError_(c.wa_id, 'receta_unido', rcNom_(x) + ' = ' + rcNom_(y), 'se tomó como el mismo remedio que ya estaba: revisar si se perdió uno'); } catch (e) {} } // a la vista en Errores (1.9.453)
+    return !y;
+  });
   if (st.cola.length < antes && !prefijo) pre = 'Ese remedio ya lo tengo anotado.\n\n';
   if (rcCorto_() && !st.uno) { rcSeguirCorto_(ctx, st, prefijo, pre, rep, causa); return; }
   if (!st.actual && st.cola.length) st.actual = st.cola.shift();
@@ -6039,6 +6079,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     const nF = function () { return (st.cola || []).reduce(function (a, it) { return a + rcFaltasCorto_(it).length; }, 0) + (st.modo === 'junto' && (st.dias === '' || st.dias == null) ? 1 : 0); };
     const antesF = nF(), antesIt = (st.cola || []).map(function (it) { return [it, rcFaltasCorto_(it).length]; });
     rcAplicarCorto_(st, r, texto);
+    try { rcNombradoFaltante_(c, st, texto); } catch (e) { console.error('nombrado faltante: ' + e); }
     antesIt.forEach(function (p) { if (rcFaltasCorto_(p[0]).length < p[1]) p[0]._toco = 1; }); // contestó algo de este remedio: lo que siga faltando de él no se repregunta
     // Si contestó algo (aunque sea de un solo remedio, como "Levotiroxina 1 por día" y después "Rivotril 1 por la noche"), se le sigue preguntando lo que falta.
     // Solo una respuesta que no completa nada gasta una de las dos vueltas.
