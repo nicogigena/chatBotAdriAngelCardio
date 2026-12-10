@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.456';
+const BOT_VERSION = '1.9.457';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1012,8 +1012,11 @@ function drenarCola_() {
   const t0 = Date.now();
   const filas = sh.getRange(2, 1, Math.min(n - 1, 20), 3).getValues();
   let hechas = 0;
+  const esperas = []; // cuánto esperó cada uno en la cola (1.9.457): el candado ocupado demora la respuesta y no se veía cuánto
   for (let k = 0; k < filas.length; k++) {
     if (Date.now() - t0 > 60000) break;
+    const enc = Number(filas[k][0]) || (filas[k][0] instanceof Date ? filas[k][0].getTime() : 0);
+    if (enc) esperas.push(Math.max(0, Math.round((Date.now() - enc) / 1000)));
     try {
       const o = JSON.parse(filas[k][2]);
       if (filas[k][1] === 'wh') (procesar_(o) || []).forEach(function (pd) { pend.push(pd); });
@@ -1022,6 +1025,10 @@ function drenarCola_() {
     hechas++;
   }
   if (hechas) sh.deleteRows(2, hechas);
+  if (esperas.length) { // un registro por vuelta, no por mensaje: el resumen del día (metricasHoy) suma la cantidad, la máxima y el promedio
+    const mx = Math.max.apply(null, esperas), pr = Math.round(esperas.reduce(function (a, x) { return a + x; }, 0) / esperas.length);
+    logError_('', 'cola_espera', String(esperas.length), short_('max=' + mx + ' s · prom=' + pr + ' s · esperas=' + esperas.join(','), 300));
+  }
   try { const cc = CacheService.getScriptCache(); if (sh.getLastRow() < 2) cc.remove('cola'); else cc.put('cola', '1', 21600); } catch (x) {} // según lo que de verdad quedó (otro webhook pudo encolar mientras tanto)
   return pend;
 }

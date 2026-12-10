@@ -26,7 +26,7 @@ const MET_TURNO = ['conversación', 'cambio de tema', 'bloque', 'camino', 'abier
 function metIaReal_(wa) { return !/^(examen|metricas)/i.test(String(wa || '').trim()); }
 function metEsTurno_(rol) { return MET_TURNO.indexOf(rol) >= 0 || /^abierta_/.test(String(rol || '')); }
 /** Registros de la hoja Errores que no son errores: cómo se cargó un bloque, preguntas repetidas (tienen su tabla), avisos de urgencia frenados. No suman en "errores". */
-const MET_NO_ERROR = /^(bloque_|algo_mas|receta_enviar_junto|disculpa_quitada|receta_repetido|receta_unido|receta_uno_a_uno|estudio_con_orden|credencial_repetida|quien_escribe_codigo|modalidad_repetida|receta_no_remedio|receta_agregado_codigo|receta_recordatorio|alim_vegetariano|receta_revision|turno_ya_tiene|modalidad_pausa|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden|otro_paciente_nombre|nuevo_paciente_diferido|turno_sin_saber)/;
+const MET_NO_ERROR = /^(bloque_|algo_mas|cola_espera|receta_enviar_junto|disculpa_quitada|receta_repetido|receta_unido|receta_uno_a_uno|estudio_con_orden|credencial_repetida|quien_escribe_codigo|modalidad_repetida|receta_no_remedio|receta_agregado_codigo|receta_recordatorio|alim_vegetariano|receta_revision|turno_ya_tiene|modalidad_pausa|pregunta_anotado|pide_dato_cargado|receta_repregunta|receta_no_dijo|urgencia_ignorada|orden_derivacion|fuera_de_orden|otro_paciente_nombre|nuevo_paciente_diferido|turno_sin_saber)/;
 
 function logMetrica_(m) {
   try {
@@ -408,11 +408,19 @@ function metAutonomia_(ss, desde, hasta) {
     const quienes = {};
     eq.forEach(function (m) { const q = quien(m); quienes[q] = (quienes[q] || 0) + 1; });
     out.push({ s: s, cat: cat, msgs: tramo.length, deP: tramo.filter(function (m) { return m.dir === 'in'; }).length, deBot: tramo.filter(function (m) { return m.dir === 'out' && m.autor === 'bot'; }).length,
-      deEq: eq.length, instr: ins.length, quienes: quienes, min: tramo.length ? Math.round((s.ts - tramo[0].ts) / 60000) : 0 });
+      deEq: eq.length, instr: ins.length, quienes: quienes, min: tramo.length ? Math.max(0, Math.round((s.ts - tramo[0].ts) / 60000)) : 0 }); // nunca negativo: el tramo toma mensajes hasta 2 min después de la solicitud (caso real: un control de las 9:33 salía con -1)
   });
   return out;
 }
 const MET_AUTO = 'Automática (sale de la ficha)';
+/** Los registros cola_espera del día (filas de Errores [fecha, wa, origen, código, detalle]): cantidad de mensajes, demora máxima y promedio, en segundos. */
+function metCola_(err) {
+  const xs = []; let vueltas = 0;
+  (err || []).forEach(function (r) { if (String(r[2]) !== 'cola_espera') return; const m = String(r[4] || '').match(/esperas=([\d,]+)/); if (!m) return; vueltas++; m[1].split(',').forEach(function (x) { if (x !== '') xs.push(Number(x) || 0); }); });
+  return { n: xs.length, vueltas: vueltas, max: xs.length ? Math.max.apply(null, xs) : 0, prom: xs.length ? Math.round(xs.reduce(function (a, x) { return a + x; }, 0) / xs.length) : 0 };
+}
+/** 75 -> "1 min 15 s"; 40 -> "40 s". */
+function metMinSeg_(s) { s = Math.round(Number(s) || 0); return s >= 60 ? Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '') : s + ' s'; }
 /** Las solicitudes que cuentan para la autonomía: sin la ficha clínica y sin las automáticas. */
 function metCuentan_(lista) { return lista.filter(function (x) { return x.s.t !== FICHA_T && x.cat !== MET_AUTO; }); }
 function metTablaAutonomia_(lista, titulo) {
@@ -540,6 +548,13 @@ function metricasHoy() {
   // bloque_global / bloque_lista no son errores: anotan cómo se cargaron las respuestas en bloque de la ficha. Se cuentan aparte, sin el detalle.
   const cod = {}; let bloques = 0;
   err.forEach(function (r) { if (MET_NO_ERROR.test(String(r[2]))) { bloques++; return; } const k = String(r[2]) + (r[3] && String(r[3]).length < 40 ? ' / ' + r[3] : ''); cod[k] = (cod[k] || 0) + 1; });
+  // 5a. La cola por el candado ocupado (1.9.457): cuántos mensajes esperaron y cuánto, de los registros cola_espera de drenarCola_
+  try {
+    const co = metCola_(err);
+    filas.push([]);
+    filas.push(['Cola (candado ocupado)', 'mensajes', 'demora máxima', 'demora promedio', 'nota']);
+    filas.push(['Pasaron por la cola', co.n, co.n ? metMinSeg_(co.max) : '', co.n ? metMinSeg_(co.prom) : '', co.n ? 'desde que entraron a la cola hasta que se procesaron (' + co.vueltas + ' vueltas)' : 'ninguno esperó el candado']);
+  } catch (e) { console.error('metricas cola: ' + e); }
   let fmtRep = null;
   try { const rep = metRepetidas_(err, true, metNombresChats_(ss, err.filter(function (r) { return MET_REP_ORIGEN.test(String(r[2])); }).map(function (r) { return r[1]; }))); if (rep.length) { filas.push([]); fmtRep = [filas.length + 1, rep.nTabla]; rep.forEach(function (x) { filas.push(x); }); } } catch (e) { console.error('repetidas: ' + e); }
   filas.push([]);
