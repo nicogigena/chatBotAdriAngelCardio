@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.453';
+const BOT_VERSION = '1.9.454';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3762,6 +3762,12 @@ function pasoIA_(ctx) {
   // Caso real: dio la fecha y la IA, en vez de cerrar, preguntó "¿Y en qué le puedo ayudar hoy?" con el turno a medio pedir.
   if (!r.listo && !r.derivar && t && cat[t] && cat[ID_TRAMITE] && r.datos && Object.keys(r.datos).some(function (k) { return String(r.datos[k] || '').trim() && cat[ID_TRAMITE].campos.some(function (f) { return f.campo === k && (f.obl_en || []).indexOf(t) >= 0; }); }) && !faltantes_(cat, datos_(c), t).length) {
     r.listo = true; logError_(c.wa_id, 'listo_al_final', t, short_(respuesta, 200));
+  }
+  // Contestó el último dato que faltaba y la IA no marcó listo ni preguntó nada (1.9.454). Caso real: control, dio la disponibilidad y el bot dijo
+  // "Muy bien, con esto Pablo le asigna el turno virtual. Ya casi terminamos." y ahí quedó: sin pregunta, sin mail a Pablo. Se cierra; el "ya casi" se saca.
+  if (!r.listo && !r.derivar && t && cat[t] && t !== 'receta' && t !== ID_TRAMITE && !/\?/.test(respuesta) && r.datos && cat[t].campos.some(function (f) { return String(r.datos[f.campo] || '').trim(); }) && !faltantes_(cat, datos_(c), t).length) {
+    r.listo = true; logError_(c.wa_id, 'listo_sin_marcar', t, short_(respuesta, 200));
+    respuesta = String(respuesta).split(/(?<=[.!])\s+/).filter(function (o) { return !/\bya casi\b|falta(n)? (poco|unos? (pocos )?datos?)/i.test(o); }).join(' ').trim();
   }
   try { if (!r.listo && !r.derivar) algoMasOPromesa_(ctx, cat, msgs, respuesta); } catch (e) { console.error('algo mas: ' + e); }
   if (r.listo && t && cat[t]) {
@@ -8217,7 +8223,7 @@ function zanahoria_(c, cat, msgs) {
     : dest === 'Adriana' ? 'la Dra. Angel lo va a ver (por ejemplo: "Es para que la doctora lo tenga todo a mano.")'
     : t === 'primera_vez' && faltantes_(cat, datos_(c), t).some(function (x) { return !/turno/i.test(String(x.f.tramo || '')); }) ? 'para qué le sirve la ficha a él. Elegí UNO de estos, distinto del que usaste antes: es por única vez; así en el turno la doctora ya conoce su historia y la consulta rinde más; en la consulta no le tiene que preguntar todo de nuevo; las preguntas de vacunas, caídas y del día a día son para cuidarlo y prevenir a tiempo. Que es un requisito del consultorio se dice como mucho una vez en toda la charla: no lo repitas'
     : (t === 'primera_vez' || t === 'control' ? 'Pablo le asigna el turno' : 'Pablo le da una respuesta') + ' (por ejemplo: "Con esto Pablo le asigna el turno.", "Ya casi está, es para que Pablo le dé el turno.")';
-  return '- En este mensaje, en el MISMO mensaje y antes de la pregunta, recordale en una frase corta y cálida para qué son los datos: ' + para + '. Variá la frase, no repitas la misma de antes. Si ya estás por terminar, decilo ("ya casi terminamos").';
+  return '- En este mensaje, en el MISMO mensaje y antes de la pregunta, recordale en una frase corta y cálida para qué son los datos: ' + para + '. Variá la frase, no repitas la misma de antes. Si ya estás por terminar, decilo ("ya casi terminamos"); pero si con lo que acaba de contestar ya no falta ningún dato, no digas "ya casi": marcá listo.';
 }
 
 /** Los datos del pedido que le importan a quien lo gestiona. La primera vez lleva toda la ficha clínica adentro, pero a Pablo le sirve lo del turno
