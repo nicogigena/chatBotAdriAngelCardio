@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.455';
+const BOT_VERSION = '1.9.456';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -127,6 +127,9 @@ const TXT = {
   ficha_previa: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa, es un requisito del consultorio y se hace por única vez. Primero tomo su solicitud y después le hago unas preguntas sobre su salud y cómo vive.',
   ficha_previa_parcial: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa. Ya tenemos parte, así que después solo le pregunto lo que falta.',
   receta_pendiente_corta: 'Cuando pueda, contésteme lo que le pregunté arriba sobre los remedios, así le mando la solicitud a Natalia.',
+  receta_frustrada: 'Disculpe las vueltas. Le paso todo a Natalia, que le escribe por este chat para terminar su receta.',
+  frustrada_deriva: 'Disculpe las vueltas. Le paso todo a {QUIEN}, que le escribe por este chat.',
+  soy_asistente: 'Le escribe el asistente automático del consultorio, y el equipo lee todo lo que usted manda.',
   receta_incompleta: 'Le paso lo que tengo a Natalia. Ella le va a escribir por este chat para completar lo que falta de la receta.',
   receta_no_remedio: 'Disculpe, tiene razón: ya lo saqué de la lista.',
   receta_no_remedio_sigue: 'Mándeme las fotos de las cajas o escríbame los nombres de los remedios que necesita. Cuando termine, toque *Listo*.',
@@ -213,6 +216,14 @@ const URGENCIA_RE = /(dolor|presi[oó]n|opresi[oó]n|puntada)[^.?!\n]{0,20}pecho
 const BAJA_RE = /^\s*baja\s*[.!]*\s*$/i;
 const SI_ACEPTO_RE = /^\s*(s[ií]|acepto|s[ií],? (acepto|estoy de acuerdo|de acuerdo)|de acuerdo|estoy de acuerdo|ok|okey|dale|bueno|claro)[\s.!👍🙂]*$/i;
 // Pide una persona. Nombrar a Pablo no alcanza: "Hola buenas tardes Pablo, necesito turno" es un saludo (antes lo pasaba al equipo sin el aviso de privacidad y el bot no podía seguir)
+/** La paciente está confundida o molesta con el bot (1.9.456, Nico: "lo que más me preocupa es la insistencia y no haberlo derivado"). Caso real: con
+ *  la lista de recetas mandada 6 veces, preguntó "¿Estoy hablando con una máquina o con una persona? Porque yo no termino de entender" y el bot
+ *  siguió igual. Con un pedido en curso, una de estas frases pasa el chat a una persona en un solo mensaje. "No entiendo" solo no alcanza: en la
+ *  ficha suele ser "no entiendo la pregunta", y eso lo contesta la IA. Estas derivan sin preguntar; la queja más suave (FRUSTRA_RE) sigue ofreciendo "Sí, con una persona". */
+const MAQUINA_RE = /\b(hablando|hablo|habla) con (una |un )?(m[aá]quina|robot|persona|humano)|\b(es|sos|eres) (una |un )?(m[aá]quina|robot|persona de verdad|persona real)\b|\bme (contesta|responde) (una |un )?(m[aá]quina|robot)/i;
+const CONFUSA_RE = new RegExp(MAQUINA_RE.source + '|no (termino|logro|llego) (de |a )?entender|no entiendo nada|(est[aá]|estas|est[aá]s) entendiendo mal|entendi[oó] mal|me entendi[oó] mal|no me (entiende|entend[eé]s|est[aá] entendiendo)|ya (se |te |le )?(lo )?(dije|expliqu[eé])|cu[aá]ntas veces (le |te )?(tengo que|voy a)|no es eso lo que', 'i');
+/** Un audio largo que cuenta cosas con un "ya le dije" suelto no es confusión: ahí hacen falta dos señales (salvo la pregunta de la máquina). */
+function confusa_(t) { t = String(t || ''); if (!CONFUSA_RE.test(t)) return false; return t.length <= 300 || MAQUINA_RE.test(t) || (t.match(new RegExp(CONFUSA_RE.source, 'gi')) || []).length >= 2; }
 const QUIERE_PERSONA_RE = /\b(hablar|comunicarme|comunicarse|p[aá]s[ae]me|contactar|contactarme|que me (llame|atienda|escriba|conteste))\b[^.?!]{0,25}\b(pablo|secretari[oa]|alguien|una persona|un humano|un operador)\b|^\s*(pablo|secretari[oa])\s*[.!?]*\s*$|\b(un humano|alguien de la secretar[ií]a|hablar con alguien|no acepto|no estoy de acuerdo)\b/i;
 const BORRAR_RE = /borr(ar|en|e) (mis|todos mis) datos/i;
 
@@ -3261,6 +3272,20 @@ function pasoIA_(ctx) {
     const uM = msgs[msgs.length - 1], aM = msgs.filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).pop();
     if (aM && /seguir con la ficha/i.test(aM.content) && typeof uM.content === 'string' && /^\s*(m[aá]s tarde|despu[eé]s|ahora no|otro d[ií]a)\s*[.!]?\s*$/i.test(uM.content)) { botText_(ctx, txt_('pausa_ficha')); return; }
   } catch (e) {}
+  // Confundida o molesta con el bot, con un pedido en curso (con la lista de la receta empezada, va a Natalia con lo que haya). Va antes que el ofrecimiento de frustracionOfrecer_: pasa a una persona en un solo mensaje.
+  try {
+    const uFr = msgs[msgs.length - 1], tFr = uFr && typeof uFr.content === 'string' ? uFr.content : '';
+    const stFr = c.tramite === 'receta' ? rcEstado_(c) : null, confusa = !!tFr && confusa_(tFr) && frustracionModo_() !== 'no' && c.estado === 'bot';
+    if (confusa && stFr) { rcFrustrada_(ctx, stFr, tFr); return; }
+    if (confusa && c.tramite) {
+      const dFr = destinoActual_(c), quien = dFr === 'Soporte' || dFr === 'Adriana' ? 'el equipo' : dFr;
+      logError_(c.wa_id, 'frustracion_derivada', c.tramite, short_(tFr, 200));
+      try { etiquetaBot_(c.wa_id, 'Revisar: paciente confundida'); } catch (e) {}
+      derivar_(ctx, 'paciente confundida o molesta: "' + short_(tFr, 150) + '"', [MAQUINA_RE.test(tFr) ? txt_('soy_asistente') : '', txt_('frustrada_deriva').replace('{QUIEN}', quien)].filter(String).join(' '), dFr);
+      return;
+    }
+    if (tFr && MAQUINA_RE.test(tFr)) c._ctxExtra.push('- Preguntó si habla con una máquina o con una persona: contestale la verdad en una frase (es el asistente automático del consultorio y el equipo lee todo lo que manda) y seguí.');
+  } catch (e) { console.error('frustración: ' + e); }
   try { if (frustracionOfrecer_(ctx, msgs)) return; } catch (e) { console.error('frustración: ' + e); }
   try { turnoDicho_(c, msgs); } catch (e) { console.error('turno dicho: ' + e); }
   try { if (afiliadoEscrito_(ctx, c, msgs)) return; } catch (e) { console.error('afiliado escrito: ' + e); }
@@ -5609,19 +5634,39 @@ function rcTrasOtraCosa_(ctx, respuesta) {
 }
 /** Tercera vez sin contestar (1.9.452): lo que falta queda "no sabe" con la marca noCont (en el mail dice "no contestó", no "no sabe"), la receta va a
  *  Natalia con la etiqueta "Receta incompleta" y al paciente se le dice que Natalia le escribe para completarla. Sin más preguntas. */
-function rcIncompleta_(ctx, st, respuesta) {
+function rcIncompleta_(ctx, st, respuesta, frustra) {
   const c = ctx.c, its = (st.actual ? [st.actual] : []).concat(st.cola || []);
   its.forEach(function (it) {
     rcFaltasCorto_(it).forEach(function (k) { it[k] = 'no sabe'; });
     rcFaltasCorto_(it).forEach(function (k) { it[k] = 'no sabe'; }); // lo que recién ahora haría falta (las cajas, si no sabe cuántas toma)
-    const nc = ['forma', 'mg', 'x_caja', 'por_dia', 'cajas', 'indico'].filter(function (k) { return it[k] === 'no sabe'; }); if (nc.length) it.noCont = nc; // se le preguntó y no contestó
+    const nc = ['forma', 'mg', 'x_caja', 'por_dia', 'cajas', 'indico'].filter(function (k) { return it[k] === 'no sabe'; }); if (nc.length && !frustra) it.noCont = nc; // se le preguntó y no contestó
     const iD = (st.lista || []).findIndex(function (y) { return rcMismo_(it, y); }); if (iD >= 0) st.lista[iD] = it; else st.lista.push(it);
   });
-  st.actual = null; st.cola = []; st.uno = false; st.incompleta = true;
-  logError_(c.wa_id, 'receta_incompleta', its.map(rcNom_).join(', '), 'contestó otra cosa tres veces seguidas: pasa a Natalia sin esos datos');
-  try { etiquetaBot_(c.wa_id, 'Receta incompleta'); } catch (e) { console.error('etiqueta receta incompleta: ' + e); }
+  st.actual = null; st.cola = []; st.uno = false;
+  if (frustra) {
+    st.frustrada = true;
+    logError_(c.wa_id, 'frustracion_derivada', 'receta', short_(frustra, 200));
+    try { etiquetaBot_(c.wa_id, 'Revisar: paciente confundida'); } catch (e) { console.error('etiqueta frustrada: ' + e); }
+  } else {
+    st.incompleta = true;
+    logError_(c.wa_id, 'receta_incompleta', its.map(rcNom_).join(', '), 'contestó otra cosa tres veces seguidas: pasa a Natalia sin esos datos');
+    try { etiquetaBot_(c.wa_id, 'Receta incompleta'); } catch (e) { console.error('etiqueta receta incompleta: ' + e); }
+  }
+  if (frustra) ctx._encadeno = true; // no sigue con otro pedido de la cola: lo retoma el equipo
   rcEnviar_(ctx, st, respuesta);
+  if (frustra) c.estado = 'humano'; // el bot no sigue: ya se le dijo que Natalia le escribe
 }
+/** Confundida o molesta en medio de la receta: va a Natalia con lo que haya y el chat pasa a una persona. Sin remedios anotados todavía, se deriva sin solicitud. */
+function rcFrustrada_(ctx, st, texto) {
+  const c = ctx.c, maq = MAQUINA_RE.test(String(texto || '')) ? txt_('soy_asistente') : '';
+  st.notas = (st.notas || []).concat(texto ? [short_(texto, 200)] : []).slice(-5);
+  if ((st.lista || []).length || (st.cola || []).length || st.actual) { rcIncompleta_(ctx, st, maq, texto || 'la charla se trabó'); return; }
+  logError_(c.wa_id, 'frustracion_derivada', 'receta', short_(texto, 200));
+  try { etiquetaBot_(c.wa_id, 'Revisar: paciente confundida'); } catch (e) {}
+  derivar_(ctx, 'paciente confundida en la receta: "' + short_(texto, 150) + '"', [maq, txt_('receta_frustrada')].filter(String).join(' '), 'Natalia');
+}
+/** La charla de la receta se trabó: la lista ya salió 3 veces y van 2 cambios que no se pudieron hacer. */
+function rcTrabada_(st) { return (Number(st.resN) || 0) >= 3 && (Number(st.noPudoN) || 0) >= 2; }
 function rcSacarNoRemedio_(ctx, st, texto) {
   if (!RC_NO_REMEDIO_RE.test(String(texto || ''))) return false;
   const c = ctx.c, cola = st.cola || [], tn = norm_(texto), d = datos_(c);
@@ -5907,6 +5952,7 @@ function recetaPreguntaAtendido_(t) {
 function rcAtendido_(c) { const d = datos_(c); return /^s[ií]/i.test(String((d.receta || {}).primera_consulta || '')) || /^si/i.test(String((d[ID_TRAMITE] || {}).atendido_dra || '')); }
 function rcResumen_(ctx, st, prefijo) {
   st.paso = 'final';
+  st.resN = (Number(st.resN) || 0) + 1; // cuántas veces salió la lista: con cambios que no se pueden hacer, es la señal de que se trabó
   const vistos = {}; st.lista = st.lista.filter(function (it) { const k = norm_(rcTexto_(it)); if (vistos[k]) return false; vistos[k] = 1; return true; }); // dos iguales: uno solo
   try { rcUnirMismaDroga_(st.lista); } catch (e) { console.error('unir: ' + e); } // la misma droga con otro nombre (marca y droga) que llegó al corregir la lista
   const lista = st.lista.map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it); }).join('\n');
@@ -5938,6 +5984,7 @@ function recetaChatPaso_(ctx, texto, foto) {
   if (!st) return false;
   texto = String(texto || '').replace(/^\[[^\]]*\]\s*/, '').trim(); // "[envió una foto] ..." -> lo que escribió con la foto
   if (QUIERE_PERSONA_RE.test(texto) || /\bnatalia\b/i.test(texto)) return false;
+  if (!foto && confusa_(texto) && frustracionModo_() !== 'no') { rcFrustrada_(ctx, st, texto); return true; }
   const nomFoto = function (n) { st.fotosNom = st.fotosNom || {}; st.fotosNom[foto] = n; };
   if (foto && st.paso === 'analisis') { st.analisis = 'si'; st.fotos = (st.fotos || []).concat([foto]).slice(-20); nomFoto('Análisis'); rcPedirDias_(ctx, st, 'Gracias, recibí los análisis.\n\n'); return true; }
   if (foto && st.paso === 'juntar') {
@@ -6299,8 +6346,10 @@ function recetaChatPaso_(ctx, texto, foto) {
         return true;
       }
       const yaNota = (st.notas || []).length > 0 && st.notaCorta;
-      st.notas = (st.notas || []).concat([texto.slice(0, 200)]).slice(-5);
+      st.noPudoN = (Number(st.noPudoN) || 0) + 1;
       delete st.dudaN;
+      if (rcTrabada_(st)) { rcFrustrada_(ctx, st, texto); return true; } // no se insiste más: pasa a Natalia
+      st.notas = (st.notas || []).concat([texto.slice(0, 200)]).slice(-5);
       // Ya se le mostró la lista con "No pude hacer ese cambio": no se repite entera (caso real: la misma lista de 11 remedios salió 3 veces)
       if (yaNota) { st.paso = 'final'; rcGuardar_(c, st); botButtons_(ctx, 'Eso también se lo paso a Natalia tal como me lo dijo, y ella lo corrige. ¿Le mando la solicitud?', [{ id: 'rc_env', title: 'Sí, enviar' }, { id: 'rc_corrl', title: 'Corregir' }]); return true; }
       st.notaCorta = true;
@@ -6357,13 +6406,13 @@ function rcEnviar_(ctx, st, pre) {
   });
   c._mailReceta = {
     adjuntos: (st.fotos || []).map(function (m) { return { m: m, n: (st.fotosNom || {})[m] || 'Foto' }; }),
-    prefijo: (st.incompleta ? 'Receta incompleta - ' : '') + (aprobar ? 'Revisar cambios - ' : '') + (prioridad === 'sin medicación' ? 'Sin medicación - ' : prioridad === 'alta' ? 'Le quedan menos de 7 días - ' : ''),
+    prefijo: (st.frustrada ? 'Paciente confundida - ' : '') + (st.incompleta ? 'Receta incompleta - ' : '') + (aprobar ? 'Revisar cambios - ' : '') + (prioridad === 'sin medicación' ? 'Sin medicación - ' : prioridad === 'alta' ? 'Le quedan menos de 7 días - ' : ''),
     aprobar: aprobar,
     urgente: prioridad === 'sin medicación',
     alertas: alertas,
     filas: st.lista.map(function (it, i) { return [String(i + 1), [rcNom_(it), it.mg && it.mg !== 'no sabe' ? it.mg : ''].filter(String).join(' '), (it.presentacion && !RC_PASTILLA.test(String(it.forma || '')) ? it.presentacion : [it.forma, it.x_caja && it.x_caja !== 'no sabe' ? (RC_PASTILLA.test(it.forma) ? 'x' + it.x_caja : it.x_caja) : ''].filter(String).join(' ')), it.cajas && it.cajas !== 'no sabe' ? it.cajas + ' ' + rcUnidad_(it, it.cajas) : (it.cajas || ''), it.por_dia && it.por_dia !== 'no sabe' ? it.por_dia : '', it.foto === 'si' ? 'sí' : 'falta', it.nuevo === true ? 'nuevo' + (it.indico ? ' (' + (it.indico === 'no sabe' ? 'no dijo quién lo indicó' : it.indico) + (it.indico !== 'Dra. Angel' ? (it.foto_ind === 'si' ? ', con indicación' : ', sin indicación') : '') + ')' : '') : 'igual que antes']; })
   };
-  cerrarTramite_(ctx, 'receta', (pre ? pre + '\n\n' : '') + (st.incompleta ? txt_('receta_incompleta') : aprobar && !(st.ant || []).length ? 'Listo, le pasé su solicitud a Natalia. Como es la primera vez que pide recetas por este chat, revisa cada remedio en el sistema antes de hacerlas. Le escribimos por este chat cuando estén las recetas.' : aprobar ? 'Listo, le pasé su solicitud a Natalia. Como hay remedios nuevos o cambios, los revisa y, si hace falta, los consulta con la Dra. Le escribimos por este chat cuando estén las recetas.' : 'Listo, le pasé su solicitud a Natalia. Le escribimos por este chat cuando estén las recetas.'));
+  cerrarTramite_(ctx, 'receta', (pre ? pre + '\n\n' : '') + (st.frustrada ? txt_('receta_frustrada') : st.incompleta ? txt_('receta_incompleta') : aprobar && !(st.ant || []).length ? 'Listo, le pasé su solicitud a Natalia. Como es la primera vez que pide recetas por este chat, revisa cada remedio en el sistema antes de hacerlas. Le escribimos por este chat cuando estén las recetas.' : aprobar ? 'Listo, le pasé su solicitud a Natalia. Como hay remedios nuevos o cambios, los revisa y, si hace falta, los consulta con la Dra. Le escribimos por este chat cuando estén las recetas.' : 'Listo, le pasé su solicitud a Natalia. Le escribimos por este chat cuando estén las recetas.'));
 }
 
 function cerrarTramite_(ctx, t, respuesta) {
