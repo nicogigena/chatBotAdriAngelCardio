@@ -337,7 +337,12 @@ function examenCharlasFrenar() {
 /** Empieza de cero con el modelo del bot y 5 vueltas (o EXAMEN_VUELTAS), y sigue solo. */
 function examenCharlas() {
   const v = Math.max(1, Math.min(10, Number(prop_('EXAMEN_VUELTAS')) || 5));
-  const ids = String(prop_('EXAMEN_LISTA') || '').split(/[,;\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(String);
+  const todos = exChEscenarios_().map(function (e) { return e.n.toUpperCase(); });
+  const pedidos = String(prop_('EXAMEN_LISTA') || '').split(/[,;\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(String);
+  // EXAMEN_LISTA es la misma de examenLista: si quedó con ids de ese examen (X4, P1...), no sirve acá. Antes "no había ningún escenario" y no corría nada
+  const ids = pedidos.filter(function (x) { return todos.indexOf(x) >= 0; });
+  if (pedidos.length && !ids.length) Logger.log('EXAMEN_LISTA (' + pedidos.join(',') + ') no tiene ningún id de este examen: se corren todos. Ids: ' + todos.join(', '));
+  Logger.log('Vueltas: ' + v + (v !== 5 ? ' (EXAMEN_VUELTAS; sin esa propiedad son 5)' : ''));
   exCharlasArrancar_('bot', v, ids);
 }
 /** Vuelve a correr con Sonnet (3 vueltas) solo los escenarios que fallaron con el modelo del bot. */
