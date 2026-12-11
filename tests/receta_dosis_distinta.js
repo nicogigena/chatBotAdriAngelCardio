@@ -67,4 +67,20 @@ chat({insumos:{}}); ctx.__st=stFinal([it('Enalapril',{mg:'10 mg'}),it('Atorvasta
 o=P('el 3 y el 5 se repiten');
 eq([ctx.__roles.length,st().lista.length,o.env.length],[0,4,1],'sin IA, la lista igual, un mensaje');
 eq(/^En la lista tengo 4 remedios, no hay un 5:\n1\. Enalapril[\s\S]*4\. Losartan[\s\S]*Dígame con los números cuáles se repiten\.$/.test(o.env[0]),true,'dice cuáles son');
+// 1.9.470 (examen de charlas, E12, 3 de 3): "el 3 y el 5 se repiten" mientras el bot pedía las fotos de las cajas. Lo contestaba la charla y la lista
+// seguía igual. Ahora lo resuelve el código y repite la pregunta del paso
+const cinco=()=>[it('Enalapril',{mg:'10 mg',foto:''}),it('Atorvastatina',{mg:'20 mg',foto:''}),it('Omeprazol',{mg:'20 mg',forma:'cápsulas',foto:''}),it('Losartan',{foto:''}),it('Omeprazol',{mg:'40 mg',forma:'cápsulas',foto:''})];
+chat({insumos:{}}); ctx.__st=stFinal(cinco(),{paso:'fotos',fotosN:1}); R('rcGuardar_(__C.c,__st)');
+o=P('el 3 y el 5 se repiten');
+eq([ctx.__roles.length,st().lista.length,o.env.length],[0,4,1],'en las fotos: sin IA, quedan 4, un mensaje');
+eq(/^Listo, dejé uno solo\.\n\nSi tiene también las cajas de /.test(o.env[0]),true,'repite el pedido de las fotos ('+String(o.env[0]).slice(0,60)+')');
+chat({insumos:{}}); ctx.__st=stFinal(cinco().map(x=>Object.assign(x,{nuevo:true,indico:'otro médico',foto:'si'})),{paso:'ind'}); R('rcGuardar_(__C.c,__st)');
+o=P('el 3 y el 5 son el mismo');
+eq([ctx.__roles.length,st().lista.length,/^Listo, dejé uno solo\./.test(o.env[0])],[0,4,true],'pidiendo la indicación: igual');
+chat({insumos:{}}); ctx.__st=stFinal(cinco(),{paso:'fotos',fotosN:1}); R('rcGuardar_(__C.c,__st)');
+o=P('el 3 y el 7 se repiten');
+eq([st().lista.length,/no hay un 7/.test(o.env[0]),st().paso],[5,true,'fotos'],'número fuera de la lista en las fotos: muestra la lista, sigue en el paso');
+// camino feliz: "No las tengo" en las fotos sigue como siempre
+chat({insumos:{}}); ctx.__st=stFinal(cinco(),{paso:'fotos',fotosN:1}); R('rcGuardar_(__C.c,__st)');
+o=P('No las tengo'); eq([st().lista.length,/^No hay problema/.test(o.env[0])],[5,true],'"No las tengo" sigue igual');
 console.log('receta_dosis_distinta: '+ok+' ok, '+fail+' falla(s)');

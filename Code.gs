@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.469';
+const BOT_VERSION = '1.9.470';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -6014,7 +6014,9 @@ function rcFinal_(ctx, st, pre) {
  *  lo parecido de verdad (marca y droga, mal escrito) lo resuelven rcUnirMismaDroga_ y la revisión de repetidos. Queda el primero, completado con el otro. */
 /** "El 3 y el 5 se repiten" (1.9.458): queda uno solo, el más completo, con los datos que le falten tomados del otro. Sin IA: antes lo leía la IA de la
  *  lista, que cambió el 5 en vez de sacarlo y la paciente tuvo que pedirlo dos veces más (caso real, 10 de diciembre). Solo con dos números de la lista. */
-function rcRepetidosDijo_(ctx, st, texto) {
+/** seguir (1.9.470): cómo sigue después de juntar los dos. Sin seguir, la lista final (rcResumen_); en los pasos de antes (indicación, fotos, análisis,
+ *  días), la misma pregunta de ese paso, con "Listo, dejé uno solo." adelante. */
+function rcRepetidosDijo_(ctx, st, texto, seguir) {
   const tn = norm_(texto), L = st.lista || [];
   if (!/(repit|repet|duplicad|dos veces|(es|son) (el |lo )?mismo|son iguales|mismo remedio)/.test(tn)) return false;
   if (/\d+\s*(mg|mcg|ml|cajas?|por dia|al dia|comprimidos?|pastillas?)\b/.test(tn)) return false; // trae otros cambios: lo lee la IA
@@ -6039,7 +6041,7 @@ function rcRepetidosDijo_(ctx, st, texto) {
   st.lista = L.filter(function (x) { return x !== sale; });
   delete st.dudaN;
   logError_(ctx.c.wa_id, 'receta_repetido', rcNom_(sale) + ' = ' + rcNom_(queda), 'el paciente dijo que se repiten: quedó uno solo');
-  rcResumen_(ctx, st, 'Listo, dejé uno solo.');
+  if (seguir) seguir('Listo, dejé uno solo.\n\n'); else rcResumen_(ctx, st, 'Listo, dejé uno solo.');
   return true;
 }
 function rcSinRepetidos_(arr) {
@@ -6247,6 +6249,13 @@ function recetaChatPaso_(ctx, texto, foto) {
   }
   if (!texto) return true;
   const paso = String(st.paso || 'item');
+  // "El 3 y el 5 se repiten" con la lista ya armada, mientras pide la indicación, las fotos, los análisis o los días (1.9.470). Caso real (examen de
+  // charlas, E12, 3 de 3): lo dijo cuando el bot pedía las fotos de las cajas; ese paso no lo atendía, contestaba la charla ("los anoto como dos remedios
+  // distintos", "¿quiere la receta de los dos o de uno?") y la lista seguía igual. Ahora lo resuelve el código y repite la pregunta del paso.
+  if (/^(ind|fotos|analisis|dias)$/.test(paso) && (st.lista || []).length && !(st.cola || []).length && !st.actual) {
+    const seguirPaso = function (pre) { if (paso === 'ind') { if (!rcPedirInd_(ctx, st, pre)) rcPedirFotos_(ctx, st, pre); } else if (paso === 'fotos') rcPedirFotos_(ctx, st, pre, true); else if (paso === 'analisis') rcPedirAnalisis_(ctx, st, pre); else rcPedirDias_(ctx, st, pre); };
+    if (rcRepetidosDijo_(ctx, st, texto, seguirPaso)) return true;
+  }
   if (paso === 'juntar') {
     if (RC_LISTO_RE.test(texto) && !(st.adjs || []).length) { botText_(ctx, 'Todavía no recibí nada. Mándeme las fotos de las cajas o escríbame los nombres de los remedios.'); return true; }
     // "Losarcor 50 mg" y enseguida "Listo" llegan juntos (se contestan de a tanda): antes el "Listo" cerraba la lista y el remedio de la primera línea se perdía
