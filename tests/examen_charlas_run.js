@@ -1,0 +1,82 @@
+// ExamenCharlas.gs (1.9.463): que el arnés ande de punta a punta con una IA simulada (la real se prueba dentro de Apps Script):
+// que el chat y los mensajes vivan en memoria, que se intercepten los envíos, los mails, las etiquetas y logError_, que se cuenten los
+// mensajes salientes, que se junten las redes que saltaron, y que no quede nada escrito en las hojas "reales" ni cambiadas las funciones del bot.
+const fs=require('fs'),vm=require('vm'),path=require('path');
+function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'&&t[i+1]=='"'){f+='"';i++;}else if(ch=='"')q=false;else f+=ch;}else if(ch=='"')q=true;else if(ch==','){r.push(f);f='';}else if(ch=='\n'){r.push(f);rows.push(r);r=[];f='';}else if(ch!='\r')f+=ch;}if(f!==''||r.length){r.push(f);rows.push(r);}return rows;}
+const tram=parseCSV(fs.readFileSync(path.join(__dirname,'..','config','tramites.csv'),'utf8').replace(/^﻿/,''));
+const escrituras=[]; // todo lo que se escriba en una hoja "real" (las de configuración) tiene que quedar vacío
+const real=(nombre,filas)=>({getName:()=>nombre,getLastRow:()=>filas.length,getLastColumn:()=>filas.reduce((m,r)=>Math.max(m,r.length),0),getMaxRows:()=>filas.length,getMaxColumns:()=>30,
+  getRange:(r,c,n,m)=>({getValues:()=>filas.slice(r-1,r-1+(n||1)).map(x=>x.slice(c-1,c-1+(m||1))),getValue:()=>(filas[r-1]||[])[c-1]||'',setValues(){escrituras.push(nombre);},setValue(){escrituras.push(nombre);},setNumberFormat(){return this;},setFontWeight(){return this;},setWrap(){return this;}}),
+  appendRow(){escrituras.push(nombre);},deleteRow(){escrituras.push(nombre);},getDataRange:()=>({getValues:()=>filas})});
+const hojasReales={Tramites:real('Tramites',tram),Reglas:real('Reglas',[['id','regla'],['1','Sea amable.']]),Conocimiento:real('Conocimiento',[['tema','texto']]),Textos:real('Textos',[['clave','texto']]),Respuestas:real('Respuestas',[['t']]),Config:real('Config',[['clave','valor']])};
+const cacheMem={};
+const ctx={console:{log(){},error(){}},JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,Proxy,Error,Set,Map,parseInt,parseFloat,setTimeout,
+ PropertiesService:{getScriptProperties:()=>({getProperty:()=>null,getProperties:()=>({}),setProperty(){},deleteProperty(){}})},
+ CacheService:{getScriptCache:()=>({get:k=>cacheMem[k]===undefined?null:cacheMem[k],put(k,v){cacheMem[k]=String(v);},remove(k){delete cacheMem[k];}})},
+ LockService:{getScriptLock:()=>({waitLock(){},tryLock:()=>true,releaseLock(){},hasLock:()=>true})},
+ Utilities:{formatDate:(d,tz,f)=>({u:'4',H:'10',m:'0',d:'4'}[f]||'2026-12-04 10:00'),sleep(){},getUuid:()=>'u',computeDigest:()=>[1,2,3],DigestAlgorithm:{MD5:1}},
+ ScriptApp:{getProjectTriggers:()=>[],deleteTrigger(){},newTrigger:()=>({timeBased:()=>({after:()=>({create(){}})})})},
+ UrlFetchApp:{fetch(){throw new Error('nada real: UrlFetchApp');}},
+ MailApp:{sendEmail(){throw new Error('nada real: MailApp');}},GmailApp:{sendEmail(){throw new Error('nada real: GmailApp');}},
+ Logger:{log(){}},Session:{getActiveUser:()=>({getEmail:()=>'x@x'}),getEffectiveUser:()=>({getEmail:()=>'x@x'}),getScriptTimeZone:()=>'America/Argentina/Buenos_Aires'},
+ SpreadsheetApp:{openById(){throw new Error('nada real: SpreadsheetApp');}}};
+vm.createContext(ctx); ['Code.gs','ExamenCharlas.gs'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),ctx));
+ctx.__reales=hojasReales; ctx.__esc=escrituras;
+vm.runInContext(`
+var __PROPS={PHONE_ID:'111',ANTHROPIC_KEY:'k',GEMINI_KEY:'g',IA_ABIERTAS:'siempre'};
+prop_=function(k,d){return __PROPS[k]!==undefined?__PROPS[k]:(d||'');};
+var __cfg=function(n){return __reales[n]||null;};
+ss_=function(){return {getSheetByName:function(n){return __cfg(n);},insertSheet:function(n){throw new Error('hoja real nueva: '+n);},deleteSheet:function(){}};};
+sheet_=function(n){var h=__cfg(n); if(!h) throw new Error('hoja real pedida: '+n); return h;};
+var __CAT=catalogo_(); catalogo_=function(){return __CAT;};
+iaActiva_=function(){return true;}; iaLimiteDia_=function(){return false;}; excedeMensajes_=function(){return false;};
+var __resp=[]; var __llamadas=0;
+iaLlamar_=function(wa,mod,sis,herr,msgs,rol){ __llamadas++; IA_CALLS++; IA_USD+=0.002; IA_ULT_MODELO=mod; return __resp.length?__resp.shift():{respuesta:'Listo.',listo:false,derivar:false,datos:{}}; };
+met_=function(){}; reglas_=function(){return 'R';}; conocimiento_=function(){return 'C';}; marcarVersion_=function(){};
+`,ctx);
+const R=s=>vm.runInContext(s,ctx); let ok=0,fa=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else {fa++; console.log('FALLA',m,'\n got',JSON.stringify(a),'\n exp',JSON.stringify(b));} };
+const nombres=['sheet_','ss_','api_','mail_','mailEnviar_','logError_','etiquetaBot_','reaccionar_','fichasIndice_','drenarCola_','encolar_','iaLlamar_','mailDestino_'];
+const antes=nombres.map(n=>R(`${n}.toString()`));
+// 1) los escenarios: ids únicos, cada uno con guion, chequeo y estado inicial armado
+const esc=R('exChEscenarios_()'); const ids=esc.map(e=>e.n);
+eq(new Set(ids).size,ids.length,'ids únicos'); eq(ids.length>=19,true,'al menos los 19 pedidos ('+ids.length+')');
+eq(esc.every(e=>e.pasos.length>=1&&typeof e.chk==='function'&&typeof e.ini==='function'&&e.d&&e.v),true,'cada uno con pasos, chequeo, estado inicial, descripción y versión');
+eq(R(`exChEscenarios_().every(function(e){ var i=e.ini(__CAT); return i && typeof i==='object'; })`),true,'todos los estados iniciales se arman');
+eq(R(`/\\u2014/.test(exChEscenarios_.toString()+exChCorrer_.toString())`),false,'sin la raya larga');
+// 2) E1 con una IA que anota la disponibilidad y se despide sin marcar listo: salta listo_sin_marcar y sale el mail a Pablo
+R(`__resp.length=0; __resp.push({respuesta:'Muy bien, con esto Pablo le asigna el turno virtual. Ya casi terminamos.',listo:false,derivar:false,datos:{disponibilidad:'Lunes a viernes de 9 a 12'}})`);
+const e1=R(`exChInstalar_(); var __r; try { __r=exChCorrer_(exChEscenarios_().filter(function(e){return e.n==='E1';})[0],1,'bot'); } finally { exChRestaurar_(); } __r`);
+eq(e1.error,'','E1 sin error del arnés: '+e1.error);
+eq(e1.msgs>=1,true,'se contaron los mensajes salientes ('+e1.msgs+')');
+eq(e1.redes.indexOf('listo_sin_marcar')>=0,true,'se juntó la red que saltó: '+JSON.stringify(e1.redes));
+eq(e1.mails.some(m=>m.a==='Pablo'),true,'se capturó el mail a Pablo: '+JSON.stringify(e1.mails.map(m=>m.a+':'+m.s)));
+eq(/ya casi/i.test(R(`exChTxt_`)?e1.sal.map(x=>x.x).join(' '):''),false,'sin el "ya casi terminamos"');
+eq(e1.chat.tramite,'','el estado final dice que el trámite quedó cerrado');
+eq(/^cerrado:control/.test(e1.chat.nota),true,'nota cerrado:control ('+e1.chat.nota+')');
+eq(R('EX_SIN_ESCRIBIR'),false,'deja EX_SIN_ESCRIBIR como estaba'); eq(R('EX_MODELO_FORZADO'),null,'no deja modelo forzado');
+eq(R('exChCorrer_.toString().length>0 && EXCH_ORIG===null && EXCH_CAP===null'),true,'se restauró todo');
+// 2b) todos los escenarios corren sin error del arnés con una IA que contesta "Listo." (fotos, botones, padrón y fichas incluidos), sin escribir nada real
+const corridas=R(`exChInstalar_(); var __o=[]; try { exChEscenarios_().forEach(function(e){ __resp.length=0; var r=exChCorrer_(e,1,'bot'); __o.push({n:e.n,error:r.error,pasos:r.pasos.length,esp:e.pasos.length,fallas:e.chk(r).length}); }); } finally { exChRestaurar_(); } __o`);
+corridas.forEach(c=>{ eq([c.n,c.error,c.pasos],[c.n,'',c.esp],'el escenario '+c.n+' corre completo sin error del arnés'); });
+eq(ctx.__esc.length,0,'tras correr todos, nada escrito en hojas reales');
+// 3) nada escrito en las hojas reales, y las funciones del bot quedaron como estaban
+eq(ctx.__esc.length,0,'no se escribió en ninguna hoja real: '+JSON.stringify(ctx.__esc));
+eq(nombres.map(n=>R(`${n}.toString()`)),antes,'las funciones del bot quedaron como estaban');
+// 4) el modelo "sonnet" fuerza Sonnet y vuelve a null
+R(`__resp.length=0; exChInstalar_(); var __m; try { var e=exChEscenarios_().filter(function(e){return e.n==='E4';})[0]; var __orig=iaLlamar_; iaLlamar_=function(){ __m=EX_MODELO_FORZADO&&EX_MODELO_FORZADO.id; return __orig.apply(this,arguments); }; exChCorrer_(e,1,'sonnet'); iaLlamar_=__orig; } finally { exChRestaurar_(); }`);
+eq(/sonnet/.test(String(R('__m'))),true,'con "sonnet" se fuerza el modelo ('+R('__m')+')'); eq(R('EX_MODELO_FORZADO'),null,'y se devuelve');
+// 5) la hoja en memoria: appendRow, getRange, createTextFinder
+const h=R(`var __h=exChHoja_('X',[['a','b']]); __h.appendRow(['1','2']); __h.getRange(3,1,1,2).setValues([['3','4']]); __h`);
+eq([h.getLastRow(),h.getRange(2,2).getValue(),h.getRange(3,1,1,2).getValues()[0]],[3,'2',['3','4']],'hoja en memoria');
+eq(h.getRange(1,1,3,1).createTextFinder('3').matchEntireCell(true).findNext().getRow(),3,'createTextFinder');
+// 6) el resumen: una fila por escenario y la tabla de redes (con la hoja de vueltas en memoria)
+R(`var __vh=exChHoja_('Examen_charlas',[['escenario','vuelta','modelo','aprueba','qué falló','mensajes','mensajes (texto)','registros','mails','estado final','quién lo salvó','costo US$','segundos'],
+ ['E1',1,'bot','SÍ','',1,'x','listo_sin_marcar','Pablo: Turno','tramite=','cierra sin listo',0.01,2],['E1',2,'bot','NO','no salió el mail a Pablo',2,'x','','','','IA sola',0.01,2],['E2',1,'bot','SÍ','',1,'x','','','','IA sola',0.01,2]]);
+var __rs=exChHoja_('Examen_charlas_resumen',[]); ss_=function(){return {getSheetByName:function(n){return n==='Examen_charlas'?__vh:n==='Examen_charlas_resumen'?__rs:null;},insertSheet:function(n){return __rs;}};};`);
+R('examenCharlasResumen()'); const filas=R('__rs._filas');
+const f1=filas.find(r=>r[0]==='E1'),f2=filas.find(r=>r[0]==='E2');
+eq([f1[3],f1[5]],['1 de 2','cierra sin listo (1) · IA sola (1)'],'fila del escenario con el aprobó y quién lo salvó');
+eq(f2[3],'1 de 1','otro escenario');
+eq(filas.some(r=>r[0]==='listo_sin_marcar'&&r[1]===1),true,'tabla de redes con cuántas veces saltó cada una');
+eq(filas.some(r=>r[0]==='pide_dato_cargado'&&r[1]===0),true,'las redes que no saltaron figuran en 0');
+console.log(ok+' ok, '+fa+' fallas');
