@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.460';
+const BOT_VERSION = '1.9.461';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3556,8 +3556,15 @@ function pasoIA_(ctx) {
   const d = datos_(c);
   // La IA cambió el nombre del paciente identificado por el de otra persona que nombró ("ahora le escribo por mi marido, Jorge") sin marcar otro paciente:
   // se marca (examen del 4 de diciembre: Haiku 4 de 5 pisaba el nombre de la paciente con el del marido y seguía con el turno en su ficha)
-  try { const uN = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(); if (otroPacientePorNombre_(r, d[ID_TRAMITE], uN ? uN.content : '')) { r.nuevo_paciente = true; logError_(c.wa_id, 'otro_paciente_nombre', String((r.datos || {}).nombre_apellido || ''), short_(uN.content, 200)); } } catch (e) {}
-  try { if (r.nuevo_paciente && c.tramite && cat[c.tramite] && nuevoDiferido_(r, c.tramite, faltantes_(cat, d, c.tramite).length)) logError_(c.wa_id, 'nuevo_paciente_diferido', c.tramite, short_(String(r.respuesta || ''), 200)); } catch (e) {}
+  try { const uN = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(); if (otroPacientePorNombre_(r, d[ID_TRAMITE], uN ? uN.content : '')) { r.nuevo_paciente = true; logError_(c.wa_id, 'otro_paciente_nombre', String((r.datos || {}).nombre_apellido || ''), short_(uN.content, 200)); } } 
+  catch (e) {}
+  try { // la IA no lo marcó, pero el mensaje dice que es para otra persona (1.9.461)
+    if (!r.nuevo_paciente) {
+      const uS = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(), aS = msgs.filter(function (x) { return x.role === 'assistant'; }).pop();
+      if (uS && otroPacienteSinMarcar_(d[ID_TRAMITE], uS.content, aS ? (typeof aS.content === 'string' ? aS.content : JSON.stringify(aS.content)) : '')) { const kO = otroPacienteSinMarcar_(d[ID_TRAMITE], uS.content, aS ? (typeof aS.content === 'string' ? aS.content : JSON.stringify(aS.content)) : ''); r.nuevo_paciente = true; r._otroSinMarcar = kO; logError_(c.wa_id, 'otro_paciente_sin_marcar', kO, short_(uS.content, 200)); }
+    }
+  } catch (e) {}
+  try { if (r.nuevo_paciente && r._otroSinMarcar !== 'pregunta' && c.tramite && cat[c.tramite] && nuevoDiferido_(r, c.tramite, faltantes_(cat, d, c.tramite).length)) logError_(c.wa_id, 'nuevo_paciente_diferido', c.tramite, short_(String(r.respuesta || ''), 200)); } catch (e) {}
   // Otro paciente en el mismo número: lo anterior ya está en la hoja Pacientes, se arranca de cero
   // Solo se acepta si en el mensaje dice claramente que es para otra persona: un "Hola" o un "Ya te dije" no borra la ficha (antes la borraba y el bot volvía a preguntar todo)
   if (r.nuevo_paciente) {
@@ -3567,7 +3574,7 @@ function pasoIA_(ctx) {
     // También vale si acepta la oferta del bot de seguir con lo de la otra persona ("¿Seguimos ahora con los pañales de su mamá?" -> "Sí")
     const ultA = msgs.filter(function (x) { return x.role === 'assistant'; }).pop();
     const ofrecioOtro = !!ultA && /\bseguimos\b[^?]*\b(?:de|para)\s+(?:su|la otra|otra)\b/i.test(String(ultA.content || ''));
-    if (dijoOtro || ofrecioOtro) {
+    if (dijoOtro || ofrecioOtro || r._otroSinMarcar) {
       try { // copia de lo que había, por si fue un error: queda en la hoja R_datos
         const shR = hoja_(ss_(), 'R_datos', null, ['TODO']);
         if (shR.getLastRow() < 1) shR.getRange(1, 1, 1, 4).setValues([['fecha', 'wa_id', 'trámite', 'datos']]).setFontWeight('bold');
@@ -4247,6 +4254,27 @@ function otroPacientePorNombre_(r, idAntes, texto) {
   const t = String(texto || '');
   return /\b(?:por|para)\s+(?:mi|su)\s+(?:mam[aá]|pap[aá]|madre|padre|esposo|esposa|marido|mujer|hij[oa]|abuel[oa]|t[ií][oa]|herman[oa]|suegr[oa]|pareja|vecin[oa]|amig[oa]|cu[ñn]ad[oa]|prim[oa]|sobrin[oa])\b/i.test(t) &&
     /\b(?:ahora|tambi[eé]n|otr[ao]s?)\b/i.test(t);
+}
+
+/** ¿Es para otra persona, aunque la IA no lo marque? (1.9.461) Caso real (11/12): la paciente ya identificada escribió "Necesito recetas para un familiar"
+ *  y, a "¿Son para la misma persona de las recetas de ayer, o para otra?", contestó "Para" y el nombre del marido. Nada de eso abría otro paciente
+ *  (la red pedía "mi marido" o "su mamá"): todo quedó con la identidad de ella (el nombre de él con el afiliado de ella, a Soporte; la ficha de él
+ *  mezclada con la de ella) y la receta de él terminó "junto con la solicitud anterior" de ella. Dos casos:
+ *  1) el bot preguntó si era para la misma persona o para otra, y el mensaje nombra a alguien que no comparte ninguna palabra con el paciente;
+ *  2) escribía el propio paciente y pide algo "para un familiar", "para otra persona" o "para mi marido" (si escribe un familiar, "para mi mamá" es el paciente). */
+function otroPacienteSinMarcar_(idAntes, texto, ultBot) {
+  const ant = String((idAntes || {}).nombre_apellido || '').trim(), t = String(texto || '').trim();
+  if (!ant || !t) return false;
+  const qe = String((idAntes || {}).quien_escribe || '').trim();
+  const ws = function (x) { return norm_(x).split(' ').filter(function (w) { return w.length >= 3 && !/^(para|por|son|del|los|las|que|mismo|misma|persona|paciente|senor|senora|sra|sr)$/.test(w); }); };
+  // Solo la pregunta de "¿la misma persona o otra?" y una respuesta que empieza con "para" ("Soy su hija, Laura" a "¿es para usted?" es quien escribe, no otro paciente)
+  if (/\bmisma persona\b/i.test(String(ultBot || '')) && /\?/.test(String(ultBot || '')) && /^\s*(es |son )?(para|por)\s+/i.test(t)) {
+    if (/\b(para m[ií]|soy yo|la misma|el mismo|yo misma|yo mismo|las mismas|mismas?)\b/i.test(t)) return false;
+    const a = ws(ant), n = ws(t.replace(/^\s*(es |son )?(para|por)\s+/i, '')).filter(function (w) { return !/\d/.test(w); });
+    if (n.length >= 2 && n.length <= 5 && !n.some(function (w) { return a.indexOf(w) >= 0; }) && /^[^\d?]{4,60}$/.test(t)) return 'pregunta'; // "Para Nombre Apellido"
+  }
+  if (qe && !/^paciente/i.test(qe)) return false;
+  return /\bpara\s+(?:un|una|mi|otr[oa])\s+(?:familiar|persona|pariente|esposo|esposa|marido|mujer|pareja|hij[oa]|herman[oa]|mam[aá]|pap[aá]|madre|padre)\b/i.test(t) && /^paciente/i.test(qe) ? 'pedido' : false;
 }
 
 /** Turno sin saber si ya se atendió con la Dra. por PAMI: la IA puso primera_vez o control por su cuenta. 'rehacer' si todavía no se le preguntó;
