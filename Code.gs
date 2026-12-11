@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.461';
+const BOT_VERSION = '1.9.462';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2066,6 +2066,26 @@ function normAfiliado_(s, sinPadron) { // sinPadron: true para no consultarlo, o
   return c0 ? { ok: true, afiliado: c0.afiliado, par: c0.par } : { ok: false, digitos: D.length, dudoso: !arriba, arriba: arriba };
 }
 
+/** Contestó "¿Cuánto pesa y cuánto mide?" y la IA no lo anotó: lo anota el código (1.9.462). Caso real (11/12): "57 kilos y 1,70 metros", cuatro
+ *  veces, y el peso seguía vacío. Solo lo que falta, solo si la pregunta anterior del bot era esa y solo lo que se entiende sin dudas. */
+function pesoAlturaDeTexto_(c, d, cat, msgs) {
+  const t = c.tramite, dt = d[t];
+  if (!dt || !cat[t] || !cat[t].campos.some(function (f) { return f.campo === 'peso'; })) return;
+  const ll = function (k) { return !!String(dt[k] || '').trim(); };
+  if (ll('peso') && ll('altura')) return;
+  const ms = msgs || [], u = ms[ms.length - 1], a = ms.slice(0, -1).filter(function (x) { return x.role === 'assistant'; }).pop();
+  if (!u || u.role !== 'user' || typeof u.content !== 'string' || !a || !/cu[aá]nto (pesa|mide)/i.test(typeof a.content === 'string' ? a.content : JSON.stringify(a.content))) return;
+  const tx = u.content.toLowerCase().replace(/(\d),(\d)/g, '$1.$2');
+  const alt = tx.match(/\b([12])[.](\d{1,2})\s*(m|mts?|metros?)?\b/) || tx.match(/\b([12])\s*(?:m|mts?|metros?)\.?\s*(?:con\s*)?(\d{1,2})\b/) || tx.match(/\b(1\d{2})\s*(cm|cent)/);
+  const sinAlt = alt ? tx.replace(alt[0], ' ') : tx;
+  const pes = sinAlt.match(/\b(\d{2,3}(?:[.]\d)?)\s*(k|kg|kgs|kilos?)\b/) || sinAlt.match(/^\D*(\d{2,3})\D*$/);
+  const o = {};
+  if (pes && !ll('peso')) { const v = medidaParse_('peso', pes[1] + ' kg'); if (v.v) o.peso = v.v; }
+  if (alt && !ll('altura')) { const v = medidaParse_('altura', /cm|cent/.test(alt[2] || '') ? alt[1] + ' cm' : alt[0]); if (v.v) o.altura = v.v; }
+  if (!Object.keys(o).length) return;
+  Object.keys(o).forEach(function (k) { dt[k] = o[k]; });
+  logError_(c.wa_id, 'peso_codigo', Object.keys(o).map(function (k) { return k + '=' + o[k]; }).join(' '), short_(u.content, 80));
+}
 /** Peso y altura en un formato único ("70 kg", "1,60 m"). Si no se entiende un número razonable, queda como lo dijo. */
 function medidaNorm_(campo, v) {
   const r = medidaParse_(campo, v);
@@ -3634,6 +3654,7 @@ function pasoIA_(ctx) {
   const nomPrev_ = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim();
   try { if (alimVegetariano_(cat, d, c.tramite, r, msgs)) logError_(c.wa_id, 'alim_vegetariano', '', ''); } catch (e) { console.error('vegetariano: ' + e); }
   mergeDatos_(cat, d, c.tramite, r.datos || {});
+  try { pesoAlturaDeTexto_(c, d, cat, msgs); } catch (e) { console.error('peso y altura: ' + e); }
   try { recetaDeMedicacion_(c, d, cat); } catch (e) { console.error('receta de la medicacion: ' + e); }
   // Turnos presenciales en pausa: eligió presencial (o esperar). Si ya no queda nada antes del turno (en primera vez, la ficha), se cierra sin mail
   // a Pablo, con la etiqueta "Presencial 2027", y se le pide que escriba más adelante. Si la ficha sigue a medias, sigue la ficha y se cierra al terminarla.
@@ -4194,6 +4215,15 @@ function pideDatoCargado_(texto, d, cat, c) {
   if (String(id.quien_escribe || '').trim() && QE_PREG_RE.test(t)) return 'quien_escribe'; // ya se sabe quién escribe
   if (d && d._dirQ && /tel[eé]fono/i.test(t) && /contacto|otro|distinto|alternativ/i.test(t)) return 'otro_telefono'; // ya se le ofreció con la dirección
   if (String(id.mail || '').trim() && /correo|mail|e-mail/i.test(t) && !/confirm/i.test(t)) return 'mail';
+  // Datos de la ficha ya contestados (1.9.462). Caso real (11/12): peso y altura se preguntaron 4 veces, alergias, medicación y antecedentes
+  // familiares 2; la red solo miraba la identificación. Solo del trámite en curso (la ficha o la de primera vez)
+  const dt = (d && c && d[c.tramite]) || {}, ll = function (k) { return !!String(dt[k] || '').trim(); };
+  if (c && (c.tramite === FICHA_T || c.tramite === 'primera_vez')) {
+    if (ll('peso') && ll('altura') && /cu[aá]nto (pesa|mide)/i.test(t)) return 'peso';
+    if (ll('alergias') && /\balergi/i.test(t)) return 'alergias';
+    if (ll('medicacion') && /\b(toma|tomar|usa)\b[^?]*\b(medicaci[oó]n|medicamentos?|remedios?)\b/i.test(t) && !/otr[oa]|algo m[aá]s|adem[aá]s/i.test(t)) return 'medicacion';
+    if (['fam_cardiovascular', 'fam_diabetes', 'fam_cancer', 'fam_demencia'].every(ll) && /familia directa|padres, hermanos|enfermedad(es)? de la familia/i.test(t)) return 'antecedentes familiares';
+  }
   if (String(id.nro_afiliado || '').replace(/\D/g, '').length >= 12 && /n[uú]mero de afiliad|nro\.? de afiliad/i.test(t) && !(id.ficha_preg && !id.ficha_chk) && !/NOMBRE_DISTINTO|FUERA_PADRON/.test(String(id.verif_afiliado || ''))) return 'nro_afiliado';
   return false;
 }
