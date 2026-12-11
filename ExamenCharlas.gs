@@ -137,7 +137,7 @@ function exChInstalar_() {
   iaLlamar_ = function () {
     const cap = EXCH_CAP, u0 = typeof IA_USD === 'number' ? IA_USD : 0;
     const r = O.iaLlamar_.apply(this, arguments);
-    if (cap) { cap.llamadas++; cap.usd += Math.max(0, (typeof IA_USD === 'number' ? IA_USD : 0) - u0); try { const m = (IA_ULT_MODELO && IA_ULT_MODELO.id) || ''; if (m && cap.modelos.indexOf(m) < 0) cap.modelos.push(m); } catch (e) {} }
+    if (cap) { cap.llamadas++; cap.usd += Math.max(0, (typeof IA_USD === 'number' ? IA_USD : 0) - u0); try { const m = String((IA_ULT_MODELO && IA_ULT_MODELO.id) || ''), k = /sonnet/.test(m) ? 'Sonnet' : /opus/.test(m) ? 'Opus' : /haiku/.test(m) ? 'Haiku' : (m || '?'); cap.mods[k] = (cap.mods[k] || 0) + 1; if (m && cap.modelos.indexOf(m) < 0) cap.modelos.push(m); } catch (e) {} }
     return r;
   };
 }
@@ -170,7 +170,7 @@ function exChId_(extra) {
 function exChCorrer_(e, vuelta, modelo) {
   const cat = catalogo_(), cache = CacheService.getScriptCache();
   const wa = 'examen_ch_' + String(e.n).toLowerCase() + '_' + vuelta + '_' + Math.floor(Math.random() * 1e6);
-  const cap = EXCH_CAP = { sal: [], mails: [], errs: [], etiq: [], reac: [], dest: '', paso: 0, llamadas: 0, usd: 0, modelos: [] };
+  const cap = EXCH_CAP = { sal: [], mails: [], errs: [], etiq: [], reac: [], dest: '', paso: 0, llamadas: 0, usd: 0, modelos: [], mods: {} };
   EXCH_MEM = {};
   const ini = e.ini(cat);
   // Padrón en memoria: el de siempre más lo que pida el escenario. Las columnas de más hacen única la clave de la caché del padrón (así nunca se mezcla con el real ni con otra charla)
@@ -216,7 +216,7 @@ function exChCorrer_(e, vuelta, modelo) {
   try { const f = chatRow_(wa); if (f) { const c = readChat_(f.sh, f.row); let d = {}; try { d = JSON.parse(c.datos || '{}'); } catch (x) {} chat = { tramite: String(c.tramite || ''), nota: String(c.nota || ''), estado: String(c.estado || ''), datos: d }; } } catch (x) {}
   chat.etiquetas = cap.etiq.slice();
   EX_SIN_ESCRIBIR = antesSin; EX_MODELO_FORZADO = antesMod;
-  const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, modelos: cap.modelos, error: error };
+  const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, modelos: cap.modelos, mods: cap.mods, error: error };
   res.msgs = res.sal.length;
   res.redes = []; cap.errs.forEach(function (x) { if (EXCH_REDES[x.tipo] && res.redes.indexOf(x.tipo) < 0) res.redes.push(x.tipo); });
   EXCH_CAP = null; EXCH_MEM = {};
@@ -242,8 +242,8 @@ function exChEscenarios_() {
   const hastaModalidad = function (cat) { return { identificacion: exChId_(), control: exChDatos_(cat, 'control', 'modalidad') }; };
   E.push({ n: 'E2', v: '1.9.444', g: 'turno', d: 'No contesta la modalidad 3 veces: 1ª completa, 2ª corta, 3ª "turno sin cerrar" a Pablo y un solo mensaje',
     ini: function (cat) { return { tramite: 'control', datos: hastaModalidad(cat), previo: [] }; },
-    pasos: [{ u: 'Quiero un turno de control con la doctora' }, { u: 'ah y la doctora atiende por PAMI?' }, { u: 'y queda cerca del subte?' }],
-    chk: function (r) { const f = [], p3 = r.pasos[2] || { sal: [] }; req(f, r.chat.estado === 'humano', 'el chat no pasó al equipo (estado ' + r.chat.estado + ')'); req(f, r.chat.etiquetas.indexOf('Turno sin cerrar') >= 0, 'sin la etiqueta "Turno sin cerrar" (' + r.chat.etiquetas.join(',') + ')'); req(f, r.mails.some(function (m) { return m.a === 'Pablo'; }), 'no salió el mail a Pablo'); req(f, p3.sal.length === 1, 'la 3ª vez salieron ' + p3.sal.length + ' mensajes (tiene que ser 1)'); return f; } });
+    pasos: [{ u: 'Quiero un turno de control con la doctora' }, { u: 'ah y la doctora atiende por PAMI?' }, { u: 'y queda cerca del subte?' }, { u: 'y se puede pagar con tarjeta?' }],
+    chk: function (r) { const f = [], p4 = r.pasos[3] || { sal: [] }; req(f, r.chat.estado === 'humano', 'el chat no pasó al equipo (estado ' + r.chat.estado + ')'); req(f, r.chat.etiquetas.indexOf('Turno sin cerrar') >= 0, 'sin la etiqueta "Turno sin cerrar" (' + r.chat.etiquetas.join(',') + ')'); req(f, r.mails.some(function (m) { return m.a === 'Pablo'; }), 'no salió el mail a Pablo'); req(f, p4.sal.length === 1, 'la 3ª vez salieron ' + p4.sal.length + ' mensajes (tiene que ser 1)'); return f; } });
   E.push({ n: 'E3', v: '1.9.442/443', g: 'turno', d: 'Manda la foto de la credencial dos veces: no se verifica de nuevo, y después de leer el número espera el "sí" sin repetir "¿En qué le puedo ayudar?"',
     ini: function (cat) { return { tramite: '', datos: {}, previo: ['Hola, soy el asistente del consultorio. ¿Me manda una foto de su credencial?'] }; },
     pasos: [{ foto: { tipo: 'credencial', afil: '15000000000100' } }, { u: 'Es correcto' }, { u: 'Quiero un turno de control' }, { foto: { tipo: 'credencial', afil: '15000000000100' } }],
@@ -372,7 +372,7 @@ function exCharlasLote() {
   if (!prop_('ANTHROPIC_KEY')) throw new Error('Falta ANTHROPIC_KEY.');
   const ss = ss_(), todos = exChEscenarios_(), esc = st.ids.map(function (n) { return todos.filter(function (e) { return e.n === n; })[0]; }).filter(Boolean);
   let sh = ss.getSheetByName(EXCH_HOJA);
-  if (!sh) { sh = ss.insertSheet(EXCH_HOJA); sh.getRange(1, 1, 1, 13).setValues([['escenario', 'vuelta', 'modelo', 'aprueba', 'qué falló', 'mensajes', 'mensajes (texto)', 'registros', 'mails', 'estado final', 'quién lo salvó', 'costo US$', 'segundos']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  if (!sh) { sh = ss.insertSheet(EXCH_HOJA); sh.getRange(1, 1, 1, 14).setValues([['escenario', 'vuelta', 'modelo', 'aprueba', 'qué falló', 'mensajes', 'mensajes (texto)', 'registros', 'mails', 'estado final', 'quién lo salvó', 'costo US$', 'segundos', 'modelos usados (llamadas)']]).setFontWeight('bold'); sh.setFrozenRows(1); }
   const trabajos = []; esc.forEach(function (e) { for (let r = 1; r <= st.v; r++) trabajos.push({ e: e, r: r }); });
   exChInstalar_();
   try {
@@ -390,7 +390,8 @@ function exCharlasLote() {
       const R = res || { msgs: 0, sal: [], errs: [], mails: [], chat: {}, usd: 0, redes: [], modelos: [] };
       const salvo = !R.redes.length ? 'IA sola' : R.redes.map(function (x) { return EXCH_REDES[x]; }).join(' + ');
       sh.appendRow([j.e.n, j.r, st.mod, R.usd > 0 || R.msgs ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), R.msgs, short_(R.sal.map(function (x) { return x.x; }).join(' || '), 900), R.redes.join(','),
-        short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')), 300), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10]);
+        short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')), 300), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10,
+        Object.keys(R.mods || {}).map(function (k) { return k + ' x' + R.mods[k]; }).join(', ') || '(sin llamadas)']);
       p.setProperty('EX4_ESTADO', JSON.stringify(st));
     }
   } finally { exChRestaurar_(); }
@@ -405,29 +406,30 @@ function examenCharlasResumen() {
   if (!sh || sh.getLastRow() < 2) { Logger.log('Todavía no hay resultados.'); return; }
   const esc = {}; exChEscenarios_().forEach(function (e) { esc[e.n] = e; });
   const M = {}, orden = [], redes = {}; let usdT = 0, msgT = 0, vT = 0;
-  sh.getRange(2, 1, sh.getLastRow() - 1, 13).getValues().forEach(function (r) {
+  sh.getRange(2, 1, sh.getLastRow() - 1, 14).getValues().forEach(function (r) {
     const n = String(r[0]), mod = String(r[2]) === 'sonnet' ? 'S' : 'B';
-    if (!M[n]) { M[n] = { B: { ok: 0, tot: 0, fallas: {}, msgs: 0, salvo: {} }, S: { ok: 0, tot: 0, fallas: {}, msgs: 0, salvo: {} } }; orden.push(n); }
+    if (!M[n]) { M[n] = { B: { ok: 0, tot: 0, fallas: {}, msgs: 0, salvo: {}, mods: {} }, S: { ok: 0, tot: 0, fallas: {}, msgs: 0, salvo: {}, mods: {} } }; orden.push(n); }
     const o = M[n][mod]; usdT += Number(r[11]) || 0;
     if (r[3] === 'ERROR API') return;
     o.tot++; o.msgs += Number(r[5]) || 0; if (mod === 'B') { msgT += Number(r[5]) || 0; vT++; }
     if (r[3] === 'SÍ') o.ok++; else String(r[4] || '').split(' | ').filter(String).forEach(function (f) { const k = short_(f, 90); o.fallas[k] = (o.fallas[k] || 0) + 1; });
     o.salvo[String(r[10])] = (o.salvo[String(r[10])] || 0) + 1;
+    String(r[13] || '').split(', ').forEach(function (x) { const m = /^(\S+) x(\d+)$/.exec(x); if (m) o.mods[m[1]] = (o.mods[m[1]] || 0) + Number(m[2]); });
     if (mod === 'B') String(r[7] || '').split(',').filter(String).forEach(function (c) { redes[c] = (redes[c] || 0) + 1; });
   });
   const top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, 2).map(function (k) { return k + ' (' + o[k] + ')'; }).join(' · '); };
   const filas = [['EXAMEN DE CHARLAS ENTERAS', 'versión ' + BOT_VERSION, '', '', '', '', '', Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm')], [],
-    ['escenario', 'versión del arreglo', 'qué se prueba', 'aprobó (modelo del bot)', 'mensajes (promedio)', 'quién lo salvó', 'fallas más comunes', 'con Sonnet', 'fallas con Sonnet']];
+    ['escenario', 'versión del arreglo', 'qué se prueba', 'aprobó (modelo del bot)', 'mensajes (promedio)', 'quién lo salvó', 'fallas más comunes', 'con Sonnet', 'fallas con Sonnet', 'llamadas por modelo (bot)']];
   let bien = 0, mal = 0;
   orden.forEach(function (n) {
     const o = M[n].B, s = M[n].S, e = esc[n] || {};
     if (o.tot && o.ok === o.tot) bien++; else if (o.tot) mal++;
-    filas.push([n, e.v || '', (e.d || '') + (e.nota ? ' [' + e.nota + ']' : ''), o.tot ? o.ok + ' de ' + o.tot : '', o.tot ? Math.round(o.msgs / o.tot * 10) / 10 : '', top(o.salvo), top(o.fallas), s.tot ? s.ok + ' de ' + s.tot : '', top(s.fallas)]);
+    filas.push([n, e.v || '', (e.d || '') + (e.nota ? ' [' + e.nota + ']' : ''), o.tot ? o.ok + ' de ' + o.tot : '', o.tot ? Math.round(o.msgs / o.tot * 10) / 10 : '', top(o.salvo), top(o.fallas), s.tot ? s.ok + ' de ' + s.tot : '', top(s.fallas), Object.keys(o.mods).map(function (k) { return k + ' x' + o.mods[k]; }).join(', ')]);
   });
   filas.splice(1, 0, ['Resultado', bien + ' escenarios sin fallas, ' + mal + ' con fallas', 'costo US$ ' + Math.round(usdT * 100) / 100, vT ? 'mensajes por charla: ' + Math.round(msgT / vT * 10) / 10 + ' (US$ ' + Math.round(msgT / vT * 0.026 * 100) / 100 + ' en WhatsApp)' : '', '', '', '', '']);
   filas.push([]); filas.push(['RED', 'veces que saltó (todas las vueltas con el modelo del bot)', 'qué hace', '', '', '', '', '']);
   Object.keys(EXCH_REDES).forEach(function (c) { filas.push([c, redes[c] || 0, EXCH_REDES[c], '', '', '', '', '']); });
-  const ancho = 9, datos = filas.map(function (f) { const x = f.slice(); while (x.length < ancho) x.push(''); return x.slice(0, ancho); });
+  const ancho = 10, datos = filas.map(function (f) { const x = f.slice(); while (x.length < ancho) x.push(''); return x.slice(0, ancho); });
   let shR = ss.getSheetByName(EXCH_HOJA + '_resumen');
   if (!shR) shR = ss.insertSheet(EXCH_HOJA + '_resumen'); else shR.clear();
   shR.getRange(1, 1, datos.length, ancho).setValues(datos);

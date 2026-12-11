@@ -71,12 +71,16 @@ eq([h.getLastRow(),h.getRange(2,2).getValue(),h.getRange(3,1,1,2).getValues()[0]
 eq(h.getRange(1,1,3,1).createTextFinder('3').matchEntireCell(true).findNext().getRow(),3,'createTextFinder');
 // 6) el resumen: una fila por escenario y la tabla de redes (con la hoja de vueltas en memoria)
 R(`var __vh=exChHoja_('Examen_charlas',[['escenario','vuelta','modelo','aprueba','qué falló','mensajes','mensajes (texto)','registros','mails','estado final','quién lo salvó','costo US$','segundos'],
- ['E1',1,'bot','SÍ','',1,'x','listo_sin_marcar','Pablo: Turno','tramite=','cierra sin listo',0.01,2],['E1',2,'bot','NO','no salió el mail a Pablo',2,'x','','','','IA sola',0.01,2],['E2',1,'bot','SÍ','',1,'x','','','','IA sola',0.01,2]]);
+ ['E1',1,'bot','SÍ','',1,'x','listo_sin_marcar','Pablo: Turno','tramite=','cierra sin listo',0.01,2,'Haiku x3, Sonnet x1'],['E1',2,'bot','NO','no salió el mail a Pablo',2,'x','','','','IA sola',0.01,2],['E2',1,'bot','SÍ','',1,'x','','','','IA sola',0.01,2]]);
 var __rs=exChHoja_('Examen_charlas_resumen',[]); ss_=function(){return {getSheetByName:function(n){return n==='Examen_charlas'?__vh:n==='Examen_charlas_resumen'?__rs:null;},insertSheet:function(n){return __rs;}};};`);
 R('examenCharlasResumen()'); const filas=R('__rs._filas');
 const f1=filas.find(r=>r[0]==='E1'),f2=filas.find(r=>r[0]==='E2');
 eq([f1[3],f1[5]],['1 de 2','cierra sin listo (1) · IA sola (1)'],'fila del escenario con el aprobó y quién lo salvó');
 eq(f2[3],'1 de 1','otro escenario');
+eq(f1[9],'Haiku x3, Sonnet x1','el resumen dice qué modelos usó el bot');
+eq(R(`exChEscenarios_().filter(function(e){return e.n==='E2';})[0].pasos.length`),4,'E2 tiene 4 mensajes (la 3ª vez es el 4º)');
+R(`exChInstalar_(); var __q; try { __resp.length=0; __q=exChCorrer_(exChEscenarios_()[0],1,'bot'); } finally { exChRestaurar_(); }`);
+eq(R('Object.keys(__q.mods).reduce(function(a,k){return a+__q.mods[k];},0)')>=1,true,'mods: cuenta las llamadas por modelo ('+JSON.stringify(R('__q.mods'))+')');
 eq(filas.some(r=>r[0]==='listo_sin_marcar'&&r[1]===1),true,'tabla de redes con cuántas veces saltó cada una');
 eq(filas.some(r=>r[0]==='pide_dato_cargado'&&r[1]===0),true,'las redes que no saltaron figuran en 0');
 console.log(ok+' ok, '+fa+' fallas');
