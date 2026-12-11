@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.470';
+const BOT_VERSION = '1.9.471';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -6016,8 +6016,8 @@ function rcFinal_(ctx, st, pre) {
  *  lista, que cambió el 5 en vez de sacarlo y la paciente tuvo que pedirlo dos veces más (caso real, 10 de diciembre). Solo con dos números de la lista. */
 /** seguir (1.9.470): cómo sigue después de juntar los dos. Sin seguir, la lista final (rcResumen_); en los pasos de antes (indicación, fotos, análisis,
  *  días), la misma pregunta de ese paso, con "Listo, dejé uno solo." adelante. */
-function rcRepetidosDijo_(ctx, st, texto, seguir) {
-  const tn = norm_(texto), L = st.lista || [];
+function rcRepetidosDijo_(ctx, st, texto, seguir, campo) { // campo: la lista que numeró el último mensaje ('lista', o 'cola' en el bloque de preguntas)
+  const K = campo || 'lista', tn = norm_(texto), L = st[K] || [];
   if (!/(repit|repet|duplicad|dos veces|(es|son) (el |lo )?mismo|son iguales|mismo remedio)/.test(tn)) return false;
   if (/\d+\s*(mg|mcg|ml|cajas?|por dia|al dia|comprimidos?|pastillas?)\b/.test(tn)) return false; // trae otros cambios: lo lee la IA
   const ns = (tn.match(/\b\d{1,2}\b/g) || []).map(Number).filter(function (n, i, a) { return a.indexOf(n) === i; });
@@ -6038,7 +6038,7 @@ function rcRepetidosDijo_(ctx, st, texto, seguir) {
   CAMPOS.forEach(function (k) { if ((queda[k] == null || queda[k] === '' || queda[k] === 'no sabe') && sale[k] != null && sale[k] !== '') queda[k] = sale[k]; });
   if (sale.foto === 'si') queda.foto = 'si';
   if (sale.foto_ind === 'si' && queda.foto_ind !== 'si') queda.foto_ind = 'si';
-  st.lista = L.filter(function (x) { return x !== sale; });
+  st[K] = L.filter(function (x) { return x !== sale; });
   delete st.dudaN;
   logError_(ctx.c.wa_id, 'receta_repetido', rcNom_(sale) + ' = ' + rcNom_(queda), 'el paciente dijo que se repiten: quedó uno solo');
   if (seguir) seguir('Listo, dejé uno solo.\n\n'); else rcResumen_(ctx, st, 'Listo, dejé uno solo.');
@@ -6340,6 +6340,9 @@ function recetaChatPaso_(ctx, texto, foto) {
   if (paso === 'corto') { // contesta lo que faltaba de todos los remedios, en uno o varios mensajes seguidos
     if (/^\s*(no s[eé]|no lo s[eé]|no me acuerdo|ni idea)\s*[.!]*\s*$/i.test(texto)) { st.cortoN = 2; rcSeguir_(ctx, st, 'No hay problema, lo dejo anotado para que Natalia lo revise.'); return true; }
     if (rcSacarNoRemedio_(ctx, st, texto)) return true;
+    // "El 3 y el 5 se repiten" con el bloque de preguntas (la lista numerada es st.cola): lo resuelve el código, sin leerlo como respuesta (1.9.471). Caso real
+    // (examen de charlas, E12): la lectura del bloque dejó un dato sin completar, la receta seguía acá, se leyó como "otra cosa" y la lista no cambió
+    if (rcRepetidosDijo_(ctx, st, texto, function (pre) { rcSeguir_(ctx, st, pre.trim()); }, 'cola')) return true;
     let r = rcCortoLocal_(st.cola, texto);
     if (!r) {
       r = rcIA_(c, 'corto', texto, st.cola);

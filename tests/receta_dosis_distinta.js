@@ -83,4 +83,18 @@ eq([st().lista.length,/no hay un 7/.test(o.env[0]),st().paso],[5,true,'fotos'],'
 // camino feliz: "No las tengo" en las fotos sigue como siempre
 chat({insumos:{}}); ctx.__st=stFinal(cinco(),{paso:'fotos',fotosN:1}); R('rcGuardar_(__C.c,__st)');
 o=P('No las tengo'); eq([st().lista.length,/^No hay problema/.test(o.env[0])],[5,true],'"No las tengo" sigue igual');
+// 1.9.471 (examen de charlas, E12, vuelta 3): la lectura del bloque dejó un dato sin completar y la receta seguía en el bloque; "el 3 y el 5 se repiten"
+// se leía como "otra cosa" y la lista no cambiaba. La numeración del bloque es la de st.cola
+chat({insumos:{}}); ctx.__st=stCorto(cinco().map((x,i)=>i===4?Object.assign(x,{x_caja:''}):x)); R('rcGuardar_(__C.c,__st)');
+o=P('el 3 y el 5 se repiten');
+eq([ctx.__roles.length,o.r,o.env.length,/^Listo, dejé uno solo\./.test(o.env[0])],[0,true,1,true],'en el bloque: sin IA, un mensaje');
+eq(st().cola.concat(st().lista).filter(x=>/Omeprazol/.test(x.droga)).length,1,'en el bloque: un solo Omeprazol');
+// si todavía falta algo de otro remedio, vuelve a preguntar lo que falta (con la lista nueva)
+chat({insumos:{}}); ctx.__st=stCorto(cinco().map((x,i)=>i===0?Object.assign(x,{indico:''}):x)); R('rcGuardar_(__C.c,__st)');
+o=P('el 3 y el 5 son el mismo');
+eq([ctx.__roles.length,/^Listo, dejé uno solo\.[\s\S]*Enalapril/.test(o.env[0]),st().paso],[0,true,'corto'],'falta otro dato: lo vuelve a preguntar');
+// camino feliz del bloque: una respuesta normal la sigue leyendo la IA
+chat({insumos:{}}); ctx.__st=stCorto(cinco().map((x,i)=>i===0?Object.assign(x,{por_dia:''}):x)); R('rcGuardar_(__C.c,__st)');
+ctx.__ia.push({items:[{n:1,por_dia:'1'}]}); o=P('el 1 uno por día');
+eq(ctx.__roles,['receta_corta'],'una respuesta al bloque la lee la IA como siempre');
 console.log('receta_dosis_distinta: '+ok+' ok, '+fail+' falla(s)');
