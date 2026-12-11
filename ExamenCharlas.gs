@@ -36,7 +36,7 @@ const EXCH_MIN_POR_LOTE = 3.8;
 const EXCH_REALES = /^(Tramites|Reglas|Conocimiento|Textos|Respuestas|Config)$/; // las demás hojas son copias en memoria
 /** Registros (columna "tipo" de Errores) que son una red del código: si salta alguna, la charla no la resolvió la IA sola. */
 const EXCH_REDES = {
-  pide_dato_cargado: 'dato ya cargado', listo_sin_marcar: 'cierra sin listo', otro_paciente_sin_marcar: 'otra persona sin marcar', peso_codigo: 'peso y altura por código',
+  pide_dato_cargado: 'dato ya cargado', listo_sin_marcar: 'cierra sin listo', otro_paciente_sin_marcar: 'otra persona sin marcar', peso_codigo: 'peso y altura por código', indicado_codigo: 'quién lo indicó por código',
   credencial_repetida: 'credencial repetida', modalidad_repetida: 'modalidad repetida', quien_escribe_codigo: 'quién escribe por código', estudio_con_orden: 'estudio con orden',
   disculpa_quitada: 'disculpa quitada', par_otra_persona: 'mismo beneficio otro parentesco', ficha_conflicto_resuelto: 'conflicto de ficha destrabado',
   receta_repetido: 'repetidos sin IA', receta_unido: 'remedio unido', receta_no_remedio: 'no es un remedio', receta_agregado_codigo: 'remedio agregado por código',

@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.468';
+const BOT_VERSION = '1.9.469';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2083,8 +2083,33 @@ function pesoAlturaDeTexto_(c, d, cat, msgs) {
   if (pes && !ll('peso')) { const v = medidaParse_('peso', pes[1] + ' kg'); if (v.v) o.peso = v.v; }
   if (alt && !ll('altura')) { const v = medidaParse_('altura', /cm|cent/.test(alt[2] || '') ? alt[1] + ' cm' : alt[0]); if (v.v) o.altura = v.v; }
   if (!Object.keys(o).length) return;
-  Object.keys(o).forEach(function (k) { dt[k] = o[k]; });
+  Object.keys(o).forEach(function (k) { dt[k] = o[k]; (c._anotoCodigo = c._anotoCodigo || {})[k] = 1; });
   logError_(c.wa_id, 'peso_codigo', Object.keys(o).map(function (k) { return k + '=' + o[k]; }).join(' '), short_(u.content, 80));
+}
+/** Dijo quién se lo indicó y la IA no lo anotó: lo anota el código (1.9.469). Caso real (examen de charlas, E15): pidió una cama, contestó en un solo mensaje
+ *  "me la indicó mi médico de cabecera" y el bot le preguntó "¿Quién le indicó la cama?" con botones 3 veces seguidas; la cama no se cerró. La red de
+ *  "ya anotado" mira las preguntas con botones (pregunta_campo), pero solo frena si el dato está anotado: acá nunca se anotó.
+ *  Solo en un trámite con indicado_por vacío, con lo que escribió después del último mensaje del bot, y solo lo claro: la Dra. Angel (por el nombre) u otro
+ *  médico (médico, doctor, una especialidad), con lo que dijo entre paréntesis. "La doctora" sola es dudosa: no se anota. Una frase que habla de un remedio
+ *  (mg, pastillas, por día) no cuenta: es de la receta. */
+const INDICO_RE = /\b(?:me |se |le )?(?:l[oa]s?|esto|eso)\s+(?:indic[oó]|recet[oó]|mand[oó]|pidi[oó])\s+([^.;,\n]{3,50})|\b(?:por )?indicaci[oó]n (?:de|del)\s+([^.;,\n]{3,50})/i;
+const INDICO_MED_RE = /m[eé]dic|doctor|\bdr\b|cardi[oó]log|traumat|cabecera|cl[ií]nic|neur[oó]log|cirujan|especialista|ortoped|reumat|neum|ur[oó]log|fisiatr|geriatr|kinesi[oó]log/i;
+function indicadoPorDeTexto_(c, d, cat, msgs) {
+  const t = c.tramite, dt = d[t];
+  if (!dt || !cat[t] || !cat[t].campos.some(function (f) { return f.campo === 'indicado_por'; }) || String(dt.indicado_por || '').trim()) return;
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  if (!us.length) return;
+  const frase = us.join('. ').replace(/\b(dra?|dr)\.\s*/gi, '$1 ').split(/(?<=[.;!?\n])\s*/).filter(function (x) { return INDICO_RE.test(x) && !/\b\d+\s*(mg|mcg|ml)\b|pastill|comprimid|por d[ií]a|al d[ií]a|\breceta/i.test(x); })[0];
+  if (!frase) return;
+  const m = frase.match(INDICO_RE), quien = String(m[1] || m[2] || '').replace(/\s+(y|que|porque|para|hace|despu[eé]s|cuando|en|por)\b.*$/i, '').trim();
+  let v = '';
+  if (/\bangel\b|\badriana\b/i.test(quien)) v = 'La Dra. Angel';
+  else if (/^(?:la|mi|su)?\s*(?:doctora|dra)$/i.test(quien)) return; // "la doctora" sola puede ser la Dra. Angel o otra: dudoso
+  else if (INDICO_MED_RE.test(quien)) v = 'Otro médico (' + quien.replace(/^(mi|el|la|un|una|su)\s+/i, '') + ')';
+  if (!v) return;
+  dt.indicado_por = v; (c._anotoCodigo = c._anotoCodigo || {}).indicado_por = 1; // la red de "ya anotado" lo cuenta como anotado en este turno
+  logError_(c.wa_id, 'indicado_codigo', v, short_(frase, 80));
 }
 /** Peso y altura en un formato único ("70 kg", "1,60 m"). Si no se entiende un número razonable, queda como lo dijo. */
 function medidaNorm_(campo, v) {
@@ -2358,8 +2383,14 @@ function nombresParecidos_(a, b) {
 function validarAfiliado_(id) {
   const a = normAfiliado_(id.nro_afiliado);
   if (!a.ok) { delete id.nro_afiliado; return 'invalido'; }
+  // El parentesco que ESCRIBIÓ se guarda aparte (1.9.469): después de esta vuelta, nro_afiliado queda con 12 dígitos y el par puede ser el del padrón.
+  // Caso real (examen de charlas, 5 de 8): escribió su número con 00, el padrón tenía solo a la esposa con 01 y el número llegó antes que el nombre:
+  // sin nombre no se podía saber que era otra persona, el par quedó en 01 y, al llegar el nombre, el 00 escrito ya no estaba en ningún lado.
+  let esc = null; try { esc = normAfiliado_(id.nro_afiliado, true); } catch (e) {}
+  if (esc && esc.ok && esc.par && esc.afiliado === a.afiliado) id._parDicho = { a: a.afiliado, p: esc.par };
   id.nro_afiliado = a.afiliado;
   if (a.par) id.par = a.par;
+  if (id._parDicho && id._parDicho.a === a.afiliado) id.par = id._parDicho.p; else delete id._parDicho;
   const filas = padron_()[a.afiliado] || [];
   const nacDicha = fechaNorm_(id.fecha_nacimiento);
   let fila = null, parDistinto = '';
@@ -2372,6 +2403,11 @@ function validarAfiliado_(id) {
     if (parDistinto && id.nombre_apellido && fila.nombre && !nombresParecidos_(id.nombre_apellido, fila.nombre)) {
       id.control = 'mismo número de beneficio que ' + fila.nombre + ' (parentesco ' + fila.par + '): es otra persona, con parentesco ' + parDistinto;
       logError_('', 'par_otra_persona', a.afiliado, 'dijo ' + parDistinto + ' y otro nombre; el padrón tiene solo el ' + fila.par);
+      // Si el número llegó antes que el nombre, ya se habían copiado los datos de la otra persona del padrón: no son de este paciente (1.9.469)
+      if (fila.dni && String(id.dni || '').replace(/\D/g, '') === String(fila.dni).replace(/\D/g, '')) delete id.dni;
+      if (fila.cuit && id.cuit === fila.cuit) delete id.cuit;
+      if (fila.nac && fechaNorm_(id.fecha_nacimiento) === fila.nac && id._nacPadron) delete id.fecha_nacimiento;
+      delete id._nacPadron;
       fila = null; parDistinto = '';
     }
   }
@@ -2398,7 +2434,7 @@ function validarAfiliado_(id) {
   const ctrl = [];
   if (id.nombre_apellido && fila.nombre && !nombresParecidos_(id.nombre_apellido, fila.nombre)) ctrl.push('el nombre no coincide con el padrón (' + fila.nombre + ')');
   if (fila.nac) {
-    if (!nacDicha) id.fecha_nacimiento = fila.nac; // no hace falta preguntarla
+    if (!nacDicha) { id.fecha_nacimiento = fila.nac; id._nacPadron = 1; } // no hace falta preguntarla (la marca: la sacó el padrón, no la dijo)
     else if (nacDicha !== fila.nac) ctrl.push('la fecha de nacimiento no coincide con el padrón (' + fila.nac + ')');
   }
   if (ctrl.length) id.control = ctrl.join('; ');
@@ -2875,13 +2911,13 @@ function afiliadoEscrito_(ctx, c, msgs) {
       return true;
     }
     if (viejo.ok && viejo.afiliado === n.afiliado && (!n.par || viejo.par === n.par)) return false; // el mismo que ya estaba
-    id.nro_afiliado = nuevo; delete id.par; delete id.verif_afiliado; delete id.en_padron;
+    id.nro_afiliado = nuevo; delete id.par; delete id._parDicho; delete id.verif_afiliado; delete id.en_padron;
     if (viejo.ok) { logError_(c.wa_id, 'afiliado_reemplazado', viejo.afiliado, nuevo); try { if (moverFicha_(viejo.afiliado, n.afiliado)) { delete d._frow; delete d._ftel; } } catch (e) {} }
     validarAfiliado_(id); guardar(); c._afEscrito = true;
     return false;
   }
   if (/figura en nuestro padr|no coincid/i.test(ultB) && /\b(in ?correct|no es (ese|el|correcto)|est[aá] mal|me equivoqu|equivocad|lo (vuelvo|mando|paso) (a|de nuevo)|se lo (mando|paso) de nuevo|err[oó]ne)/i.test(tU)) {
-    delete id.nro_afiliado; delete id.par; delete id.verif_afiliado; delete id.en_padron; guardar(); // va a mandar otro: que se lo pida
+    delete id.nro_afiliado; delete id.par; delete id._parDicho; delete id.verif_afiliado; delete id.en_padron; guardar(); // va a mandar otro: que se lo pida
     c._ctxExtra.push('- Dijo que el número de afiliado que había mandado estaba mal. Pedile que lo escriba de nuevo (el número de abajo de la credencial, donde dice N° AFILIADO), en una frase corta, sin pedir disculpas.');
   }
   return false;
@@ -3655,7 +3691,8 @@ function pasoIA_(ctx) {
   try { if (alimVegetariano_(cat, d, c.tramite, r, msgs)) logError_(c.wa_id, 'alim_vegetariano', '', ''); } catch (e) { console.error('vegetariano: ' + e); }
   mergeDatos_(cat, d, c.tramite, r.datos || {});
   try { pesoAlturaDeTexto_(c, d, cat, msgs); } catch (e) { console.error('peso y altura: ' + e); }
-  try { recetaDeMedicacion_(c, d, cat); } catch (e) { console.error('receta de la medicacion: ' + e); }
+  try { indicadoPorDeTexto_(c, d, cat, msgs); } catch (e) { console.error('indicado por: ' + e); }
+  try { recetaDeMedicacion_(c, d, cat, msgs); } catch (e) { console.error('receta de la medicacion: ' + e); }
   // Turnos presenciales en pausa: eligió presencial (o esperar). Si ya no queda nada antes del turno (en primera vez, la ficha), se cierra sin mail
   // a Pablo, con la etiqueta "Presencial 2027", y se le pide que escriba más adelante. Si la ficha sigue a medias, sigue la ficha y se cierra al terminarla.
   if (presencialPausa_() && esTurno_(c.tramite) && !r.derivar && /presencial|consultorio|en persona/i.test(String((d[c.tramite] || {}).modalidad || '')) &&
@@ -3945,7 +3982,7 @@ function pasoIA_(ctx) {
     // el freno la sacaba y quedaba sin saber si necesita recetas (4 de los 7 registros de medicación eran eso)
     if (pc === 'medicacion' && c.tramite === 'primera_vez' && !/receta|no tom|ningun|nada/i.test(String(((datos_(c)[c.tramite]) || {}).medicacion || ''))) pc = '';
     const yaCargadoAntes = pc && c.tramite && String(((datos0Turno_ || {})[pc]) || '').trim() && !/\b(otr[oa]s?|algo m[aá]s|alguna m[aá]s|adem[aá]s|correg|confirm)/i.test(respuesta); // ya estaba anotado antes de este turno (salvo que pida sumar otro o confirmar)
-    if (respuesta && !r.listo && !r.derivar && !pv && pc && c.tramite && ((r.datos && String(r.datos[pc] || '').trim()) || yaCargadoAntes) && String(((datos_(c)[c.tramite]) || {})[pc] || '').trim()) {
+    if (respuesta && !r.listo && !r.derivar && !pv && pc && c.tramite && ((r.datos && String(r.datos[pc] || '').trim()) || yaCargadoAntes || (c._anotoCodigo && c._anotoCodigo[pc])) && String(((datos_(c)[c.tramite]) || {})[pc] || '').trim()) {
       const dQ = datos_(c), faltQ = faltantes_(cat, dQ, c.tramite);
       logError_(c.wa_id, 'pregunta_anotado', pc + ' = ' + String(((dQ[c.tramite]) || {})[pc] || '').slice(0, 80), respuesta.slice(0, 300));
       const sysQ = sysMas_(systemIA_(c, cat), 'IMPORTANTE: ' + pc + ' ya está anotado ("' + String(((dQ[c.tramite]) || {})[pc] || '').slice(0, 80) + '"): no lo preguntes de nuevo. ' + (faltQ.length ? 'Hacé solo la pregunta del próximo dato pendiente (' + faltQ[0].f.campo + ').' : 'No falta nada obligatorio: cerrá con listo=true.'));
@@ -4598,24 +4635,38 @@ function recetaPedidaGuardar_(c, d, charla) {
  *  remedios de ese mensaje se guardan igual que cuando la receta pasa a la ficha. Antes se perdían: al terminar la ficha el bot le pedía que los mandara
  *  de nuevo. Se lee solo el último mensaje del paciente, para no tomar como pedido lo que contestó en la ficha. No manda ningún mensaje. */
 function recetaPedidaEnFicha_(c, d, msgs) {
+  c._rpFicha = msgs; // recetaDeMedicacion_ no vuelve a leer el mismo mensaje en este turno (la marca vale para estos mensajes, no para el próximo turno)
   try { const u = (msgs || []).filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(); if (u) recetaPedidaGuardar_(c, d, u.content); } catch (e) { console.error('receta pedida en ficha: ' + e); }
 }
 /** En la ficha del turno de primera vez contestó que necesita recetas (botón "Necesito recetas", 1.9.450): la receta queda en la cola, al final, y los
  *  remedios que nombró en la medicación se guardan para arrancar la lista con ellos. Caso real (9/12): un hijo contestó "Necesito recetas" para la
  *  levotiroxina de su mamá y mandó la foto de la caja; la IA dijo "al terminar con el turno seguimos con ellas", pero no abrió el pedido y, al
  *  cerrar el turno, el bot se despidió. Una vez por charla (_recMed); no se encola si ya hay una receta en curso, en la cola o pedida hoy. */
-function recetaDeMedicacion_(c, d, cat) {
+const RC_PIDE_RECETA_RE = /\b(?:necesit|quier|precis|ped[ií]|pido)\w*\s+(?:tambi[eé]n\s+)?(?:las\s+|unas\s+|la\s+|una\s+)?recetas?\b/i;
+function recetaDeMedicacion_(c, d, cat, msgs) {
   if (c.tramite !== 'primera_vez' || !cat.receta) return;
   const med = String((d.primera_vez || {}).medicacion || '');
-  if (!/necesit\w*\s+(?:las\s+|unas\s+)?recetas?/i.test(med) || d._recMed === c.sesion_ts) return;
+  // Lo que escribió en este turno (1.9.469): "No, ninguna. Y necesito las recetas del losartán 50 y del enalapril 10" con la IA anotando medicacion =
+  // "Necesito recetas" sin los nombres, o sin anotar nada. Caso real (examen de charlas, E21): la receta quedaba en la cola sin ningún remedio y, al
+  // arrancar, pedía las fotos como si no hubiera nombrado ninguno.
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const u = us.join('\n').replace(/\[[^\]]*\]\s*/g, ' ').trim();
+  const NEG = /\bno\s+(?:\w+\s+)?(?:necesit|quier|precis|pid)\w*\s+(?:\w+\s+)?recetas?/i; // "no necesita recetas", "no le pido recetas": no es un pedido
+  const enMed = /necesit\w*\s+(?:las\s+|unas\s+)?recetas?/i.test(med) && !NEG.test(med), enTexto = RC_PIDE_RECETA_RE.test(u) && !NEG.test(u);
+  if (!(enMed || enTexto) || d._recMed === c.sesion_ts || (c._rpFicha === msgs && !enMed)) return; // _rpFicha: la IA abrió la receta y el mensaje ya se leyó
   d._recMed = c.sesion_ts;
   const hace12 = Date.now() - 12 * 3600000, cola = pendientesList_(c);
   const hecha = (Array.isArray(d._pedidos) ? d._pedidos : []).some(function (x) { return x.t === 'receta' && Number(x.ts) > hace12; });
-  if (hecha || d._espera === 'receta' || cola.indexOf('receta') >= 0) return;
-  cola.push('receta'); c.pendientes = JSON.stringify(recetaAlFinal_(cola));
-  const nombres = med.replace(/\(?\s*(?:toma\s*,?\s*)?necesit\w*\s+(?:las\s+|unas\s+)?recetas?\s*\)?/ig, ' ').trim();
-  if (nombres) try { recetaPedidaGuardar_(c, d, nombres); } catch (e) { console.error('receta de la medicacion, remedios: ' + e); }
-  logError_(c.wa_id, 'pedido_en_ficha', 'receta', 'medicacion: ' + short_(med));
+  if (hecha || d._espera === 'receta') return;
+  if (cola.indexOf('receta') < 0) { cola.push('receta'); c.pendientes = JSON.stringify(recetaAlFinal_(cola)); }
+  const nombres = med.replace(/\(?\s*(?:toma\s*,?\s*)?necesit\w*\s+(?:las\s+|unas\s+)?recetas?\s*\)?/ig, ' ').replace(/^[\s,.;:]+|[\s,.;:]+$/g, '').trim();
+  const nAntes = ((d._receta_pedida || {}).items || []).length;
+  try { if (nombres) recetaPedidaGuardar_(c, d, nombres); if (enTexto && c._rpFicha !== msgs && /[a-záéíóúñ]{5,}/i.test(u.replace(RC_PIDE_RECETA_RE, ' '))) recetaPedidaGuardar_(c, d, u); } catch (e) { console.error('receta de la medicacion, remedios: ' + e); }
+  const its = (d._receta_pedida || {}).items || [];
+  // La ficha de la Dra.: si la medicación quedó solo como "Necesito recetas", se le suman los nombres (es lo que toma)
+  if (enMed && !nombres && its.length) d.primera_vez.medicacion = its.map(function (x) { return [rcNom_(x), x.mg].filter(String).join(' '); }).join(', ') + ' (necesita recetas)';
+  logError_(c.wa_id, 'pedido_en_ficha', 'receta', 'medicacion: ' + short_(med) + (its.length > nAntes ? ' | remedios guardados: ' + (its.length - nAntes) : '') + (enMed ? '' : ' | por el texto'));
 }
 /** Los remedios guardados al pedir la receta que siguen valiendo (menos de 48 h). Los vencidos se borran. */
 function recetaPedida_(c) {
@@ -4765,12 +4816,17 @@ function rcAvisarFotos_(ctx, st) {
 function rcConsolidar_(ctx, st) {
   const meds = [], dejar = [];
   const pal = function (n) { const ws = norm_(n).split(/[^a-z0-9]+/); return ws.concat(ws.map(function (w) { return RC_ALIAS[w] || ''; })).filter(function (w) { return w.length >= 4 && !/^\d/.test(w); }); }; // con los alias: "T4" es levotiroxina
-  const igual = function (a, b) { const pa = pal(a.droga), pb = pal(b.droga); return pa.some(function (w) { return pb.indexOf(w) >= 0; }) || rcParecidoMg_(a, b); };
+  // La misma droga en otra dosis son dos remedios (1.9.402): "omeprazol 20 mg" y "omeprazol 40 mg" escritos en el mismo mensaje no se juntan. Caso real (examen
+  // de charlas, 1.9.469): "Anoté:" decía los 5 y el resumen siguiente traía 4, sin el Omeprazol 40 ni ningún registro. Una indicación contra una caja sí
+  // (rcSePuedenJuntar_: la indicación a mano puede decir otra dosis que la caja que tiene en casa).
+  const igual = function (a, b) { if (!rcSePuedenJuntar_(a, b)) return false; const pa = pal(a.droga), pb = pal(b.droga); return pa.some(function (w) { return pb.indexOf(w) >= 0; }) || rcParecidoMg_(a, b); };
   const adjs = st.adjs || [];
+  const unidos = [], p1 = function (x) { return norm_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).split(' ')[0]; }, nm = function (x) { return [rcNom_(x), x.mg].filter(String).join(' '); };
   adjs.filter(function (a) { return a.tipo === 'indicacion' || a.tipo === 'receta'; }).forEach(function (a) {
     a.items.forEach(function (x) {
       if (x.suspender) { dejar.push(rcNom_(x)); return; }
-      if (meds.some(function (m) { return igual(m, x); })) return;
+      const mI = meds.filter(function (m) { return igual(m, x); })[0];
+      if (mI) { if (p1(mI) !== p1(x)) unidos.push(nm(x) + ' = ' + nm(mI)); return; }
       const y = JSON.parse(JSON.stringify(x));
       if (a.tipo === 'receta') { if (y.x_caja || y.forma) y.foto = 'si'; } // la receta trae la presentación ("comp. x 30"): vale como la foto de la caja
       else delete y.x_caja; // en una indicación a mano, las unidades salen de la caja
@@ -4783,6 +4839,7 @@ function rcConsolidar_(ctx, st) {
       if (x.suspender) return;
       const m = meds.filter(function (y) { return igual(y, x); })[0];
       if (m) { // la caja completa lo de la indicación
+        if (p1(m) !== p1(x)) unidos.push(nm(x) + ' = ' + nm(m));
         if (a.tipo !== 'texto') { m.foto = 'si'; rcDrogaDeFoto_(m, x); }
         ['mg', 'forma', 'x_caja', 'por_dia', 'cajas'].forEach(function (k) { if (!m[k] && x[k]) m[k] = x[k]; });
         return;
@@ -4796,6 +4853,7 @@ function rcConsolidar_(ctx, st) {
     if (exV.length && !st.exclDicho) { st.exclDicho = true; rcGuardar_(ctx.c, st); botText_(ctx, 'No anoté ' + rcExclFrase_(exV) + '.\n\n¿Para qué medicamentos necesita recetas?'); return; } // todo lo que nombró quedó afuera: se pregunta una vez, derecho
     rcGuardar_(ctx.c, st); botText_(ctx, 'No encontré remedios en lo que mandó. Mándeme las fotos de las cajas o escríbame los nombres.'); return;
   }
+  const n1 = meds.length, antes1 = meds.map(nm);
   if (typeof medResolver_ === 'function') { try { medResolver_(ctx.c, meds); } catch (e) { console.error('catálogo parecidos: ' + e); } } // nombres con errores: Haiku elige entre las marcas parecidas
   if (typeof medCompletar_ === 'function') meds.forEach(function (it) { try { medCompletar_(it); } catch (e) { console.error('catálogo: ' + e); } }); // 1) la hoja Medicamentos
   try { rcPresentaciones_(ctx.c, meds); } catch (e) { console.error('presentaciones: ' + e); } // 2) la IA, para lo que la hoja no tiene
@@ -4803,6 +4861,13 @@ function rcConsolidar_(ctx, st) {
   try { const u = rcSinRepetidos_(meds); meds.length = 0; u.forEach(function (x) { meds.push(x); }); } catch (e) { console.error('repetidos: ' + e); }
   try { if (rcMarcaYCaja_(meds)) logError_(ctx.c.wa_id, 'receta_repetido', meds.map(rcNom_).join(', '), 'la marca escrita y la caja de la misma marca: queda la caja'); } catch (e) { console.error('marca y caja: ' + e); }
   try { rcRevisarRepetidos_(ctx.c, meds); } catch (e) { console.error('revisión: ' + e); } // 3) el modelo mayor mira si quedó alguno repetido con otro nombre
+  // Un remedio que se sacó por ser "el mismo" que otro queda a la vista en Errores (1.9.469), para ver si se perdió uno que no era repetido: los que se juntaron
+  // con otro nombre, y los que sacaron los pasos de después (catálogo, misma droga, grafías, marca y caja, revisión). La caja que completa lo escrito con el
+  // mismo nombre no se anota: es lo normal.
+  try {
+    if (unidos.length) logError_(ctx.c.wa_id, 'receta_unido', short_(unidos.join('; '), 200), 'al juntar lo que mandó: se tomaron como el mismo remedio');
+    if (meds.length < n1) logError_(ctx.c.wa_id, 'receta_unido', n1 + ' a ' + meds.length, 'antes: ' + short_(antes1.join(', '), 300) + ' | quedaron: ' + short_(meds.map(nm).join(', '), 300));
+  } catch (e) {}
   st.suspendidos = dejar; st.cola = meds; st.paso = 'item'; st.total = meds.length;
   const dejo = dejar.length ? ' La indicación dice que deja ' + dejar.join(', ') + (dejar.length > 1 ? ': esos no los pido.' : ': ese no lo pido.') : '';
   const pre = rcCorto_() ? 'Revisé todo lo que mandó.' + dejo // la lista va en el mensaje que sigue, con lo que falte de cada uno
@@ -5954,7 +6019,17 @@ function rcRepetidosDijo_(ctx, st, texto) {
   if (!/(repit|repet|duplicad|dos veces|(es|son) (el |lo )?mismo|son iguales|mismo remedio)/.test(tn)) return false;
   if (/\d+\s*(mg|mcg|ml|cajas?|por dia|al dia|comprimidos?|pastillas?)\b/.test(tn)) return false; // trae otros cambios: lo lee la IA
   const ns = (tn.match(/\b\d{1,2}\b/g) || []).map(Number).filter(function (n, i, a) { return a.indexOf(n) === i; });
-  if (ns.length !== 2 || ns.some(function (n) { return n < 1 || n > L.length; })) return false;
+  if (ns.length !== 2) return false;
+  // Un número que no está en la lista ("el 3 y el 5" con 4 remedios): lo dice el código, con la lista numerada (1.9.469). Antes lo contestaba la charla
+  // con "no me quedó registrado" y la paciente no sabía qué había anotado. Un solo mensaje, sin IA; la lista no cambia.
+  const fuera = ns.filter(function (n) { return n < 1 || n > L.length; });
+  if (fuera.length) {
+    if (!L.length) return false;
+    logError_(ctx.c.wa_id, 'receta_repetido', 'fuera de la lista: ' + fuera.join(', '), 'dijo que se repiten ' + ns.join(' y ') + ' y la lista tiene ' + L.length + ': se le mostró la lista');
+    rcGuardar_(ctx.c, st);
+    botText_(ctx, 'En la lista tengo ' + (L.length === 1 ? 'un solo remedio' : L.length + ' remedios') + ', no hay un ' + fuera[0] + ':\n' + L.map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it); }).join('\n') + '\n\nDígame con los números cuáles se repiten.');
+    return true;
+  }
   const a = L[ns[0] - 1], b = L[ns[1] - 1], CAMPOS = ['mg', 'forma', 'x_caja', 'por_dia', 'cajas', 'unidad', 'presentacion', 'indico'];
   const lleno = function (x) { return CAMPOS.filter(function (k) { return x[k] != null && x[k] !== '' && x[k] !== 'no sabe'; }).length + (x.foto === 'si' ? 1 : 0); };
   const queda = lleno(b) > lleno(a) ? b : a, sale = queda === a ? b : a;
@@ -9024,7 +9099,7 @@ function hubVincularFicha(wa, fila) {
     if (!o.nombre_apellido) return { ok: false, error: 'Esa ficha no tiene nombre. Cargalo en la hoja Fichas y volvé a vincular.' };
     const c = readChat_(f.sh, f.row), d = datos_(c), id = d[ID_TRAMITE] = d[ID_TRAMITE] || {};
     id.nro_afiliado = afil;
-    if (o.par) id.par = ('0' + o.par.replace(/\D/g, '')).slice(-2);
+    if (o.par) { id.par = ('0' + o.par.replace(/\D/g, '')).slice(-2); delete id._parDicho; } // la ficha que vincula el equipo manda
     const m = nombreFicha_(id.nombre_apellido, o.nombre_apellido);
     if (!(m.n > 0 && m.n >= Math.min(2, m.total))) id.nombre_apellido = o.nombre_apellido; // si el nombre del chat no coincide con el de la ficha, vale el de la ficha
     ['dni', 'fecha_nacimiento', 'mail'].forEach(function (k) { if (o[k] && !String(id[k] || '').trim()) id[k] = o[k]; });
@@ -9170,6 +9245,7 @@ function hubGuardarDatos(wa, tramite, datos, cerrar, para, forzar, extra) {
     });
     const id = d[ID_TRAMITE] = d[ID_TRAMITE] || {};
     if (cambioAfiliado && id.nro_afiliado) {
+      delete id._parDicho; // lo que cargó el equipo manda sobre el parentesco que había escrito el paciente
       if (String(id.nro_afiliado).replace(/\D/g, '').length && validarAfiliado_(id) === 'invalido') return { ok: false, error: 'El número de afiliado tiene que tener 12 dígitos más el PAR (00 o 01).' };
       try { if (moverFicha_(afilAntes, id.nro_afiliado)) { delete d._frow; delete d._ftel; } } catch (e) { console.error('mover ficha: ' + e); } // la ficha del número viejo pasa al nuevo
       try { fichaVincular_(c, id); } catch (e) {} // con el número corregido se vuelve a buscar su ficha (y se borra el aviso de la ficha "parecida")

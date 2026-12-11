@@ -1,0 +1,70 @@
+// 1.9.469: la misma droga en otra dosis no se pierde al juntar la lista; un número que no está en la lista lo contesta el código.
+const fs=require('fs'),vm=require('vm'),path=require('path');
+let ok=0,fail=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)){ok++;} else {fail++;console.log('FALLA',m,'\n  got:',JSON.stringify(a),'\n  exp:',JSON.stringify(b));} };
+const props={GEMINI_KEY:'x'};
+const ctx={console:{log(){},error(){}},JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null})},
+ CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},
+ Utilities:{formatDate:(d,tz,f)=>f==='u'?'3':f==='dd/MM'?'09/12':'2026-12-09 10:00', base64Encode:()=>''}};
+vm.createContext(ctx); ['Code.gs','Medicamentos.gs'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),ctx));
+ctx.__env=[]; ctx.__ia=[]; ctx.__fotos={}; ctx.__sesion=[]; ctx.__roles=[];
+vm.runInContext(`
+ TEST_CHAT=true; __errs=[]; logError_=function(w,o,c,d){ __errs.push(o+'|'+c); };
+ botText_=function(c,t){__env.push(t);return true;}; botButtons_=function(c,t,b){__env.push(t+' ['+b.map(function(x){return x.title}).join('|')+']');return true;};
+ iaLlamar_=function(wa,mod,sis,herr,msgs,rol){ __roles.push(rol); return __ia.shift()||{}; };
+ txt_=function(k){return TXT[k]||k;};
+ rcLeer_=function(w,mid){ var x=__fotos[mid]; if(!x) return {tipo:'',medico:'',items:[]}; return {tipo:'caja',medico:'',items:x.map(rcLimpio_)}; };
+ rcFotosSesion_=function(){return __sesion.slice();}; guardarSolicitud_=function(){}; guardarPaciente_=function(){}; iaHistorial_=function(){return [];};
+ catalogo_=function(){return {receta:{destino:'Natalia',campos:[{campo:'primera_consulta',obl:true}]}, identificacion:{campos:[]}};};
+`,ctx);
+const R=(code)=>vm.runInContext(code,ctx);
+const DIR='Calle Falsa 742';
+const chat=(extra)=>{ ctx.__C={c:{wa_id:'5491100000012',tramite:'receta',sesion_ts:1,datos:JSON.stringify(Object.assign({identificacion:{nombre_apellido:'Paciente De Prueba',atendido_dra:'si',quien_escribe:'hija'},receta:{primera_consulta:'Si'},insumos:{que_necesita:'cama ortopédica',domicilio_entrega:DIR}},extra||{}))}}; ctx.__env.length=0; ctx.__roles.length=0; ctx.__ia.length=0; R('__errs.length=0'); };
+const P=(t,f)=>{ ctx.__env.length=0; ctx.__t=t; ctx.__f=f||''; const r=R('recetaChatPaso_(__C,__t,__f)'); return {r:r, env:ctx.__env.slice()}; };
+const stCorto=(cola)=>({lista:[],cola:cola,actual:null,paso:'corto',modo:'junto',adjs:[],dias:'',diasTxt:'',repDias:0,fotos:[],preguntaSig:'x'});
+const it=(d,o)=>Object.assign({droga:d,mg:'50 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'1',indico:'Dra. Angel'},o||{});
+const stFinal=(lista,o)=>Object.assign({lista:lista,cola:[],actual:null,paso:'corregir_lista',adjs:[],dias:'no sabe',diasTxt:'',repDias:0,fotos:[]},o||{});
+const st=()=>R('rcEstado_(__C.c)');
+// (1) "El 3 y el 5 se repiten": queda uno solo, sin IA, con los datos del otro
+chat({insumos:{}});
+// 1.9.469, examen de charlas (E12, 8 de 8 corridas), datos inventados: "Necesito recetas de enalapril 10 mg, atorvastatina 20 mg, omeprazol 20 mg,
+// losartán 50 mg y omeprazol 40 mg". "Anoté:" decía los 5; el resumen siguiente, "Tengo anotados estos 4 remedios", sin el Omeprazol 40 y sin ningún
+// registro. Se perdía en rcConsolidar_: la comparación miraba solo el nombre de la droga. La misma droga en otra dosis son dos (1.9.402).
+R('medResolver_=function(){}; medCompletar_=function(){}; rcPresentaciones_=function(){}; rcRevisarRepetidos_=function(){return [];}');
+const lista=()=>st().cola.concat(st().lista).concat(st().actual?[st().actual]:[]).map(x=>x.droga+' '+x.mg);
+const errs=()=>R('__errs').filter(e=>/^receta_unido\|/.test(e));
+chat({insumos:{}});
+ctx.__ia.push({items:[{droga:'Enalapril',mg:'10 mg'},{droga:'Atorvastatina',mg:'20 mg'},{droga:'Omeprazol',mg:'20 mg'},{droga:'Losartán',mg:'50 mg'},{droga:'Omeprazol',mg:'40 mg'}],excluidos:[]});
+R("recetaChatInicio_(__C,'', 'Necesito recetas de enalapril 10 mg, atorvastatina 20 mg, omeprazol 20 mg, losartán 50 mg y omeprazol 40 mg')");
+eq(/^Anoté: Enalapril 10 mg, Atorvastatina 20 mg, Omeprazol 20 mg, Losartán 50 mg, Omeprazol 40 mg\./.test(ctx.__env[0]),true,'Anoté: los 5');
+let o=P('Listo, es todo');
+eq(lista(),['Enalapril 10 mg','Atorvastatina 20 mg','Omeprazol 20 mg','Losartán 50 mg','Omeprazol 40 mg'],'después de Listo siguen los 5');
+eq(/Tengo anotados estos 5 remedios:[\s\S]*5\. Omeprazol 40 mg/.test(o.env.join('\n')),true,'el resumen dice 5 y nombra el Omeprazol 40');
+eq(errs(),[],'nada se juntó: sin registro');
+// Camino feliz: lo escrito sin mg y la caja del mismo remedio siguen siendo uno (la caja completa), sin registro
+const stJ=(adjs)=>({lista:[],cola:[],actual:null,paso:'juntar',modo:'junto',adjs:adjs,dias:'',diasTxt:'',repDias:0,fotos:[],nuevas:[]});
+chat({insumos:{}}); ctx.__st=stJ([{m:'',tipo:'texto',medico:'',items:[{droga:'Losartán',mg:''}]},{m:'f1',tipo:'caja',medico:'',items:[{droga:'Losartán',mg:'50 mg',forma:'comprimidos',x_caja:'30'}]}]); R('rcGuardar_(__C.c,__st)');
+R('__errs.length=0; rcConsolidar_(__C,rcEstado_(__C.c))');
+eq([lista(),st().cola.concat(st().actual?[st().actual]:[])[0].foto,errs()],[['Losartán 50 mg'],'si',[]],'lo escrito sin mg y la caja: uno solo, con la foto, sin registro');
+// Escrito con una dosis y la caja con otra: son dos (los dos de la casa, no se sabe cuál toma)
+chat({insumos:{}}); ctx.__st=stJ([{m:'',tipo:'texto',medico:'',items:[{droga:'Omeprazol',mg:'20 mg'}]},{m:'f1',tipo:'caja',medico:'',items:[{droga:'Omeprazol',mg:'40 mg',forma:'cápsulas',x_caja:'28'}]}]); R('rcGuardar_(__C.c,__st)');
+R('__errs.length=0; rcConsolidar_(__C,rcEstado_(__C.c))');
+eq(lista(),['Omeprazol 20 mg','Omeprazol 40 mg'],'escrito 20 y caja 40: dos');
+// Una indicación con una dosis y la caja con otra: se juntan (como antes), y queda el registro si el nombre es otro
+chat({insumos:{}}); ctx.__st=stJ([{m:'f0',tipo:'indicacion',medico:'Dr. Inventado',items:[{droga:'Omeprazol',mg:'20 mg'}]},{m:'f1',tipo:'caja',medico:'',items:[{droga:'Omeprazol',mg:'40 mg',forma:'cápsulas',x_caja:'28'}]}]); R('rcGuardar_(__C.c,__st)');
+R('__errs.length=0; rcConsolidar_(__C,rcEstado_(__C.c))');
+eq(lista().length,1,'indicación y caja con otra dosis: uno (como antes)');
+chat({insumos:{}}); ctx.__st=stJ([{m:'f0',tipo:'indicacion',medico:'Dr. Inventado',items:[{droga:'Losartán',mg:'50 mg'}]},{m:'f1',tipo:'caja',medico:'',items:[{droga:'Lotrial (losartan)',mg:'50 mg',forma:'comprimidos',x_caja:'30'}]}]); R('rcGuardar_(__C.c,__st)');
+R('__errs.length=0; rcConsolidar_(__C,rcEstado_(__C.c))');
+eq([lista().length,errs().length],[1,1],'se juntaron dos con otro nombre: queda el registro receta_unido');
+// Si un paso de después saca uno (por ejemplo la revisión), también queda el registro
+chat({insumos:{}}); R('rcRevisarRepetidos_=function(c,m){ m.splice(1,1); return []; }');
+ctx.__st=stJ([{m:'',tipo:'texto',medico:'',items:[{droga:'Sarvalde',mg:'160/12,5 mg'},{droga:'Atorvastatina',mg:'20 mg'}]}]); R('rcGuardar_(__C.c,__st)');
+R('__errs.length=0; rcConsolidar_(__C,rcEstado_(__C.c))');
+eq(errs().map(e=>e.split('|')[1]),['2 a 1'],'un paso de después sacó uno: registro con cuántos');
+// "el 3 y el 5 se repiten" con 4 en la lista: el código muestra la lista numerada, sin IA y sin cambiarla
+chat({insumos:{}}); ctx.__st=stFinal([it('Enalapril',{mg:'10 mg'}),it('Atorvastatina',{mg:'20 mg'}),it('Omeprazol',{mg:'20 mg'}),it('Losartan')]); R('rcGuardar_(__C.c,__st)');
+o=P('el 3 y el 5 se repiten');
+eq([ctx.__roles.length,st().lista.length,o.env.length],[0,4,1],'sin IA, la lista igual, un mensaje');
+eq(/^En la lista tengo 4 remedios, no hay un 5:\n1\. Enalapril[\s\S]*4\. Losartan[\s\S]*Dígame con los números cuáles se repiten\.$/.test(o.env[0]),true,'dice cuáles son');
+console.log('receta_dosis_distinta: '+ok+' ok, '+fail+' falla(s)');

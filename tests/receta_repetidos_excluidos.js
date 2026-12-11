@@ -47,8 +47,7 @@ ctx.__ia.push({items:[it('Losartan'),it('Atorvastatina',{cajas:'2'})]});
 o=P('el 1 y el 2 son el mismo y del 3 son 2 cajas'); eq(ctx.__roles,['receta_lista'],'con otro cambio lo lee la IA');
 // un número fuera de la lista: no se toca
 chat({insumos:{}}); ctx.__st=stFinal([it('Losartan'),it('Atorvastatina')]); R('rcGuardar_(__C.c,__st)');
-ctx.__ia.push({items:[it('Losartan'),it('Atorvastatina')]});
-o=P('el 2 y el 7 se repiten'); eq(ctx.__roles,['receta_lista'],'número fuera de la lista: IA');
+o=P('el 2 y el 7 se repiten'); eq([ctx.__roles.length,st().lista.length,/no hay un 7:\n1\. /.test(o.env[0])],[0,2,true],'número fuera de la lista: el código muestra la lista (1.9.469)');
 // (2) Lo que quedó afuera: la IA lo lista en excluidos y rcYaNoToma_ suma el "antes tomaba"
 chat({insumos:{}});
 ctx.__st={lista:[],cola:[],actual:null,paso:'juntar',adjs:[{m:'',tipo:'texto',medico:'',items:[it('Enalapril')]}],dias:'no sabe',diasTxt:'',repDias:0,fotos:[]}; R('rcGuardar_(__C.c,__st)');
