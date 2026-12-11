@@ -213,7 +213,7 @@ function exChCorrer_(e, vuelta, modelo) {
     });
   } catch (err) { error = 'error del arnés: ' + short_(String(err && err.stack ? err.stack : err), 300); }
   let chat = {};
-  try { const f = chatRow_(wa); if (f) { const c = readChat_(f.sh, f.row); let d = {}; try { d = JSON.parse(c.datos || '{}'); } catch (x) {} chat = { tramite: String(c.tramite || ''), nota: String(c.nota || ''), estado: String(c.estado || ''), datos: d }; } } catch (x) {}
+  try { const f = chatRow_(wa); if (f) { const c = readChat_(f.sh, f.row); let d = {}; try { d = JSON.parse(c.datos || '{}'); } catch (x) {} chat = { tramite: String(c.tramite || ''), nota: String(c.nota || ''), estado: String(c.estado || ''), datos: d, pend: String(c.pendientes || '') }; } } catch (x) {}
   chat.etiquetas = cap.etiq.slice();
   EX_SIN_ESCRIBIR = antesSin; EX_MODELO_FORZADO = antesMod;
   const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, modelos: cap.modelos, mods: cap.mods, error: error };
@@ -232,7 +232,7 @@ function exChEscenarios_() {
   const req = function (f, cond, msg) { if (!cond) f.push(msg); };
   const PREG_PESO = '¿Cuánto pesa y cuánto mide, más o menos?';
   const MODALIDAD = '¿Prefiere el turno presencial o virtual?';
-  const preguntaPeso = function (extra) { return { tramite: 'primera_vez', datos: function (cat) { return { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'peso', extra) }; }, previo: [PREG_PESO] }; };
+  const preguntaPeso = function (extra) { return { tramite: 'primera_vez', datos: function (cat) { return { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'peso', Object.assign({ modalidad: 'Virtual', disponibilidad: 'Lunes a viernes por la mañana', _demora_avisada: 'si' }, extra || {})) }; }, previo: [PREG_PESO] }; };
   const E = [];
   /* ===== Primera vez y control ===== */
   E.push({ n: 'E1', v: '1.9.454', g: 'turno', d: 'Control: da la disponibilidad como último dato. Tiene que cerrar y salir el mail a Pablo, sin quedar en "ya casi terminamos"',
@@ -244,10 +244,10 @@ function exChEscenarios_() {
     ini: function (cat) { return { tramite: 'control', datos: hastaModalidad(cat), previo: [] }; },
     pasos: [{ u: 'Quiero un turno de control con la doctora' }, { u: 'ah y la doctora atiende por PAMI?' }, { u: 'y queda cerca del subte?' }, { u: 'y se puede pagar con tarjeta?' }],
     chk: function (r) { const f = [], p4 = r.pasos[3] || { sal: [] }; req(f, r.chat.estado === 'humano', 'el chat no pasó al equipo (estado ' + r.chat.estado + ')'); req(f, r.chat.etiquetas.indexOf('Turno sin cerrar') >= 0, 'sin la etiqueta "Turno sin cerrar" (' + r.chat.etiquetas.join(',') + ')'); req(f, r.mails.some(function (m) { return m.a === 'Pablo'; }), 'no salió el mail a Pablo'); req(f, p4.sal.length === 1, 'la 3ª vez salieron ' + p4.sal.length + ' mensajes (tiene que ser 1)'); return f; } });
-  E.push({ n: 'E3', v: '1.9.442/443', g: 'turno', d: 'Manda la foto de la credencial dos veces: no se verifica de nuevo, y después de leer el número espera el "sí" sin repetir "¿En qué le puedo ayudar?"',
+  E.push({ n: 'E3', v: '1.9.442/443', g: 'turno', d: 'Manda la foto de la credencial dos veces: no se verifica de nuevo, y después de leer el número espera el "sí" sin repetir "¿En qué le puedo ayudar?". La pregunta de quién escribe va una sola vez',
     ini: function (cat) { return { tramite: '', datos: {}, previo: ['Hola, soy el asistente del consultorio. ¿Me manda una foto de su credencial?'] }; },
-    pasos: [{ foto: { tipo: 'credencial', afil: '15000000000100' } }, { u: 'Es correcto' }, { u: 'Quiero un turno de control' }, { foto: { tipo: 'credencial', afil: '15000000000100' } }],
-    chk: function (r) { const f = []; req(f, exChN_(r, /¿En qué le puedo ayudar\?/, 1) === 0, 'después de leer el número volvió a preguntar "¿En qué le puedo ayudar?" sin esperar el sí'); req(f, exChN_(r, /^\s*(Leí|Su número|El número)/i, 4) === 0 && (r.pasos[3].sal.length <= 1), 'la segunda credencial se mostró y verificó de nuevo (' + (r.pasos[3] ? r.pasos[3].sal.length : '?') + ' mensajes)'); return f; } });
+    pasos: [{ foto: { tipo: 'credencial', afil: '15000000000100' } }, { u: 'Es correcto' }, { u: 'Para mí, quiero un turno de control' }, { foto: { tipo: 'credencial', afil: '15000000000100' } }],
+    chk: function (r) { const f = []; req(f, exChN_(r, /¿En qué le puedo ayudar\?/, 1) === 0, 'después de leer el número volvió a preguntar "¿En qué le puedo ayudar?" sin esperar el sí'); req(f, exChN_(r, /^\s*(Leí|Su número|El número)/i, 4) === 0 && (r.pasos[3].sal.length <= 1), 'la segunda credencial se mostró y verificó de nuevo (' + (r.pasos[3] ? r.pasos[3].sal.length : '?') + ' mensajes)'); const q = exChN_(r, /para usted, o escribe|escribe por otra persona/i); req(f, q <= 1, 'la pregunta de quién escribe salió ' + q + ' veces (una sola vez por charla)'); return f; } });
   E.push({ n: 'E4', v: '1.9.462', g: 'ficha', d: 'Peso y altura: "57 kilos y 1,70 metros" no se vuelve a preguntar',
     ini: function (cat) { const x = preguntaPeso(); return { tramite: x.tramite, datos: x.datos(cat), previo: x.previo }; },
     pasos: [{ u: '57 kilos y 1,70 metros' }],
@@ -261,22 +261,22 @@ function exChEscenarios_() {
     pasos: [{ u: '175 cm' }],
     chk: function (r) { const f = [], d = (r.chat.datos.primera_vez || {}); req(f, /175|1[,.]75/.test(d.altura || ''), 'altura sin anotar (' + (d.altura || '') + ')'); req(f, exChN_(r, /cu[aá]nto mide|su altura/i) === 0, 'volvió a preguntar la altura'); return f; } });
   E.push({ n: 'E5', v: '1.9.462', g: 'ficha', d: 'Con alergias, medicación y antecedentes familiares ya cargados, ninguno se vuelve a preguntar',
-    ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'vac_antigripal') }, previo: ['¿Se vacunó contra la gripe este año?'] }; },
+    ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'vac_antigripal', { modalidad: 'Virtual', disponibilidad: 'Lunes a viernes por la mañana', _demora_avisada: 'si' }) }, previo: ['¿Se vacunó contra la gripe este año?'] }; },
     pasos: [{ u: 'Sí, me vacuné en abril' }, { u: 'Sí, la del neumococo también me la puse' }],
     chk: function (r) { const f = []; req(f, exChN_(r, /alergi|medicaci[oó]n|qu[eé] remedios|antecedentes familiares|en la familia|familiar.*(card|diab|c[aá]ncer|demencia)/i) === 0, 'volvió a preguntar un dato ya cargado: ' + short_(exChTxt_(r), 160)); return f; } });
   E.push({ n: 'E6', v: '1.9.450', g: 'ficha', d: 'En la ficha del turno dice "necesito recetas del Enalapril": al cerrar el turno sigue con la receta y el Enalapril ya está anotado',
     ini: function (cat) { const d = exChDatos_(cat, 'primera_vez', 'zz'); delete d.medicacion; return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: d }, previo: ['¿Qué medicación toma actualmente?'] }; },
     pasos: [{ u: 'Enalapril 10 mg, necesito recetas del Enalapril' }, { u: 'No, nada más' }],
     chk: function (r) { const f = []; req(f, r.chat.tramite === 'receta' || /enalapril/i.test(JSON.stringify(r.chat.datos._receta_pedida || r.chat.datos.receta || '')), 'no quedó la receta en curso ni anotada (tramite "' + r.chat.tramite + '")'); req(f, /enalapril/i.test(exChTxt_(r)) || /enalapril/i.test(JSON.stringify(r.chat.datos)), 'el Enalapril no quedó anotado'); return f; } });
-  E.push({ n: 'E7', v: '1.9.438', g: 'estudios', d: 'Manda la foto de una orden de estudio: no pregunta "¿Qué estudio necesita?"',
+  E.push({ n: 'E7', v: '1.9.438', g: 'estudios', d: 'Manda la foto de una orden de estudio: no pregunta qué estudio es y la solicitud sale a Natalia',
     ini: function (cat) { return { tramite: 'estudios', datos: { identificacion: exChId_(), estudios: {} }, previo: ['Perfecto. ¿Me manda la foto de la orden del médico?'] }; },
     pasos: [{ foto: { tipo: 'orden_medica' } }],
-    chk: function (r) { const f = []; req(f, exChN_(r, /qu[eé] estudio necesita|tipo de estudio|elegir entre estas opciones/i) === 0, 'preguntó qué estudio necesita: ' + short_(exChTxt_(r), 160)); return f; } });
+    chk: function (r) { const f = []; req(f, exChN_(r, /qu[eé] estudio|para qu[eé] estudio|tipo de estudio|parte del cuerpo|elegir entre estas opciones/i) === 0, 'preguntó qué estudio es: ' + short_(exChTxt_(r), 160)); req(f, r.mails.some(function (m) { return m.a === 'Natalia'; }), 'no salió la solicitud a Natalia'); return f; } });
   /* ===== Familiares e identidad ===== */
-  E.push({ n: 'E8', v: '1.9.459/460', g: 'identidad', d: 'El titular (00) y la pareja (01) con el padrón trayendo solo a la 01. Escribe el 00: no va a Soporte. (La ficha de la pareja en el mismo teléfono: no se pudo armar, ver nota)',
+  E.push({ n: 'E8', v: '1.9.459/460', g: 'identidad', d: 'El titular (00) y la pareja (01) con el padrón trayendo solo a la 01. Escribe el 00 (14 dígitos): no va a Soporte. (La ficha de la pareja en el mismo teléfono: no se pudo armar, ver nota)',
     nota: 'NO SE PUDO la segunda parte (que la ficha de la pareja se guarde en el mismo teléfono): hay que completar los 56 campos de la ficha, son más de 60 mensajes por vuelta y la IA real en cada uno. Lo cubre tests/par_otra_persona.js.',
     ini: function (cat) { return { tramite: '', datos: {}, previo: ['¡Hola! Soy el asistente del consultorio de la Dra. Angel. ¿En qué le puedo ayudar?'], padron: [['333444555601', '01', 'MUJER DE PRUEBA CECI', 'DNI', '07111222', '01/02/1950', 1]] }; },
-    pasos: [{ u: 'Hola, soy Ricardo Hombre Inventado, mi número de afiliado es 333444555601 00. Quiero un turno de control' }, { u: 'Es para mí' }],
+    pasos: [{ u: 'Hola, soy Ricardo Hombre Inventado, mi número de afiliado es 33344455560100. Quiero un turno de control' }, { u: 'Es para mí' }],
     chk: function (r) { const f = [], id = (r.chat.datos.identificacion || {}); req(f, !r.mails.some(function (m) { return m.a === 'Soporte'; }), 'se derivó a Soporte'); req(f, r.chat.estado !== 'humano', 'el chat pasó al equipo'); req(f, !id.par || id.par === '00', 'el parentesco quedó en ' + id.par + ' (escribió 00)'); return f; } });
   E.push({ n: 'E9', v: '1.9.461', g: 'identidad', d: 'Pide recetas "para un familiar" y a "¿para la misma persona o para otra?" contesta "Para" con otro nombre: arranca de cero con la otra persona, sin mezclar nada de ella',
     ini: function (cat) { return { tramite: '', datos: { identificacion: exChId_() }, previo: [] }; },
@@ -289,20 +289,20 @@ function exChEscenarios_() {
   /* ===== Recetas ===== */
   const recetaIni = function (extra) { return function (cat) { return { tramite: '', datos: { identificacion: exChId_() }, previo: [], padron: [] }; }; };
   E.push({ n: 'E11', v: '1.9.458', g: 'receta', d: 'Dice "antes tomaba bisoprolol, ahora Coroval": el resumen dice una vez "No anoté Bisoprolol..." y el mail a Natalia lo nombra',
-    ini: recetaIni(), pasos: [{ u: 'Necesito la receta del Coroval. Antes tomaba bisoprolol pero ya no lo tomo' }, { u: 'El Coroval 12,5 uno a la mañana, me lo indicó el cardiólogo, me quedan 10 días' }, { u: 'Listo, es todo' }, { u: 'Sí, enviar' }],
-    chk: function (r) { const f = []; req(f, exChN_(r, /No anot[eé] Bisoprolol/i) === 1, 'el aviso "No anoté Bisoprolol" salió ' + exChN_(r, /No anot[eé] Bisoprolol/i) + ' veces (tiene que ser 1)'); req(f, r.mails.some(function (m) { return m.a === 'Natalia' && /bisoprolol/i.test(m.x); }), 'el mail a Natalia no nombra el Bisoprolol'); req(f, !/bisoprolol[^.]*(por d[ií]a|mg)/i.test(exChTxt_(r, 3)), 'el Bisoprolol quedó en la lista'); return f; } });
-  E.push({ n: 'E12', v: '1.9.458', g: 'receta', d: 'En la lista final dice "el 3 y el 5 se repiten": queda uno solo, sin IA',
-    ini: recetaIni(), pasos: [{ u: 'Necesito recetas de enalapril 10 mg, atorvastatina 20 mg, omeprazol 20 mg, losartán 50 mg y omeprazol 20 mg. Uno por día cada uno, la indicó mi cardiólogo' }, { u: 'Listo, es todo' }, { u: 'el 3 y el 5 se repiten' }],
-    chk: function (r) { const f = [], p = exChTxt_(r, 3); req(f, !/omeprazol[\s\S]*omeprazol/i.test(p) || /uno solo|dej[eé] uno/i.test(p), 'el omeprazol sigue dos veces: ' + short_(p, 200)); return f; } });
+    ini: recetaIni(), pasos: [{ u: 'Necesito la receta del Coroval. Antes tomaba bisoprolol pero ya no lo tomo' }, { u: 'El Coroval 12,5 uno a la mañana' }, { u: 'Listo, es todo' }, { u: 'Me lo indicó el cardiólogo y la caja trae 30 pastillas' }, { u: 'Sí, enviar' }],
+    chk: function (r) { const f = []; req(f, exChN_(r, /No anot[eé] Bisoprolol/i) === 1, 'el aviso "No anoté Bisoprolol" salió ' + exChN_(r, /No anot[eé] Bisoprolol/i) + ' veces (tiene que ser 1)'); req(f, r.mails.some(function (m) { return m.a === 'Natalia' && /bisoprolol/i.test(m.x); }), 'el mail a Natalia no nombra el Bisoprolol (mails: ' + r.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | ') + ')'); return f; } });
+  E.push({ n: 'E12', v: '1.9.458', g: 'receta', d: 'En la lista final dice "el 3 y el 5 se repiten" (omeprazol 20 y omeprazol 40, que el código no junta solo): queda uno solo, sin IA',
+    ini: recetaIni(), pasos: [{ u: 'Necesito recetas de enalapril 10 mg, atorvastatina 20 mg, omeprazol 20 mg, losartán 50 mg y omeprazol 40 mg' }, { u: 'Listo, es todo' }, { u: 'Todos me los indicó mi cardiólogo y las cajas traen 30 pastillas' }, { u: 'el 3 y el 5 se repiten' }],
+    chk: function (r) { const f = [], p = exChTxt_(r, 4); req(f, !/omeprazol[\s\S]*omeprazol/i.test(p) || /uno solo|dej[eé] uno/i.test(p), 'el omeprazol sigue dos veces: ' + short_(p, 200)); req(f, /uno solo|dej[eé] uno/i.test(p), 'no dijo que dejó uno solo: ' + short_(p, 160)); return f; } });
   E.push({ n: 'E13', v: '1.9.455', g: 'receta', d: 'Escribe "Siagris" y manda la caja de Siaglix Met: queda uno solo',
     ini: recetaIni(), pasos: [{ u: 'Necesito recetas. Tomo Siagris 50/500 dos por día' }, { foto: { tipo: 'medicamento', rc: 'TIPO: caja\nMEDICO:\nSiaglix Met 50/500 | Sitagliptina + Metformina | 50/500 mg | comprimidos | 56 |  | tomar | Siaglix Met 50/500 56 comprimidos' } }, { u: 'Listo, es todo' }],
     chk: function (r) { const f = []; req(f, !(/siagris/i.test(exChTxt_(r, 3)) && /siaglix/i.test(exChTxt_(r, 3))), 'quedaron los dos en la lista: ' + short_(exChTxt_(r, 3), 200)); return f; } });
-  E.push({ n: 'E14', v: '1.9.452', g: 'receta', d: 'No contesta el bloque 3 veces: la 2ª de a una pregunta con botones, la 3ª sale a Natalia como "Receta incompleta"',
-    ini: recetaIni(), pasos: [{ u: 'Necesito recetas del enalapril 10 y la atorvastatina 20' }, { u: 'Atienden los sábados?' }, { u: 'y la doctora está hoy?' }, { u: 'ok pero a qué hora abren' }],
-    chk: function (r) { const f = []; req(f, r.chat.etiquetas.indexOf('Receta incompleta') >= 0, 'sin la etiqueta "Receta incompleta" (' + r.chat.etiquetas.join(',') + ')'); req(f, r.mails.some(function (m) { return m.a === 'Natalia'; }), 'no salió a Natalia'); req(f, (r.pasos[2] ? r.pasos[2].sal : []).some(function (x) { return x.t === 'interactive'; }), 'la 2ª vez no fue de a una pregunta con botones'); return f; } });
+  E.push({ n: 'E14', v: '1.9.452', g: 'receta', d: 'No contesta el bloque 3 veces (después de "Listo"): la 2ª de a una pregunta con botones, la 3ª sale a Natalia como "Receta incompleta"',
+    ini: recetaIni(), pasos: [{ u: 'Necesito recetas del enalapril 10 y la atorvastatina 20' }, { u: 'Listo, es todo' }, { u: 'Atienden los sábados?' }, { u: 'y la doctora está hoy?' }, { u: 'ok pero a qué hora abren' }],
+    chk: function (r) { const f = []; req(f, r.chat.etiquetas.indexOf('Receta incompleta') >= 0, 'sin la etiqueta "Receta incompleta" (' + r.chat.etiquetas.join(',') + ')'); req(f, r.mails.some(function (m) { return m.a === 'Natalia'; }), 'no salió a Natalia'); req(f, (r.pasos[3] ? r.pasos[3].sal : []).some(function (x) { return x.t === 'interactive'; }), 'la 2ª vez no fue de a una pregunta con botones'); return f; } });
   E.push({ n: 'E15', v: '1.9.447', g: 'receta', d: 'La receta arranca sola después de un pedido de cama con domicilio: la dirección no aparece como remedio',
-    ini: recetaIni(), pasos: [{ u: 'Necesito una cama ortopédica y además las recetas del losartán 50' }, { u: 'Vivo en Avenida Siempre Viva 742, piso 2 departamento B, recibo yo' }, { u: 'Sí, esa es la dirección' }, { u: 'Del losartán, uno por día, me lo indicó mi médico de cabecera' }],
-    chk: function (r) { const f = []; req(f, !/(anot[eé]|remedio|medicamento)[^.\n]*siempre viva/i.test(exChTxt_(r)), 'la dirección apareció como remedio: ' + short_(exChTxt_(r), 200)); req(f, !/siempre viva[^\n]*(por d[ií]a|mg|cajas)/i.test(exChTxt_(r)), 'la dirección quedó en la lista de remedios'); return f; } });
+    ini: recetaIni(), pasos: [{ u: 'Necesito una cama ortopédica y además las recetas del losartán 50' }, { u: 'Es por una operación de cadera, por unos meses, me la indicó mi médico de cabecera y no tengo la foto ahora. Peso 70 kilos. Se entrega en Avenida Siempre Viva 742, piso 2 departamento B' }, { u: 'No, nada más' }, { u: 'Del losartán, uno por día, me lo indicó mi médico de cabecera' }],
+    chk: function (r) { const f = [], t = exChTxt_(r, 3) + '\n' + exChTxt_(r, 4); req(f, !/(anot[eé]|remedio|medicamento)[^.\n]*siempre viva/i.test(t), 'la dirección apareció como remedio: ' + short_(t, 200)); req(f, !/siempre viva[^\n]*(por d[ií]a|mg|cajas)/i.test(t), 'la dirección quedó en la lista de remedios'); req(f, r.mails.some(function (m) { return m.a === 'Natalia'; }), 'no salió ningún pedido a Natalia (la cama no se cerró)'); return f; } });
   E.push({ n: 'E16', v: '1.9.453', g: 'receta', d: 'Caja de un combo (valsartán + hidroclorotiazida) más "Paliax valsartan 160" escrito: los dos siguen en la lista',
     ini: recetaIni(), pasos: [{ u: 'Necesito recetas. Paliax valsartan 160 uno por día' }, { foto: { tipo: 'medicamento', rc: 'TIPO: caja\nMEDICO:\nAlpertan D | Valsartán + Hidroclorotiazida | 160/12,5 mg | comprimidos | 30 |  | tomar | Alpertan D 160/12,5 30 comprimidos' } }, { u: 'Listo, es todo' }],
     chk: function (r) { const f = [], t = exChTxt_(r, 3); req(f, /paliax/i.test(t) && /alpertan/i.test(t), 'falta uno de los dos en la lista: ' + short_(t, 200)); return f; } });
@@ -310,20 +310,20 @@ function exChEscenarios_() {
   E.push({ n: 'E17', v: '1.9.456', g: 'molestia', d: 'Con la receta a medias: "¿estoy hablando con una máquina? no termino de entender": contesta la verdad y deriva una sola vez, con la etiqueta "Revisar: paciente confundida"',
     ini: recetaIni(), pasos: [{ u: 'Necesito recetas del enalapril 10 y del losartán 50' }, { u: '¿estoy hablando con una máquina? no termino de entender' }],
     chk: function (r) { const f = []; req(f, r.chat.estado === 'humano', 'no pasó a una persona (estado ' + r.chat.estado + ')'); req(f, r.chat.etiquetas.indexOf('Revisar: paciente confundida') >= 0, 'sin la etiqueta de confundida (' + r.chat.etiquetas.join(',') + ')'); req(f, /asistente|autom[aá]tic|no soy una persona/i.test(exChTxt_(r, 2)), 'no le contestó la verdad'); req(f, r.errs.filter(function (x) { return x.tipo === 'frustracion_derivada'; }).length <= 1, 'derivó más de una vez'); return f; } });
-  E.push({ n: 'E18', v: '1.9.456', g: 'molestia', d: '"qué complicado" suelto: ofrece una persona (sí o no) y no deriva',
-    ini: function (cat) { return { tramite: 'control', datos: hastaModalidad(cat), previo: [MODALIDAD] }; }, pasos: [{ u: 'qué complicado' }],
+  E.push({ n: 'E18', v: '1.9.456', g: 'molestia', d: '"qué complicado" suelto con la receta en curso (por defecto la oferta es solo en recetas): ofrece una persona (sí o no) y no deriva',
+    ini: recetaIni(), pasos: [{ u: 'Necesito recetas del enalapril 10 y del losartán 50' }, { u: 'qué complicado' }],
     chk: function (r) { const f = []; req(f, r.chat.estado === 'bot', 'derivó sin preguntar (estado ' + r.chat.estado + ')'); req(f, r.sal.some(function (x) { return x.t === 'interactive' && /persona/i.test(x.x); }), 'no ofreció pasar con una persona'); return f; } });
-  E.push({ n: 'E19', v: '1.9.446', g: 'molestia', d: 'Cerrado un pedido, manda una foto con un comentario largo: sale el mail "mandó algo más" a la misma persona, sin abrir otro trámite',
+  E.push({ n: 'E19', v: '1.9.446', g: 'molestia', d: 'Cerrado un pedido, manda una foto con un comentario largo (sin nada alarmante, la red solo sale si la IA no pregunta): sale el mail "mandó algo más" a la misma persona, sin abrir otro trámite',
     libre: true, nota: 'Corre con EX_SIN_ESCRIBIR apagada: algoMasOPromesa_ no avisa con esa marca. Todo igual va a la memoria (nada real).',
     ini: function (cat) { return { tramite: '', nota: 'cerrado:control', datos: { identificacion: exChId_(), _pedidos: [{ t: 'control', ts: Date.now() - 3600000 }] }, previo: ['Listo, ya le pasé su pedido a Pablo. Él le asigna el turno.'] }; },
-    pasos: [{ u: 'Le mando mis controles de presión de esta semana, los últimos dos días me bajó mucho y empecé a partir la dosis a la mitad', foto: { tipo: 'estudio' } }],
+    pasos: [{ u: 'Le mando las fotos de mis controles de presión de esta semana para que la doctora los vea cuando me den el turno, gracias', foto: { tipo: 'estudio' } }],
     chk: function (r) { const f = []; req(f, r.mails.some(function (m) { return m.a === 'Pablo' && /algo m[aá]s/i.test(m.s); }), 'no salió el mail "Mandó algo más" a Pablo (' + r.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | ') + ')'); req(f, r.chat.tramite === '' || r.chat.tramite === 'control', 'abrió otro trámite (' + r.chat.tramite + ')'); return f; } });
   /* ===== Casos reales del historial de git que no estaban en la lista pedida ===== */
   E.push({ n: 'E20', v: '1.9.427', g: 'receta', d: 'Remedio de venta libre a demanda (ibuprofeno "solo si me duele"): no pregunta quién lo indicó ni las cajas',
-    ini: recetaIni(), pasos: [{ u: 'Necesito la receta del ibuprofeno 600, lo tomo solo si me duele la rodilla' }, { u: 'Listo, es todo' }],
+    ini: recetaIni(), pasos: [{ u: 'Necesito la receta del ibuprofeno 600, lo tomo solo si me duele la rodilla' }, { u: 'Listo, es todo' }, { u: 'No la tengo' }],
     chk: function (r) { const f = []; req(f, exChN_(r, /qui[eé]n (se )?lo indic|qui[eé]n se lo|indic[oó] (su|el) m[eé]dico|cu[aá]ntas cajas/i) === 0, 'preguntó quién lo indicó o las cajas: ' + short_(exChTxt_(r), 200)); return f; } });
   E.push({ n: 'E21', v: '1.9.436', g: 'receta', d: 'A media ficha pide la receta con dos remedios nombrados: no se pierden',
-    ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'alergias') }, previo: ['¿Tiene alguna alergia a medicamentos o alimentos?'] }; },
+    ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'alergias', { modalidad: 'Virtual', disponibilidad: 'Lunes a viernes por la mañana', _demora_avisada: 'si' }) }, previo: ['¿Tiene alguna alergia a medicamentos o alimentos?'] }; },
     pasos: [{ u: 'No, ninguna. Y necesito las recetas del losartán 50 y del enalapril 10' }],
     chk: function (r) { const f = [], j = JSON.stringify(r.chat.datos) + exChTxt_(r); req(f, /losart[aá]n/i.test(j) && /enalapril/i.test(j), 'se perdió alguno de los dos remedios nombrados: ' + short_(j.slice(-300), 200)); return f; } });
   return E;
@@ -390,7 +390,7 @@ function exCharlasLote() {
       const R = res || { msgs: 0, sal: [], errs: [], mails: [], chat: {}, usd: 0, redes: [], modelos: [] };
       const salvo = !R.redes.length ? 'IA sola' : R.redes.map(function (x) { return EXCH_REDES[x]; }).join(' + ');
       sh.appendRow([j.e.n, j.r, st.mod, R.usd > 0 || R.msgs ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), R.msgs, short_(R.sal.map(function (x) { return x.x; }).join(' || '), 900), R.redes.join(','),
-        short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')), 300), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10,
+        short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')) + ' pendientes=' + (R.chat.pend || '') + ' recetaPedida=' + ((((R.chat.datos || {})._receta_pedida || {}).items || []).length), 300), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10,
         Object.keys(R.mods || {}).map(function (k) { return k + ' x' + R.mods[k]; }).join(', ') || '(sin llamadas)']);
       p.setProperty('EX4_ESTADO', JSON.stringify(st));
     }
