@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.458';
+const BOT_VERSION = '1.9.459';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2053,7 +2053,9 @@ function normAfiliado_(s, sinPadron) { // sinPadron: true para no consultarlo, o
       if (hit.length) {
         const h = hit.filter(function (c) { return !c.par || p[c.afiliado].some(function (f) { return f.par === c.par; }); })[0] || hit[0];
         const lista = p[h.afiliado] || [];
-        const par = h.par && lista.some(function (f) { return f.par === h.par; }) ? h.par : (lista.length === 1 ? lista[0].par : h.par); // si el parentesco escrito no existe y hay una sola persona, el del padrón
+        // Sin parentesco escrito y una sola persona, el del padrón. El que escribió se respeta aunque no esté (1.9.459): titular y pareja comparten los 12
+        // números y el padrón puede traer solo a uno. Caso real: escribió el suyo con 00, el padrón tenía solo a su esposa con 01 y el bot lo tomó por ella
+        const par = h.par && lista.some(function (f) { return f.par === h.par; }) ? h.par : (!h.par && lista.length === 1 ? lista[0].par : h.par);
         return { ok: true, afiliado: h.afiliado, par: par, padron: true };
       }
     } catch (e) {}
@@ -2345,6 +2347,13 @@ function validarAfiliado_(id) {
   if (!fila && filas.length === 1) { // una sola persona con ese número: es esa aunque el PAR no coincida (el padrón puede no traerlo, o el paciente puso 00 y es 01)
     fila = filas[0];
     if (id.par && fila.par && fila.par !== id.par) parDistinto = id.par;
+    // Otro parentesco Y otro nombre: es otra persona del mismo beneficio (el titular y su pareja), no un error de tipeo. Queda como fuera del padrón,
+    // con su parentesco, y el equipo ve a quién tiene el padrón con ese número (1.9.459). Con el nombre parecido sigue valiendo el del padrón.
+    if (parDistinto && id.nombre_apellido && fila.nombre && !nombresParecidos_(id.nombre_apellido, fila.nombre)) {
+      id.control = 'mismo número de beneficio que ' + fila.nombre + ' (parentesco ' + fila.par + '): es otra persona, con parentesco ' + parDistinto;
+      logError_('', 'par_otra_persona', a.afiliado, 'dijo ' + parDistinto + ' y otro nombre; el padrón tiene solo el ' + fila.par);
+      fila = null; parDistinto = '';
+    }
   }
   else if (!fila && filas.length > 1) { // titular y familiar con el mismo número: desempata por fecha o por nombre
     const porNac = nacDicha ? filas.filter(function (f) { return f.nac === nacDicha; }) : [];
@@ -8299,7 +8308,10 @@ function fichaVincular_(c, id) {
   if (id.ficha_chk === clave && !id.ficha_conflicto) return '';
   if (/planilla/.test(String(id.ficha_clinica || ''))) delete id.ficha_clinica; // cambió el nombre o el número: se vuelve a buscar
   const idx = fichasIndice_();
-  const porAfil = idx.filter(function (f) { return f[0] === afil; });
+  // Titular (00) y pareja (01) comparten los 12 números: la ficha de otro parentesco es de otra persona, no un conflicto (1.9.459). Caso real: la
+  // esposa (01) tenía ficha, él escribió su número con 00 y el bot lo derivó a Soporte porque "el número tiene ficha a nombre de otra persona"
+  const parI = String(id.par || '').replace(/\D/g, '');
+  const porAfil = idx.filter(function (f) { return f[0] === afil && !(parI && f[3] && Number(f[3]) !== Number(parI)); });
   const ok = porAfil.some(function (f) { const m = nombreFicha_(nom, f[1]); return m.n >= Math.min(2, m.total) && m.n > 0; });
   if (ok) { id.ficha_clinica = 'si (planilla)'; id.ficha_chk = clave; delete id.ficha_preg; delete id.ficha_conflicto; delete id.ficha_similar; return ''; } // el aviso de "ficha parecida" era por el número viejo
   if (id.ficha_chk === clave) return ''; // ya se derivó a Soporte: se vuelve a mirar la planilla en cada mensaje (por si se corrigió), pero no se pregunta ni se deriva de nuevo
