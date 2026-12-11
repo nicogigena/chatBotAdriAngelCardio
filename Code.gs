@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.457';
+const BOT_VERSION = '1.9.458';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4602,10 +4602,11 @@ function recetaChatInicio_(ctx, previo, charla) {
   if (charla && /[a-záéíóúñ]{5,}/i.test(charla)) {
     const r = rcIA_(c, 'item', charla, null), dCh = datos_(c);
     st.cola = (r.items || []).map(rcLimpio_).filter(function (it) {
-      if (!it.droga || /^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga)) return false;
+      if (!it.droga || /^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) || rcYaNoToma_(it, charla)) return false;
       if (rcEsDatoDelChat_(it, dCh)) { logError_(c.wa_id, 'receta_no_remedio', it.droga, 'es un dato ya cargado del chat (dirección o nombre): no va a la lista'); return false; }
       return true;
     });
+    rcExclAnotar_(st, r, st.cola, charla);
   }
   // Lo que nombró al pedir la receta, antes de la ficha: va primero y sin repetir lo que la charla reciente ya trajo. Ya quedan en la lista, así que se borran
   const pedida = recetaPedida_(c);
@@ -4723,7 +4724,11 @@ function rcConsolidar_(ctx, st) {
       meds.push(y);
     });
   });
-  if (!meds.length) { rcGuardar_(ctx.c, st); botText_(ctx, 'No encontré remedios en lo que mandó. Mándeme las fotos de las cajas o escríbame los nombres.'); return; }
+  if (!meds.length) {
+    const exV = rcExclVigentes_(st);
+    if (exV.length && !st.exclDicho) { st.exclDicho = true; rcGuardar_(ctx.c, st); botText_(ctx, 'No anoté ' + rcExclFrase_(exV) + '.\n\n¿Para qué medicamentos necesita recetas?'); return; } // todo lo que nombró quedó afuera: se pregunta una vez, derecho
+    rcGuardar_(ctx.c, st); botText_(ctx, 'No encontré remedios en lo que mandó. Mándeme las fotos de las cajas o escríbame los nombres.'); return;
+  }
   if (typeof medResolver_ === 'function') { try { medResolver_(ctx.c, meds); } catch (e) { console.error('catálogo parecidos: ' + e); } } // nombres con errores: Haiku elige entre las marcas parecidas
   if (typeof medCompletar_ === 'function') meds.forEach(function (it) { try { medCompletar_(it); } catch (e) { console.error('catálogo: ' + e); } }); // 1) la hoja Medicamentos
   try { rcPresentaciones_(ctx.c, meds); } catch (e) { console.error('presentaciones: ' + e); } // 2) la IA, para lo que la hoja no tiene
@@ -5164,7 +5169,10 @@ function rcIA_(c, modo, texto, base) {
   const herr = { name: 'remedios', description: 'Remedios.', input_schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: props } }, termino: { type: 'boolean' }, otra_cosa: { type: 'boolean' } }, required: ['items'] } };
   if (modo === 'corto') { props.indico = { type: 'string' }; herr.input_schema.properties.dias = { type: 'string' }; }
   if (modo === 'lista') herr.input_schema.properties.duda = { type: 'string' };
-  const sis = modo === 'corto' ? RC_SIS_CORTO : modo === 'lista'
+  // Los que nombró y quedaron afuera (los tomaba antes, ya tiene la receta, los compra, no los pide): el resumen se lo dice en una línea y Natalia los ve en el mail (1.9.458).
+  // Obligatorio en el esquema: Haiku omite los campos opcionales
+  if (modo === 'item') { herr.input_schema.properties.excluidos = { type: 'array', items: { type: 'object', properties: { droga: { type: 'string' }, motivo: { type: 'string', enum: ['antes', 'tiene_receta', 'compra', 'no_pide'] } }, required: ['droga', 'motivo'] } }; herr.input_schema.required = ['items', 'excluidos']; }
+  let sis = modo === 'corto' ? RC_SIS_CORTO : modo === 'lista'
     ? 'Ayudás a armar un pedido de recetas. Te paso la lista actual de remedios (JSON) y lo que el paciente quiere cambiar. Devolvé la lista COMPLETA corregida en items, con los mismos campos. Si pide sacar uno, no lo incluyas. No inventes datos: lo que no dijo queda como estaba. ' +
       'Si no queda claro qué remedio de la lista quiere cambiar o qué cambio pide (hay dos lecturas posibles), no adivines: devolvé la lista sin cambios y en duda una pregunta corta, de usted, que nombre las opciones con su número en la lista ' +
       '(por ejemplo: "¿El Salbutamol en aerosol es el 1 (Frevia aerosol) o el 3 (Salbutral AC)?"). Si queda claro, duda vacío.'
@@ -5172,6 +5180,7 @@ function rcIA_(c, modo, texto, base) {
   const u = modo === 'corto' ? 'Remedios: ' + JSON.stringify((base || []).map(function (it, i) { return { n: i + 1, droga: it.droga, mg: it.mg || '', forma: it.forma || '', x_caja: it.x_caja || '', por_dia: it.por_dia || '', cajas: it.cajas || '', indico: it.indico || '' }; })) + '\nEl paciente contesta: ' + texto
     : modo === 'lista' ? 'Lista actual: ' + JSON.stringify(base || []) + '\nEl paciente dice: ' + texto : (base ? 'Remedio en curso: ' + JSON.stringify(base) + '\n' : '') + 'Mensaje del paciente: ' + texto;
   let r = {};
+  if (modo === 'item') sis += ' En excluidos poné cada remedio que nombró y dejaste afuera por eso, con el motivo: antes (lo tomaba antes, lo dejó, se lo sacaron o cambiaron), tiene_receta, compra (lo compra por su cuenta) o no_pide. Si no dejaste afuera ninguno, excluidos vacío.';
   try { r = iaLlamar_(c.wa_id, modo === 'corto' ? rcModeloCorto_() : iaModelo_(), sis, [herr], [{ role: 'user', content: u }], modo === 'corto' ? 'receta_corta' : 'receta_lista') || {}; } catch (e) { console.error('rcIA: ' + e); return {}; }
   // La forma solo si el paciente la dijo: la IA anotaba "comprimidos" por su cuenta y nunca se preguntaba (y había remedios en gotas)
   if (modo === 'item' && !RC_FORMA_RE.test(String(texto || ''))) (r.items || []).forEach(function (x) { if (x) x.forma = ''; });
@@ -5281,6 +5290,26 @@ function rcYaNoToma_(it, texto) {
     return i >= 0 && /(antes tomaba|tomaba antes|tomaba|deje de tomar|deje el|deje la|ya no tomo|me sacaron el|me sacaron la|me cambiaron el|me cambiaron la)\s*(el|la|los|las)?\s*$/.test(n.slice(0, i).trim());
   });
 }
+/** Los remedios que nombró y no van al pedido (1.9.458), en st.excl: { droga, motivo }. Salen de lo que la IA dejó afuera (excluidos) y de los que
+ *  rcYaNoToma_ saca ("antes tomaba"). Caso real: "Antes tomaba Bisoprolol" se sacaba bien, pero en silencio; si también necesitaba esa receta, no se enteraba nadie. */
+const RC_EXCL_TXT = { antes: 'me dijo que lo tomaba antes', tiene_receta: 'me dijo que ya tiene la receta', compra: 'me dijo que lo compra por su cuenta', no_pide: 'me dijo que no lo necesita' };
+const RC_EXCL_MAIL = { antes: 'lo tomaba antes', tiene_receta: 'ya tiene la receta', compra: 'lo compra por su cuenta', no_pide: 'dijo que no lo pide' };
+function rcExclMotivo_(m) { m = norm_(String(m || '')); return /antes|dej|sac|cambi/.test(m) ? 'antes' : /receta/.test(m) ? 'tiene_receta' : /compr/.test(m) ? 'compra' : 'no_pide'; }
+function rcExclAnotar_(st, r, its, texto) {
+  const ex = Array.isArray(st.excl) ? st.excl.slice() : [];
+  const add = function (droga, mot) {
+    droga = String(droga || '').trim(); const x = { droga: droga };
+    if (norm_(droga).replace(/[^a-z]/g, '').length < 4 || /^recetas?$|^remedios?$|^medicamentos?$/i.test(droga)) return;
+    if ((its || []).some(function (it) { return rcMismo_(x, it); }) || ex.some(function (e) { return norm_(e.droga) === norm_(droga) || rcMismo_(x, e); })) return;
+    ex.push({ droga: droga, motivo: rcExclMotivo_(mot) });
+  };
+  ((r || {}).excluidos || []).forEach(function (x) { if (x) add(x.droga, x.motivo); });
+  ((r || {}).items || []).forEach(function (x) { const it = rcLimpio_(x || {}); if (it.droga && rcYaNoToma_(it, texto)) add(it.droga, 'antes'); });
+  if (ex.length) st.excl = ex.slice(-8);
+}
+/** Los que quedaron afuera y no volvió a pedir después ("sí, el bisoprolol también"). */
+function rcExclVigentes_(st) { return (st.excl || []).filter(function (e) { return !(st.lista || []).concat(st.cola || []).some(function (it) { return rcMismo_({ droga: e.droga }, it); }); }); }
+function rcExclFrase_(ex) { return ex.slice(0, 4).map(function (e) { return e.droga + ' (' + (RC_EXCL_TXT[e.motivo] || RC_EXCL_TXT.no_pide) + ')'; }).join(ex.length > 1 ? '; ' : ''); }
 function rcConGenerico_(it, gen, texto) {
   const g = norm_(String(gen || ''));
   if (!it || !it.droga || g.length < 4 || norm_(texto).indexOf(g) < 0) return it;
@@ -5851,6 +5880,26 @@ function rcFinal_(ctx, st, pre) {
 /** El mismo remedio dos veces en la lista con otra grafía ("Terbenol Duo" y "Terbenol Dúo", 1.9.451): se unen antes de preguntar, para que no se
  *  pregunte ni salga dos veces en el mail. Solo si el nombre es igual sin acentos ni mayúsculas (y suena igual: b/v, s/z) y los mg no se contradicen;
  *  lo parecido de verdad (marca y droga, mal escrito) lo resuelven rcUnirMismaDroga_ y la revisión de repetidos. Queda el primero, completado con el otro. */
+/** "El 3 y el 5 se repiten" (1.9.458): queda uno solo, el más completo, con los datos que le falten tomados del otro. Sin IA: antes lo leía la IA de la
+ *  lista, que cambió el 5 en vez de sacarlo y la paciente tuvo que pedirlo dos veces más (caso real, 10 de diciembre). Solo con dos números de la lista. */
+function rcRepetidosDijo_(ctx, st, texto) {
+  const tn = norm_(texto), L = st.lista || [];
+  if (!/(repit|repet|duplicad|dos veces|(es|son) (el |lo )?mismo|son iguales|mismo remedio)/.test(tn)) return false;
+  if (/\d+\s*(mg|mcg|ml|cajas?|por dia|al dia|comprimidos?|pastillas?)\b/.test(tn)) return false; // trae otros cambios: lo lee la IA
+  const ns = (tn.match(/\b\d{1,2}\b/g) || []).map(Number).filter(function (n, i, a) { return a.indexOf(n) === i; });
+  if (ns.length !== 2 || ns.some(function (n) { return n < 1 || n > L.length; })) return false;
+  const a = L[ns[0] - 1], b = L[ns[1] - 1], CAMPOS = ['mg', 'forma', 'x_caja', 'por_dia', 'cajas', 'unidad', 'presentacion', 'indico'];
+  const lleno = function (x) { return CAMPOS.filter(function (k) { return x[k] != null && x[k] !== '' && x[k] !== 'no sabe'; }).length + (x.foto === 'si' ? 1 : 0); };
+  const queda = lleno(b) > lleno(a) ? b : a, sale = queda === a ? b : a;
+  CAMPOS.forEach(function (k) { if ((queda[k] == null || queda[k] === '' || queda[k] === 'no sabe') && sale[k] != null && sale[k] !== '') queda[k] = sale[k]; });
+  if (sale.foto === 'si') queda.foto = 'si';
+  if (sale.foto_ind === 'si' && queda.foto_ind !== 'si') queda.foto_ind = 'si';
+  st.lista = L.filter(function (x) { return x !== sale; });
+  delete st.dudaN;
+  logError_(ctx.c.wa_id, 'receta_repetido', rcNom_(sale) + ' = ' + rcNom_(queda), 'el paciente dijo que se repiten: quedó uno solo');
+  rcResumen_(ctx, st, 'Listo, dejé uno solo.');
+  return true;
+}
 function rcSinRepetidos_(arr) {
   const out = [], nom = function (x) { return typeof medFon_ === 'function' ? medFon_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).replace(/\s+/g, '') : norm_(x.droga); };
   const mg = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
@@ -5969,8 +6018,12 @@ function rcResumen_(ctx, st, prefijo) {
     botText_(ctx, (prefijo ? prefijo + '\n\n' : '') + 'Como todavía no se atendió con la Dra., por ahora puedo pedir hasta 5 remedios. Anoté estos ' + st.lista.length + ':\n' + lista + '\n\n¿Cuáles 5 necesita? Dígame cuáles saco.');
     return;
   }
+  // Lo que nombró y quedó afuera, una sola vez y en este mismo mensaje (no es otro mensaje cobrado): si también necesita esa receta, lo dice al corregir
+  const exV = st.exclDicho ? [] : rcExclVigentes_(st);
+  if (exV.length) st.exclDicho = true;
+  const exTxt = exV.length ? '\n\nNo anoté ' + rcExclFrase_(exV) + '. Si también necesita la receta, dígamelo.' : '';
   rcGuardar_(ctx.c, st);
-  botButtons_(ctx, (prefijo ? prefijo + '\n\n' : '') + 'Esta es su solicitud de recetas:\n' + lista + '\n\n¿Está bien así?', [{ id: 'rc_env', title: 'Sí, enviar' }, { id: 'rc_corrl', title: 'Corregir' }]);
+  botButtons_(ctx, (prefijo ? prefijo + '\n\n' : '') + 'Esta es su solicitud de recetas:\n' + lista + exTxt + '\n\n¿Está bien así?', [{ id: 'rc_env', title: 'Sí, enviar' }, { id: 'rc_corrl', title: 'Corregir' }]);
 }
 /** Remedios de la diabetes: PAMI pide el padrón de diabetes al día, con análisis de este año (glucemia y hemoglobina glicosilada). Se piden una vez. */
 function rcPedirAnalisis_(ctx, st, pre) {
@@ -6069,6 +6122,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     }
     const r = rcIA_(c, 'item', cuerpo, null);
     const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, cuerpo); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
+    if (!r.otra_cosa) rcExclAnotar_(st, r, its, cuerpo);
     if (r.termino || listoAl) {
       if (its.length && !r.otra_cosa) st.adjs = (st.adjs || []).concat([{ m: '', tipo: 'texto', medico: '', items: its }]); // lo que escribió junto con el "listo" también va
       if ((st.adjs || []).length) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
@@ -6298,7 +6352,8 @@ function recetaChatPaso_(ctx, texto, foto) {
   if (paso === 'final' || paso === 'corregir_lista') {
     // Una pregunta sin pedido de cambio ("¿Qué es el Glucemix?", "¿Estoy hablando con una máquina?") la contesta la charla y después vuelve la lista.
     // Antes se leía como corrección y salía "No pude hacer ese cambio" con la lista entera.
-    if (/\?\s*$/.test(texto) && !/\d/.test(texto) && !/\b(sac|saq|quit|borr|elimin|agreg|sum|cambi|corrij|correg|falta|no exist|repetid|sobra)/i.test(norm_(texto))) return false;
+    if (/\?\s*$/.test(texto) && !/\d/.test(texto) && !/\b(sac|saq|quit|borr|elimin|agreg|sum|cambi|corrij|correg|falta|no exist|repetid|repit|repet|sobra)/i.test(norm_(texto))) return false;
+    if (rcRepetidosDijo_(ctx, st, texto)) return true;
     if (st.lista.length === 1) { // un solo remedio: "son 2 cajas", "de 10 mg", "tomo 3 por día" sin IA
       const tn1 = norm_(texto), it1 = st.lista[0]; let cb = false;
       const c1 = tn1.match(/(\d+)\s*cajas?\b/), m1 = tn1.match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|ml)\b/), d1 = tn1.match(/(\d+)\s*(por dia|al dia|diarias?)\b/);
@@ -6332,7 +6387,7 @@ function recetaChatPaso_(ctx, texto, foto) {
       if (viejo.nuevo != null) it.nuevo = igual ? viejo.nuevo : (viejo.nuevo === true ? true : null);
     });
     // La IA devuelve la lista entera: si se olvidó de alguno y el paciente no pidió sacar nada, ese queda (antes desaparecía sin que lo pidiera)
-    if (!(paso === 'corregir_lista' && st.cincoN) && !/\b(sac|saq|quit|borr|elimin|dej[eoa]|ya no|no (lo|la|los|las) (necesito|tomo|uso|quiero)|sin el|sin la|no va|no van|no exist|repetid|de mas|sobra|no corresponde|no es (un )?remedio|\w+ no\s*$)/.test(norm_(texto))) {
+    if (!(paso === 'corregir_lista' && st.cincoN) && !/\b(sac|saq|quit|borr|elimin|dej[eoa]|ya no|no (lo|la|los|las) (necesito|tomo|uso|quiero)|sin el|sin la|no va|no van|no exist|repetid|repit|repet|duplicad|dos veces|de mas|sobra|no corresponde|no es (un )?remedio|\w+ no\s*$)/.test(norm_(texto))) {
       st.lista.forEach(function (v, i) { if (usados.indexOf(v) < 0 && !nueva.some(function (it) { return norm_(it.droga) === norm_(v.droga) || rcMismo_(v, it); })) nueva.splice(Math.min(i, nueva.length), 0, v); });
     }
     // Se vuelve a preguntar solo lo que falta y antes no faltaba (un remedio nuevo, o uno que cambió): elegir 5 de la lista preguntaba "cuántas
@@ -6390,6 +6445,8 @@ function rcEnviar_(ctx, st, pre) {
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];
   (st.notas || []).forEach(function (n) { alertas.push('El paciente pidió: "' + n + '"'); });
+  const exM = rcExclVigentes_(st);
+  if (exM.length) alertas.push('Nombró y no se pidió: ' + exM.map(function (e) { return e.droga + ' (' + (RC_EXCL_MAIL[e.motivo] || RC_EXCL_MAIL.no_pide) + ')'; }).join(', ') + '. Se le avisó en la lista.');
   if (prioridad === 'sin medicación') alertas.push('Sin medicación: dijo "' + st.diasTxt + '".');
   else if (prioridad === 'alta') alertas.push('Le quedan menos de 7 días: dijo "' + st.diasTxt + '".');
   if (st.lista.length > 5 && !rcAtendido_(c)) alertas.push('Más de 5 remedios y todavía no se atendió con la Dra.: no eligió cuáles 5. Revisar con el paciente.');
