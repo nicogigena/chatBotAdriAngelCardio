@@ -37,4 +37,14 @@ eq(R(`(function(){var id={nombre_apellido:'Hombre Inventado Ricardo',nro_afiliad
 eq(R(`(function(){var id={nombre_apellido:'Hombre Inventado Ricardo',nro_afiliado:'333444555601',par:'01'}; return fichaVincular_({wa_id:'1'},id);})()`),'preguntar','mismo parentesco y otro nombre: pregunta');
 // sin parentesco anotado, como antes
 eq(R(`(function(){var id={nombre_apellido:'Hombre Inventado Ricardo',nro_afiliado:'333444555601'}; return fichaVincular_({wa_id:'1'},id);})()`),'preguntar','sin parentesco: como antes');
+
+// 1.9.460: la ficha de la pareja sin parentesco anotado: el padrón dice de quién es (la esposa, 01) y el marido (00) no choca
+R(`fichasIndice_=function(){ return [['333444555601', norm_('Mujer De Prueba Ceci'), '7111222', '']]; };`);
+eq(R(`(function(){var id={nombre_apellido:'Hombre Inventado Ricardo',nro_afiliado:'333444555601',par:'00'}; return fichaVincular_({wa_id:'1'},id);})()`),'','ficha sin parentesco: lo saca del padrón');
+// un chat que ya había quedado en conflicto se destraba solo (y vuelve a guardar la ficha)
+errs.length=0;
+eq(R(`(function(){var id={nombre_apellido:'Hombre Inventado Ricardo',nro_afiliado:'333444555601',par:'00',ficha_preg:'si',ficha_chk:'333444555601|'+norm_('Hombre Inventado Ricardo'),ficha_conflicto:'el número de afiliado tiene ficha a nombre de otra persona'}; var v=fichaVincular_({wa_id:'1'},id); return [v,id.ficha_conflicto||''];})()`),['',''],'conflicto viejo: se destraba');
+eq(errs.indexOf('ficha_conflicto_resuelto')>=0,true,'registro ficha_conflicto_resuelto');
+// un conflicto real (mismo parentesco, otro nombre) sigue igual
+eq(R(`(function(){var id={nombre_apellido:'Hombre Inventado Ricardo',nro_afiliado:'333444555601',par:'01',ficha_preg:'si',ficha_chk:'333444555601|'+norm_('Hombre Inventado Ricardo'),ficha_conflicto:'x'}; var v=fichaVincular_({wa_id:'1'},id); return [v,id.ficha_conflicto||''];})()`),['','x'],'conflicto real: sigue');
 console.log('par_otra_persona: '+ok+' ok, '+fail+' falla(s)');

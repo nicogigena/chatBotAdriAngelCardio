@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.459';
+const BOT_VERSION = '1.9.460';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -8311,9 +8311,15 @@ function fichaVincular_(c, id) {
   // Titular (00) y pareja (01) comparten los 12 números: la ficha de otro parentesco es de otra persona, no un conflicto (1.9.459). Caso real: la
   // esposa (01) tenía ficha, él escribió su número con 00 y el bot lo derivó a Soporte porque "el número tiene ficha a nombre de otra persona"
   const parI = String(id.par || '').replace(/\D/g, '');
-  const porAfil = idx.filter(function (f) { return f[0] === afil && !(parI && f[3] && Number(f[3]) !== Number(parI)); });
+  // Una ficha sin parentesco anotado: si el padrón tiene a esa persona (por el nombre) con otro parentesco, también es otra persona (1.9.460)
+  let padF = []; try { padF = parI ? (padron_()[afil] || []) : []; } catch (e) {}
+  const parDe = function (f) { if (f[3]) return f[3]; const p = padF.filter(function (x) { const m = nombreFicha_(x.nombre, f[1]); return m.n > 0 && m.n >= Math.min(2, m.total); })[0]; return p ? p.par : ''; };
+  const porAfil = idx.filter(function (f) { const pf = f[0] === afil && parI ? parDe(f) : ''; return f[0] === afil && !(parI && pf && Number(pf) !== Number(parI)); });
   const ok = porAfil.some(function (f) { const m = nombreFicha_(nom, f[1]); return m.n >= Math.min(2, m.total) && m.n > 0; });
   if (ok) { id.ficha_clinica = 'si (planilla)'; id.ficha_chk = clave; delete id.ficha_preg; delete id.ficha_conflicto; delete id.ficha_similar; return ''; } // el aviso de "ficha parecida" era por el número viejo
+  // Sin ficha propia (tampoco una de otro parentesco que haga conflicto): la completa el bot. Va antes de "ya se derivó": un chat que quedó en conflicto
+  // por la ficha de su pareja (mismos 12 números) no guardaba nada de lo que contestaba en la ficha (fichaSync_ no escribe con conflicto). Caso real, 11/12
+  if (!porAfil.length && id.ficha_conflicto) { logError_(c.wa_id, 'ficha_conflicto_resuelto', afil, String(id.ficha_conflicto).slice(0, 150)); delete id.ficha_conflicto; id.ficha_chk = ''; }
   if (id.ficha_chk === clave) return ''; // ya se derivó a Soporte: se vuelve a mirar la planilla en cada mensaje (por si se corrigió), pero no se pregunta ni se deriva de nuevo
   const porNombre = idx.filter(function (f) { if (f[0] === afil) return false; const m = nombreFicha_(nom, f[1]); return m.total >= 2 && m.n >= 2; });
   if (!porAfil.length) { // el afiliado no tiene ficha: la completa el bot. Si hay una con nombre parecido y otro afiliado no se le pregunta nada ni se lo deriva (ya había dado nombre y número): queda un aviso para el equipo
