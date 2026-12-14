@@ -16,6 +16,7 @@ escuchando,Escuchando su audio... 🎧
 adjunto_ok,"Gracias, lo recibí y queda guardado para que lo vea el equipo."
 afiliado_invalido,"Ese número no parece el de afiliado. En la credencial es el número de abajo, donde dice N° AFILIADO: tiene 12 números y al final 2 más (00 o 01). El número grande de arriba no sirve. ¿Me lo puede escribir de nuevo o mandar una foto de la credencial?"
 afiliado_foto_no,"Gracias por la foto. No llego a leer bien el número. ¿Me lo puede escribir, o mandar otra foto más de cerca y con buena luz? Es el de abajo, donde dice N° AFILIADO (no el grande de arriba)."
+afiliado_foto_no2,"Tampoco llego a leer el número en esta foto, disculpe. ¿Me lo escribe? Es el de abajo, donde dice N° AFILIADO. Si no lo tiene a mano, escríbame su DNI y lo busco."
 ia_falla,Gracias por escribir. Pablo le responde de lunes a viernes de 9 a 13 y de 16 a 18.
 baja_ok,"Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera."
 borrar_ok,Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.

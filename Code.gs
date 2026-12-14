@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.479';
+const BOT_VERSION = '1.9.480';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -138,7 +138,7 @@ const TXT = {
   receta_no_remedio: 'Disculpe, tiene razón: ya lo saqué de la lista.',
   receta_no_remedio_sigue: 'Mándeme las fotos de las cajas o escríbame los nombres de los remedios que necesita. Cuando termine, toque *Listo*.',
   receta_juntar: 'Para armar su solicitud, mándeme todo junto: fotos de las cajas de los remedios que necesita (que se lea el nombre y los miligramos) y, si alguno se lo indicó un especialista (por ejemplo el psiquiatra o el cardiólogo), la foto o el PDF de la indicación. Pueden ser varias fotos. Si prefiere, también puede escribirme los nombres.',
-  no_soportado: 'No pude abrir lo que me mandó. Si es una foto o un video de los que se ven una sola vez, mándelo de nuevo como foto común. Si es un PDF, mándelo como documento (con el clip 📎). Si no, escríbame lo que necesita.',
+  no_soportado: 'No pude abrir lo que me mandó. ¿Me lo manda como foto común, o me escribe lo que necesita?',
   seguir_pedido: 'También me había pedido {tramite}. ¿Seguimos con eso ahora?',
   seguir_pedido_no: 'Bien, queda anotado. Cuando quiera, me escribe y seguimos.',
   frustracion: 'No se preocupe, veo que estamos teniendo inconvenientes. ¿Quiere que pase su consulta a una persona del equipo? Le va a responder por este chat en horario de atención.',
@@ -199,6 +199,7 @@ const TXT = {
   verif_nombre_familiar: 'Para seguir, ¿me escribe el nombre y apellido completos de la persona que se va a atender, tal como figuran en su credencial de PAMI?',
   verif_nombre: 'El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame "está bien" y seguimos.',
   verif_fuera: 'Ese número de afiliado no figura en nuestro padrón. ¿Es correcto? Si está bien así, escríbame "está bien" y seguimos. Si no, mándemelo de nuevo.',
+  afiliado_foto_no2: 'Tampoco llego a leer el número en esta foto, disculpe. ¿Me lo escribe? Es el de abajo, donde dice N° AFILIADO. Si no lo tiene a mano, escríbame su DNI y lo busco.',
   afiliado_foto_no: 'Gracias por la foto. No llego a leer bien el número. ¿Me lo puede escribir, o mandar otra foto más de cerca y con buena luz? Es el de abajo, donde dice N° AFILIADO (no el grande de arriba).',
   falta_dato: 'Antes de terminar me faltan unos datos: {FALTAN}',
   ia_falla: 'Gracias por escribir. Pablo le responde de lunes a viernes de 9 a 13 y de 16 a 18.',
@@ -894,6 +895,7 @@ function chatLock_(wa, esperaMs) {
       if (ok) return tok;
     }
     if (Date.now() >= fin) return null;
+    try { paso_('esperar el candado del paciente'); } catch (x) {} 
     Utilities.sleep(800);
   }
 }
@@ -906,6 +908,7 @@ function chatUnlock_(wa, tok) {
 function conCandado_(fn) {
   if (!EN_TURNO_CHAT || G_HELD) return fn();
   const g = LockService.getScriptLock();
+  try { paso_('esperar el candado general'); } catch (x) {} 
   g.waitLock(30000);
   G_HELD++;
   try { return fn(); } finally { G_HELD--; try { g.releaseLock(); } catch (x) {} }
@@ -1214,6 +1217,7 @@ function iaTurno_(pd) {
 /** Espera unos segundos por si el paciente manda más mensajes; contesta el último con todo junto. */
 function iaDiferida_(pd, lock) {
   try {
+    if (!pd.ya) { try { paso_('esperar más mensajes'); } catch (x) {} }
     if (!pd.ya) Utilities.sleep(pd.cons || pd.rcFotos ? esperaConsMs_() : pd.rc ? esperaRecetaMs_() : pd.larga ? esperaLargaMs_() : esperaMs_());
     const cache = CacheService.getScriptCache();
     if (!pd.hub && cache.get('ult_' + pd.wa) !== pd.mid) return;
@@ -1513,7 +1517,14 @@ function onInbound_(ctx, m, p) {
         // 'afilesp_' solo avisa a la IA que el número ya se mostró; 'afilfoto_' además la hace seguir sin esperar (el comportamiento de antes).
         else { try { CacheService.getScriptCache().put((String(prop_('AFILIADO_ESPERA') || 'si').toLowerCase() === 'no' ? 'afilfoto_' : 'afilesp_') + c.wa_id, n, 900); } catch (x) {} }
       }
-      else { botText_(ctx, txt_('afiliado_foto_no')); return; }
+      else {
+        // A21 (1.9.480): a la segunda foto sin número leído no se pide otra foto: que lo escriba o dé el DNI (afiliadoPorDni_ lo busca en el padrón).
+        // Antes se pedía otra foto cada vez y había quien mandaba tres o cuatro. Por charla.
+        const dN = datos_(c), kN = String(c.sesion_ts || '1'), nN = (dN._credNo && dN._credNo.s === kN ? Number(dN._credNo.n) || 0 : 0) + 1;
+        dN._credNo = { s: kN, n: nN }; c.datos = JSON.stringify(dN); delete c._datos;
+        if (nN >= 2) logError_(c.wa_id, 'credencial_sin_numero', String(nN), 'segunda foto de la credencial sin número leído: se pide escrito o el DNI');
+        botText_(ctx, txt_(nN >= 2 ? 'afiliado_foto_no2' : 'afiliado_foto_no')); return;
+      }
     } else {
       // Receta ya mandada hoy y llega otra foto: se le pasa a Natalia y no se arranca otra lista. Una paciente mandó sus fotos de nuevo después
       // de "Listo, le pasé su solicitud a Natalia" y el bot le abrió otra receta, pidiéndole otra vez las cajas
@@ -1579,7 +1590,13 @@ function onInbound_(ctx, m, p) {
     derivar_(ctx, 'audio que no se pudo transcribir (dos veces o sin GEMINI_KEY): escuchalo desde el hub', txt_('pablo_toma'));
     return;
   }
-  if (p.tipo === 'unsupported') { botText_(ctx, txt_('no_soportado')); return; } // que no quede esperando: se le pide que lo mande de otra forma
+  if (p.tipo === 'unsupported') { // que no quede esperando: se le pide que lo mande de otra forma
+    // A22 (1.9.480): una sola vez por día y en una frase corta. Antes cada uno (error 131051, varios seguidos de "ver una vez") tenía su respuesta larga.
+    const dU = datos_(c), hoyU = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    if (dU._noSop === hoyU) return;
+    dU._noSop = hoyU; c.datos = JSON.stringify(dU); delete c._datos;
+    botText_(ctx, txt_('no_soportado')); return;
+  }
   if (!p.texto) return; // stickers y similares
 
   const larga = seVieneMas_(p, ctx._ultBot);
@@ -1896,6 +1913,7 @@ function catalogo_() {
   const cache = CacheService.getScriptCache();
   const hit = cache.get(claveHoja_('catalogo'));
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  try { paso_('leer Tramites'); } catch (x) {} 
   const cat = {};
   try {
     const sh = sheet_('Tramites');
@@ -2248,6 +2266,7 @@ var PADRON_MEM_ = null;
 function padron_() {
   const cache = CacheService.getScriptCache();
   let sh, n = 0, nc = 0;
+  try { paso_('leer Padron'); } catch (x) {} // A24 (1.9.480): las partes que pueden tardar dejan su paso en el rastro (un "atender el mensaje" de 131 s no decía qué se esperó)
   try { sh = sheet_('Padron'); n = sh.getLastRow(); nc = sh.getLastColumn(); } catch (e) { console.error('Padron: ' + e); return {}; }
   const key = 'padron_' + n + '_' + nc + '_' + (prop_('PADRON_VER') || '0'); // si se pega un padrón nuevo cambia la cantidad de filas y se relee solo
   if (PADRON_MEM_ && PADRON_MEM_.key === key) return PADRON_MEM_.map; // misma ejecución: no se vuelve a armar (el importador lo consulta cientos de veces)
@@ -3315,6 +3334,19 @@ function reaccionCortesia_(c) {
 }
 /** Pide un dato sin signo de pregunta ("Si puede indíqueme en qué horario...", "Dígame qué días puede"). */
 const PIDE_DATO_RE = /\b(ind[ií]queme|d[ií]game|cu[eé]nteme|av[ií]seme|escr[ií]bame|conf[ií]rmeme|me (dice|indica|cuenta|confirma|avisa|escribe|pasa)\b|necesito (saber|que me)|falta(r[ií]a)? saber)/i;
+/** Una respuesta con una sola pregunta: lo de antes de la primera pregunta y esa pregunta. Lo que venía después (otra pregunta empalmada) se saca.
+ *  Con yaPoco, también "vamos de a poco" / "por partes" (ya se dijo en la charla). Respeta los "||" (cada parte va en su mensaje). */
+function sinEmpalme_(txt, yaPoco) {
+  const partes = String(txt || '').split(/\s*\|\|\s*/), out = [];
+  let hay = false;
+  partes.forEach(function (pt) {
+    if (hay) return;
+    const fr = pt.split(/(?<=[.?!])\s+/).filter(function (x) { return x.trim() && !(yaPoco && /de a poco|por partes/i.test(x)); }), keep = [];
+    for (let i = 0; i < fr.length && !hay; i++) { keep.push(fr[i]); if (/\?\s*$/.test(fr[i])) hay = true; }
+    if (keep.length) out.push(keep.join(' '));
+  });
+  return out.join(' || ').trim();
+}
 function soloCortesia_(t, sinPregunta) {
   const s = String(t || '').trim();
   if (!s || s.length > 120 || /[?¿\d]/.test(s)) return false;
@@ -4021,6 +4053,9 @@ function pasoIA_(ctx) {
         respuesta = /\?/.test(ora) ? ora : (ora ? ora + ' ' : '') + (c.tramite ? '¿Me cuenta un poco más de lo que necesita?' : '¿En qué le puedo ayudar?');
         r.pregunta_campo = '';
       }
+      // A23 (1.9.480): lo que queda no empalma dos preguntas ni repite "vamos de a poco" (caso real, 14/12 12:37: la respuesta rehecha juntaba la
+      // pregunta vieja con la nueva y volvía a decir "Vamos de a poco, le voy pidiendo algunos datos por partes" a mitad del trámite)
+      try { const yaPoco = msgs.some(function (x) { return x.role === 'assistant' && typeof x.content === 'string' && /de a poco|por partes/i.test(x.content); }), lim = sinEmpalme_(respuesta, yaPoco); if (lim && lim !== respuesta) { logError_(c.wa_id, 'empalme_quitado', '', short_(respuesta, 200)); respuesta = lim; } } catch (e) { console.error('empalme: ' + e); }
       if (r.listo && c.tramite && !faltantes_(cat, datos_(c), c.tramite).length) { cerrarTramite_(ctx, c.tramite, respuesta); return; }
     }
   } catch (e) { console.error('dato cargado: ' + e); }
@@ -5541,8 +5576,23 @@ function rcConGenerico_(it, gen, texto) {
   if (rcGenDe_(it.droga) !== g && norm_(it.droga).indexOf(g) < 0) it.droga = String(it.droga).replace(/\s*\([^)]*\)\s*$/, '') + ' (' + g + ')';
   return it;
 }
+/** A20/A13 (1.9.480): la droga de la caja con la grafía del catálogo antes de elegir ("atorvastatin" queda atorvastatina, "gabapentin" gabapentina).
+ *  Cambia la droga del remedio de la foto (entre paréntesis, o el nombre entero si es la droga sola). Si no está en el catálogo, queda la de la caja
+ *  marcada "a confirmar" (drogaConf). Sin catálogo para comparar (null) no toca nada. */
+function rcDrogaCatFoto_(x) {
+  const g0 = String(x.principio || rcGenDe_(x.droga) || '').trim();
+  if (!g0 || typeof medDrogaCatalogo_ !== 'function') return;
+  let dc = null; try { dc = medDrogaCatalogo_(g0); } catch (e) { return; }
+  if (dc === '') { x.drogaConf = true; return; }
+  if (!dc || !dc.droga || norm_(dc.droga) === norm_(g0)) return;
+  const g = dc.droga.toLowerCase();
+  if (/\([^)]*\)\s*$/.test(String(x.droga || ''))) x.droga = String(x.droga).replace(/\([^)]*\)\s*$/, '(' + g + ')');
+  else if (norm_(x.droga) === norm_(g0)) x.droga = g.charAt(0).toUpperCase() + g.slice(1);
+  x.principio = g; delete x.drogaConf;
+}
 function rcDrogaDeFoto_(yy, x) {
   if ((yy.mgIA || yy.mgPami || yy.mg === 'única') && String(x.mg || '').trim()) { yy.mg = x.mg; delete yy.mgIA; delete yy.mgPami; } // la concentración que propuso la IA la corrige la caja
+  if (x.genFoto) { try { rcDrogaCatFoto_(x); } catch (e) { console.error('droga de la caja: ' + e); } }
   const g = x.genFoto ? (x.principio || rcGenDe_(x.droga)) : '';
   if (!g) { if (/\(/.test(x.droga) && !/\(/.test(yy.droga)) yy.droga = x.droga; return; }
   if (rcGenDe_(yy.droga) !== g) yy.droga = x.droga; // sin droga, o con otra droga (la de la IA): queda la de la caja
@@ -5565,7 +5615,7 @@ function rcFotoTexto_(txt) {
     }
     const it = rcLimpio_({ droga: nombre, mg: p[1], forma: p[2], x_caja: (p[3] || '').replace(/\D/g, '') ? (p[3] || '').match(/\d+/)[0] : '', origen: 'foto' });
     if (it && p.genConf) it.drogaConf = true;
-    const gF = rcGenDe_(it && it.droga); if (it && gF && gF.length >= 4) { it.principio = gF; it.genFoto = true; } // la droga impresa en la caja o la receta
+    const gF = rcGenDe_(it && it.droga); if (it && gF && gF.length >= 4) { it.principio = gF; it.genFoto = true; if (!p.genConf && p.length < 5) { try { rcDrogaCatFoto_(it); } catch (e) {} } } // la droga impresa en la caja o la receta (con la grafía del catálogo, 1.9.480)
     return it;
   }).filter(function (it) { return it && it.droga; });
 }
@@ -5866,6 +5916,35 @@ const RC_NOMBRA_RE = /\b(remedios?|medicamentos?) (son|que necesito)\b|\bcomprim
  *  cosa"); esta mira el resultado: si una línea empieza con un nombre que no se parece a ningún remedio de la lista, se lee el mensaje como lista
  *  (rol receta_lista, una llamada solo cuando hace falta) y se agregan los que no estaban. Registro receta_agregado_codigo. */
 const RC_NO_NOMBRE = /^(uno|una|un|dos|tres|cada|por|para|dia|dias|de|del|la|el|los|las|y|con|sin|me|mi|lo|le|es|son|tomo|toma|tambien|todos|todas|ambos|medio|media|comprimidos?|pastillas?|capsulas?|gotas|caja|cajas|mg|mcg|ml|hs|horas?|noche|manana|tarde|indico|indicado|doctora|dra|dr|medico|cardiologo|cabecera|si|no|ok|gracias|hola|listo|nada|ninguno|antes|despues|ahora|solo|el|al|que)$/;
+/** A19 (1.9.480): ¿lo nombrado es uno de la lista (incluidas las cajas de las fotos), mal escrito? Búsqueda tolerante (medFon_ y medDist_) sobre la marca y
+ *  la droga genérica de los dos: misma primera letra y, como mucho, 2 errores (con 3, "Clonazepam" y "Clobazam" o drogas de la misma familia se cruzan).
+ *  No junta otra dosis ni una combinación con una droga sola. Devuelve el de la lista, o null. */
+function rcEnListaTolerante_(it, lista) {
+  if (typeof medFon_ !== 'function' || typeof medDist_ !== 'function') return null;
+  const pals = function (x) {
+    const out = [];
+    [String(x.droga || '').replace(/\([^)]*\)/g, ' '), String(x.principio || ''), (String(x.droga || '').match(/\(([^)]*)\)/) || [])[1] || ''].forEach(function (t) { const w = norm_(t).split(' ')[0] || ''; if (w.length >= 5 && !/\d/.test(w)) out.push(medFon_(w)); });
+    return out;
+  };
+  const pa = pals(it);
+  if (!pa.length) return null;
+  return (lista || []).filter(function (y) {
+    if (!rcSePuedenJuntar_(it, y) || rcComboDistinto_(it, y) || rcComboDistinto_(y, it)) return false;
+    const ga = norm_(it.principio || '').split(' ')[0], gb = norm_(y.principio || '').split(' ')[0];
+    if (ga && gb && medDist_(medFon_(ga), medFon_(gb), 2) > 2) return false; // dos drogas sabidas distintas
+    return pals(y).some(function (k) { return pa.some(function (f) { return f === k || (f.charAt(0) === k.charAt(0) && medDist_(f, k, Math.min(medTolerancia_(Math.min(f.length, k.length)), 2)) <= 2); }); });
+  })[0] || null;
+}
+/** Lo nombrado que coincide con uno de la lista se une a ese (completa lo que le falta) en vez de entrar como nuevo. Devuelve los que sí son nuevos. */
+function rcUnirConLista_(c, its, lista) {
+  return its.filter(function (it) {
+    const y = rcEnListaTolerante_(it, lista);
+    if (!y) return true;
+    ['mg', 'por_dia', 'cajas', 'x_caja', 'forma', 'indico', 'principio'].forEach(function (k) { if (String(it[k] || '').trim() && !String(y[k] || '').trim()) y[k] = it[k]; });
+    logError_(c.wa_id, 'receta_repetido', rcNom_(it) + ' = ' + rcNom_(y), 'lo nombrado coincide con uno de la lista (búsqueda tolerante): se unió en vez de agregarlo');
+    return false;
+  });
+}
 function rcNombradoFaltante_(c, st, texto) {
   const todos = (st.cola || []).concat(st.lista || [], st.actual ? [st.actual] : []);
   const fon = typeof medFon_ === 'function' ? medFon_ : norm_;
@@ -5878,7 +5957,9 @@ function rcNombradoFaltante_(c, st, texto) {
   const dN = datos_(c), its = ((rcIA_(c, 'item', texto, null) || {}).items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, texto); }).filter(function (it) {
     return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, texto) && !rcEsDatoDelChat_(it, dN) && !todos.some(function (y) { return rcMismo_(it, y) || fon(norm_(it.droga).split(' ')[0]) === fon(norm_(y.droga).split(' ')[0]) || rcNombreParecido_(it, y); });
   });
-  if (!its.length) return false;
+  const nuevosF = rcUnirConLista_(c, its, todos);
+  if (!nuevosF.length) return false;
+  its.length = 0; Array.prototype.push.apply(its, nuevosF);
   st.cola = (st.cola || []).concat(its);
   logError_(c.wa_id, 'receta_agregado_codigo', its.map(rcNom_).join(', '), 'nombró un remedio que no quedó en la lista al leer la respuesta: se agrega');
   return true;
@@ -6526,6 +6607,7 @@ function recetaChatPaso_(ctx, texto, foto) {
           return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, tnN) && !rcEsDatoDelChat_(it, dN) &&
             !(st.cola || []).concat(st.lista || []).some(function (y) { return rcMismo_(it, y) || norm_(it.droga).split(' ')[0] === norm_(y.droga).split(' ')[0] || rcNombreParecido_(it, y); });
         });
+        nuevosN.splice.apply(nuevosN, [0, nuevosN.length].concat(rcUnirConLista_(c, nuevosN.slice(), (st.cola || []).concat(st.lista || []))));
         if (nuevosN.length) {
           st.cola = (st.cola || []).concat(nuevosN); st.otraN = 0;
           logError_(c.wa_id, 'receta_agregado_codigo', nuevosN.map(rcNom_).join(', '), 'el lector de respuestas lo tomó como otro tema: se agregan a la lista');
@@ -7287,7 +7369,7 @@ function solicitudId_(sh, hd, t) {
   return pre + '-' + (max + 1);
 }
 /** Con el candado general si corre en un turno con candado por paciente (escribe en una hoja compartida). */
-function guardarSolicitud_() { const a = arguments; return conCandado_(function () { return guardarSolicitud__sinCandado.apply(null, a); }); }
+function guardarSolicitud_() { const a = arguments; try { paso_('guardar la solicitud'); } catch (x) {} return conCandado_(function () { return guardarSolicitud__sinCandado.apply(null, a); }); }
 function guardarSolicitud__sinCandado(c, t, estado, motivo) {
   try {
     const cat = catalogo_();
@@ -7453,6 +7535,7 @@ function transcribirAudio_(wa, mediaId) {
 
 /** Transcribe audio ya descargado (de WhatsApp o grabado en el hub). */
 function transcribirBytes_(wa, bytes, mimeOrig, rol) {
+  try { paso_('audio: Gemini'); } catch (x) {} 
   const key = prop_('GEMINI_KEY');
   if (!key) return { ok: false, error: 'Falta GEMINI_KEY.' };
   try {
@@ -7500,6 +7583,7 @@ function analizarFoto_(wa, mediaId, reintentar) {
   if (!key || !mediaId) return vacio;
   const cache = CacheService.getScriptCache();
   try { const hit = cache.get('foto_' + mediaId); if (hit) return JSON.parse(hit); } catch (e) {}
+  try { paso_('foto: leer (sin caché)'); } catch (x) {} 
   // Ya se intentó antes de tomar el candado y falló: no se repite con el candado tomado (Gemini tarda 15 a 60 s y frenaba a todos los demás). Solo la credencial se reintenta.
   try { if (!reintentar && cache.get('fotofallo_' + mediaId)) return vacio; } catch (e) {}
   let out = vacio;
@@ -8306,6 +8390,7 @@ function fichaPendiente_(c, cat) {
 }
 /** La fila de la hoja Fichas de este paciente (mismo afiliado y nombre que coincide): { row, hd, o: {campo: valor} } o null. */
 function fichaFila_(id, hint) {
+  try { paso_('buscar la ficha (Fichas)'); } catch (x) {} 
   try {
     const sh = ss_().getSheetByName('Fichas');
     if (!sh || sh.getLastRow() < 2) return null;

@@ -68,6 +68,7 @@ function medSku_(o) {
  *  de la caché (100 KB): va en partes, como listas compactas, y en memoria durante la ejecución. */
 function medTabla_() {
   if (MED_MEMO) return MED_MEMO;
+  try { if (typeof paso_ === 'function') paso_('leer Medicamentos'); } catch (x) {} // A24 (1.9.480): en el rastro
   const ca = CacheService.getScriptCache();
   const desarmar = function (arr) { return arr.map(function (r) { const o = { _fila: r[0] }; MED_CAMPOS.forEach(function (k, j) { if (r[j + 1]) o[k] = r[j + 1]; }); return o; }); };
   try {
