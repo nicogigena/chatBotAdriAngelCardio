@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.474';
+const BOT_VERSION = '1.9.475';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5393,7 +5393,8 @@ function rcParecido_(a, b) {
 }
 function rcLimpio_(x) { // un remedio que devolvió la IA o Gemini, con los campos como los usa el resto
   const it = { droga: String(x.droga || '').trim(), sugerido: '', mg: String(x.mg || '').trim(), forma: rcValor_('forma', x.forma || '', {}) || String(x.forma || '').trim().toLowerCase(), x_caja: String(x.x_caja || '').replace(/^x\s*/i, '').trim(), por_dia: String(x.por_dia || '').trim(), cajas: String(x.cajas || '').replace(/\D/g, ''), origen: x.origen || 'escrito' };
-  if (it.mg && /^\d+([.,]\d+)?$/.test(it.mg)) it.mg = it.mg.replace('.', ',') + ' mg';
+  if (it.mg && /^[1-9]\d{0,2}(?:[.,]\d{3})+$/.test(it.mg)) it.mg = it.mg.replace(/,/g, '.') + (/vitamina d|colecalciferol|\bd3\b/i.test(String(it.droga || '') + ' ' + String(it.principio || '')) ? ' UI' : ''); // "10.000" son diez mil (1.9.475), no "10,000 mg"
+  else if (it.mg && /^\d+([.,]\d+)?$/.test(it.mg)) it.mg = it.mg.replace('.', ',') + ' mg';
   else if (it.mg && !/^[1-9]\d{0,2}\.\d{3}(?!\d)/.test(it.mg)) it.mg = it.mg.replace(/^(\d+)\.(\d+)(?=\s*(mg|mcg|g|ml|ui)?\b)/i, '$1,$2'); // "0.5 mg" -> "0,5 mg"; "100.000 UI" queda (es separador de miles)
   const fx = String(x.forma || '').match(/\bx\s*(\d{1,3})\b/i); // receta electrónica: "comp. x 50" en la forma = comprimidos y 50 por caja
   if (fx) { if (!it.x_caja) it.x_caja = fx[1]; it.forma = rcValor_('forma', String(x.forma).replace(fx[0], '').trim(), {}) || it.forma; }
@@ -5916,6 +5917,25 @@ function rcSacarNoRemedio_(ctx, st, texto) {
   botButtons_(ctx, txt_('receta_no_remedio') + ' ' + txt_('receta_no_remedio_sigue'), [{ id: 'rc_listo', title: 'Listo, es todo' }]);
   return true;
 }
+/** ¿El número de v está escrito suelto en el texto? No vale pegado a letras ("D3", "B12") ni como parte de otro número ("10" de "10.000", "3" de "1,3"). */
+function rcNumSuelto_(v, texto) {
+  const m = String(v || '').match(/\d+(?:[.,]\d+)*/);
+  if (!m) return true; // sin número ("una caja"): no hay qué mirar
+  const n = rcNumNorm_(m[0]);
+  const nums = String(texto || '').match(/(^|[^a-zA-Z0-9.,])(\d+(?:[.,]\d+)*)(?![a-zA-Z]*\d)/g) || [];
+  return nums.some(function (x) { const y = x.replace(/^[^0-9]+/, ''); return rcNumNorm_(y) === n || rcNumNorm_(y.replace(/[.,]$/, '')) === n; }) || /\b(una?|dos|tres|cuatro|cinco|seis|media)\b/i.test(texto) && Number(n) <= 6;
+}
+/** La parte del mensaje que habla de este remedio: desde la línea que lo nombra hasta la que nombra a otro de la lista. Si no lo nombra, todo el mensaje.
+ *  "Ezetimibe 10mg / medico anterior / vitamina D3 / 10.000 unidades": el 10 suelto es del Ezetimibe, no de la vitamina. */
+function rcTramoDe_(texto, it, cola) {
+  const lin = String(texto || '').split(/\n+|(?<=[.;])\s+/);
+  const nombra = function (l, x) { const w = norm_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).split(' ').filter(function (p) { return p.length >= 4 && !/^\d/.test(p); }); const n = norm_(l); return w.some(function (p) { return n.indexOf(p) >= 0; }); };
+  const i = lin.findIndex(function (l) { return nombra(l, it); });
+  if (i < 0) return String(texto || '');
+  const out = [lin[i]];
+  for (let j = i + 1; j < lin.length; j++) { if ((cola || []).some(function (y) { return y !== it && nombra(lin[j], y); })) break; out.push(lin[j]); }
+  return out.join('\n');
+}
 function rcAplicarCorto_(st, r, texto) {
   const tn = norm_(texto), tnum = String(texto || '').replace(/,/g, '.'), formaDicha = RC_FORMA_RE.test(String(texto || ''));
   const cola = st.cola || [], items = (r.items || []).filter(Boolean), porIndice = items.length === cola.length;
@@ -5937,6 +5957,9 @@ function rcAplicarCorto_(st, r, texto) {
     ['por_dia', 'cajas', 'mg', 'x_caja', 'forma'].forEach(function (k) {
       const v = String(x[k] || '').trim(), tenia = String(it[k] || '').trim();
       if (!v || v === tenia) return;
+      // El número tiene que estar suelto en el mensaje (1.9.475). Caso real (14/12): contestó en varias líneas "vitamina D3 / 10.000 unidades / diarias"
+      // y quedó "10 mg gotas 3": el 3 de "D3" como unidades por caja y el 10 de "10.000" como los mg
+      if ((k === 'cajas' || k === 'x_caja' || k === 'mg') && !rcNumSuelto_(v, rcTramoDe_(texto, it, cola))) return;
       if (k === 'cajas' && it.frecuencia) return; // "cada 6 meses": ya quedó 1 por receta
       if (tenia && tenia !== 'no sabe') { // lo que ya venía de la foto o de la vez anterior se cambia solo si lo dijo
         if (k === 'forma') return;
@@ -6221,6 +6244,36 @@ function recetaPreguntaAtendido_(t) {
   return String(t).replace(/¿?\s*(ya )?se atendi[oó] (alguna vez )?con la (dra\.?|doctora)( adriana)?( [aá]ngel)?( por pami)?,? o (ser[ií]a|es) (su|la) primera (consulta|vez)( por pami)?\s*\?/i, function (m) { return '¿Ya se atendió alguna vez con la Dra. Angel por PAMI?'; });
 }
 function rcAtendido_(c) { const d = datos_(c); return /^s[ií]/i.test(String((d.receta || {}).primera_consulta || '')) || /^si/i.test(String((d[ID_TRAMITE] || {}).atendido_dra || '')); }
+/** "La vitamina en pastillas" al corregir la lista: cambia la forma de ese remedio, sin IA (1.9.475). Caso real (14/12): escribió "no la vitamina en
+ *  pastillas. quiero", el bot dijo "Anoté el cambio" y la lista volvió igual (gotas), solo con otro orden. Tiene que nombrar a uno solo de la lista
+ *  (o la lista tener uno solo). Lo que dependía de la forma vieja (unidades por caja, presentación, cajas calculadas) se borra y se vuelve a preguntar. */
+const RC_FORMAS = [[/pastill|comprimid|tableta/, 'comprimidos'], [/capsul/, 'cápsulas'], [/gotas/, 'gotas'], [/jarabe/, 'jarabe'], [/sobre/, 'sobres'], [/ampoll|inyecc/, 'ampollas'], [/crema|pomada/, 'crema'], [/inhalador|aerosol|spray/, 'aerosol']];
+function rcCambioForma_(ctx, st, texto) {
+  const t = norm_(texto);
+  const m = t.match(/\b(?:en|es en|son|es|las quiero en|la quiero en|lo quiero en)\s+(pastillas?|comprimidos?|tabletas?|capsulas?|gotas|jarabe|sobres?|ampollas?|inyecciones|crema|pomada|inhalador|aerosol|spray)\b/);
+  if (!m) return false;
+  const forma = (RC_FORMAS.filter(function (f) { return f[0].test(m[1]); })[0] || [])[1];
+  if (!forma) return false;
+  const lista = st.lista || [];
+  const nombra = function (it) { return norm_(String(it.droga || '') + ' ' + String(it.principio || '')).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4 && !/^\d/.test(w); }).some(function (w) { return t.indexOf(w) >= 0; }); };
+  const cuales = lista.length === 1 ? lista : lista.filter(nombra);
+  if (cuales.length !== 1) return false;
+  const it = cuales[0];
+  const grupo = function (f) { const n = norm_(f); return (RC_FORMAS.filter(function (g) { return g[0].test(n) || (g[1] === 'aerosol' && /inhal|puff/.test(n)); })[0] || [null, n])[1]; };
+  if (grupo(it.forma || '') === forma || norm_(it.droga || '').indexOf(norm_(m[1]).slice(0, 5)) >= 0) return false; // ya es esa forma, o la palabra es parte del nombre ("Frevia aerosol")
+  it.forma = forma;
+  ['x_caja', 'presentacion', 'envase', 'xOpc', 'foto'].forEach(function (k) { delete it[k]; });
+  if (it.cajas_auto) { delete it.cajas; delete it.cajas_auto; }
+  if (it.nuevo === false) it.nuevo = null;
+  logError_(ctx.c.wa_id, 'receta_forma', rcNom_(it) + ': ' + forma, short_(texto, 150));
+  const pre = 'Listo, cambié ' + rcNom_(it) + ' a ' + forma + '.';
+  if (rcFaltas_(it).filter(function (k) { return k !== 'foto' && k !== 'foto_ind'; }).length) {
+    st.lista = lista.filter(function (x) { return x !== it; }); st.cola = [it].concat(st.cola || []); st.paso = 'item'; delete st.dudaN;
+    rcSeguir_(ctx, st, pre); return true;
+  }
+  rcResumen_(ctx, st, pre);
+  return true;
+}
 function rcResumen_(ctx, st, prefijo) {
   st.paso = 'final';
   st.resN = (Number(st.resN) || 0) + 1; // cuántas veces salió la lista: con cambios que no se pueden hacer, es la señal de que se trabó
@@ -6583,6 +6636,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     // Antes se leía como corrección y salía "No pude hacer ese cambio" con la lista entera.
     if (/\?\s*$/.test(texto) && !/\d/.test(texto) && !/\b(sac|saq|quit|borr|elimin|agreg|sum|cambi|corrij|correg|falta|no exist|repetid|repit|repet|sobra)/i.test(norm_(texto))) return false;
     if (rcRepetidosDijo_(ctx, st, texto)) return true;
+    if (rcCambioForma_(ctx, st, texto)) return true;
     if (st.lista.length === 1) { // un solo remedio: "son 2 cajas", "de 10 mg", "tomo 3 por día" sin IA
       const tn1 = norm_(texto), it1 = st.lista[0]; let cb = false;
       const c1 = tn1.match(/(\d+)\s*cajas?\b/), m1 = tn1.match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|ml)\b/), d1 = tn1.match(/(\d+)\s*(por dia|al dia|diarias?)\b/);
@@ -9561,6 +9615,20 @@ const INICIAR_TXT = { receta: 'Iniciar solicitud de recetas', primera_vez: 'Inic
 function iniciarTxt_(k) { return INICIAR_TXT[k] || 'Iniciar ' + etiquetaTramite_(k); }
 /** Lo que se guarda y ve la IA: la gestión elegida y, si hay, el contexto que escribió el equipo. */
 function instrTexto_(contexto, tr) { contexto = String(contexto || '').trim(); return tr ? iniciarTxt_(tr) + ' (' + tr + ').' + (contexto ? ' Tener en cuenta: ' + contexto : '') : contexto; }
+/** Lo que el equipo escribe en "Iniciar gestión" y el bot pregunta igual (1.9.475). Caso real (14/12): Nico escribió que ya se había atendido con la
+ *  Dra. y la receta se lo volvió a preguntar: la nota solo iba al prompt, y la receta mira el dato guardado. Hoy: si ya se atendió o no. Lo que dice
+ *  el equipo manda sobre lo anotado antes. Devuelve qué anotó ('' si nada). */
+function instrDatos_(d, contexto, tr) {
+  const t = norm_(contexto);
+  if (!t) return '';
+  const no = /\b(no|nunca|todavia no|aun no) (se )?(atendio|atendi|tuvo (la |su )?primera|es paciente|fue a (la )?consulta)/.test(t);
+  const si = !no && /\b(ya )?(se atendio|tuvo (la |su )?(primera )?consulta|es paciente|ya la vio|ya fue a (la )?consulta|se atiende con)/.test(t) && /\bya\b|paciente|se atiende|tuvo/.test(t);
+  if (!no && !si) return '';
+  d[ID_TRAMITE] = d[ID_TRAMITE] || {};
+  d[ID_TRAMITE].atendido_dra = si ? 'si' : 'no (' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy') + ')';
+  if (tr === 'receta' || d.receta) { d.receta = d.receta || {}; d.receta.primera_consulta = si ? 'Si' : 'No'; }
+  return si ? 'atendido_dra=si' : 'atendido_dra=no';
+}
 function instruccionActiva_(d) { const x = d && d._instr; return x && String(x.t || '').trim() && Date.now() - (Number(x.ts) || 0) < INSTR_DIAS * 86400000 ? x : null; }
 function hubInstruccionVer(wa) {
   assertOwner_();
@@ -9572,6 +9640,7 @@ function hubInstruccionVer(wa) {
 /** Arma el mensaje que mandaría el bot siguiendo la instrucción. No guarda ni manda nada. */
 function hubInstruccionBorrador(wa, instr, tramite) {
   assertOwner_();
+  const contexto = String(instr || '').slice(0, 2000);
   const cat = catalogo_();
   const tr = tramite && tiposSolicitud_(cat).indexOf(tramite) >= 0 ? tramite : '';
   instr = instrTexto_(String(instr || '').slice(0, 2000), tr);
@@ -9582,6 +9651,7 @@ function hubInstruccionBorrador(wa, instr, tramite) {
   const c = readChat_(f.sh, f.row);
   const d = datos_(c);
   d._instr = { t: instr, ts: Date.now(), tr: tr, quien: hubQuien_() }; // solo para armar el prompt: no se guarda
+  instrDatos_(d, contexto, tr); // lo que dice el equipo ("ya se atendió con la Dra.") ya vale para el borrador
   if (tr && !c.tramite) c.tramite = tr;
   c.datos = JSON.stringify(d); delete c._datos;
   const sys = sysMas_(systemIA_(c, cat), 'IMPORTANTE: el equipo del consultorio te pide, desde el hub, que le escribas ahora al paciente: "' + instr + '". ' +
@@ -9601,6 +9671,7 @@ function hubInstruccionBorrador(wa, instr, tramite) {
 function hubInstruccionEnviar(wa, instr, tramite, texto) {
   assertOwner_();
   texto = String(texto || '').trim().slice(0, 4000);
+  const contexto = String(instr || '').slice(0, 2000);
   const tr0 = tramite && tiposSolicitud_(catalogo_()).indexOf(tramite) >= 0 ? tramite : '';
   instr = instrTexto_(String(instr || '').slice(0, 2000), tr0);
   if (!instr) return { ok: false, error: 'Elegí qué gestión iniciar o escribí qué tiene que responder el bot.' };
@@ -9617,6 +9688,8 @@ function hubInstruccionEnviar(wa, instr, tramite, texto) {
     const tr = tr0;
     const d = datos_(c);
     d._instr = { t: instr, ts: Date.now(), tr: tr, quien: hubQuien_() };
+    const anoto = instrDatos_(d, contexto, tr);
+    if (anoto) logError_(c.wa_id, 'instruccion_dato', anoto, short_(contexto, 200));
     if (tr) {
       if (!c.tramite) c.tramite = tr;
       else if (c.tramite !== tr) { const pend = pendientesList_(c).filter(function (x) { return x !== tr; }); pend.unshift(c.tramite); c.pendientes = JSON.stringify(pend); c.tramite = tr; } // lo que estaba en curso queda pendiente
