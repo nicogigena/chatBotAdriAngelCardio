@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.478';
+const BOT_VERSION = '1.9.479';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3285,7 +3285,9 @@ const CORTESIA_PAL = ('muchas muchisimas mil muy mucho un una el la lo los las l
   'fin semana finde usted ustedes vos todo todos todas tan amable amables atenta atento atentos atentas querida querido doctora doctor dra dr doc adri adriana angel pablo natalia nati chicos chicas equipo senora sra ' +
   'por su sus ayuda atencion paciencia siempre nuevamente dios gran me nos quedo quedamos espero esperamos aguardo aguardamos hasta luego pronto vemos hablamos nada placer carinos beso perfectamente ya mas ' +
   // 1.9.472: lo que se agradece y los saludos de fin de año ("Gracias por el envío", "Y muy felices fiestas": se contestaban con IA y abrieron una receta)
-  'envio envios aviso mensaje informacion info respuesta receta recetas tambien igual para con felices feliz fiestas navidad año ano nuevo prospero prospera pascuas familia salud').split(' ');
+  'envio envios aviso mensaje informacion info respuesta receta recetas tambien igual para con felices feliz fiestas navidad año ano nuevo prospero prospera pascuas familia salud ' +
+  // 1.9.479: "Ok hablamos ahí entonces, gracias" y "Lo más pronto posible. Gracias" después de cerrar (casos reales, 14/12: la IA contestó con un mensaje cobrado y el segundo fue por mail a Pablo como "mandó algo más")
+  'ahi alli entonces asi posible').split(' ');
 const CORTESIA_EMOJI = /^[\s.,!¡👍🙏😊🙂😀😃😁☺❤♥💕💖💗👌👏🤗😘🥰😍💐🌹🌸✨🙌✌🤝🏻🏼🏽🏾🏿\ufe0f\u200d]+$/u;
 /** ¿Se deja sin contestar? El último mensaje (o los últimos, juntos) solo agradece o saluda, no hay nada a medias y:
  *  el trámite ya se cerró, o el último mensaje del bot (o del equipo) no preguntaba nada (contestó una consulta suelta o ya se despidió).
@@ -3311,6 +3313,8 @@ function reaccionCortesia_(c) {
   if (!e || /^no$/i.test(e)) return;
   try { reaccionar_(c.wa_id, c.ultimo_in_id, e.slice(0, 8)); } catch (er) { console.error('reacción: ' + er); }
 }
+/** Pide un dato sin signo de pregunta ("Si puede indíqueme en qué horario...", "Dígame qué días puede"). */
+const PIDE_DATO_RE = /\b(ind[ií]queme|d[ií]game|cu[eé]nteme|av[ií]seme|escr[ií]bame|conf[ií]rmeme|me (dice|indica|cuenta|confirma|avisa|escribe|pasa)\b|necesito (saber|que me)|falta(r[ií]a)? saber)/i;
 function soloCortesia_(t, sinPregunta) {
   const s = String(t || '').trim();
   if (!s || s.length > 120 || /[?¿\d]/.test(s)) return false;
@@ -3914,7 +3918,10 @@ function pasoIA_(ctx) {
   // La IA dio el pedido por terminado ("Con esto ya tenemos lo necesario. Natalia la gestiona") sin marcar listo: no quedaba guardado ni salía el mail
   // (pasó con una derivación y la ficha incompleta). Se toma como listo: si falta un dato se pide y si falta la ficha, arranca.
   // También en la ficha: "Ya tengo todos los datos" con 9 sin contestar se despedía, y al otro día el recordatorio le pedía seguir. Ahora, si falta algo, se pregunta.
-  if (!r.listo && !r.derivar && t && cat[t] && !/\?/.test(respuesta) && CIERRE_DICHO_RE.test(respuesta)) { r.listo = true; logError_(c.wa_id, 'listo_dicho', t, short_(respuesta, 200)); }
+  // "Si puede indíqueme en qué horario le viene mejor": pide un dato sin signo de pregunta. Cuenta como pregunta: antes el turno se cerraba, salía el mail a Pablo
+  // mientras el bot seguía pidiendo el horario, y cada respuesta mandaba otro mail de actualización (caso real, 14/12: 4 mails por un control).
+  const pideDato = /\?/.test(respuesta) || PIDE_DATO_RE.test(respuesta);
+  if (!r.listo && !r.derivar && t && cat[t] && !pideDato && CIERRE_DICHO_RE.test(respuesta)) { r.listo = true; logError_(c.wa_id, 'listo_dicho', t, short_(respuesta, 200)); }
   // Los datos de identificación que pide solo este trámite (fecha de nacimiento en los turnos) van al final: si contestó ese y no falta nada, se cierra.
   // Caso real: dio la fecha y la IA, en vez de cerrar, preguntó "¿Y en qué le puedo ayudar hoy?" con el turno a medio pedir.
   if (!r.listo && !r.derivar && t && cat[t] && cat[ID_TRAMITE] && r.datos && Object.keys(r.datos).some(function (k) { return String(r.datos[k] || '').trim() && cat[ID_TRAMITE].campos.some(function (f) { return f.campo === k && (f.obl_en || []).indexOf(t) >= 0; }); }) && !faltantes_(cat, datos_(c), t).length) {
@@ -3922,7 +3929,7 @@ function pasoIA_(ctx) {
   }
   // Contestó el último dato que faltaba y la IA no marcó listo ni preguntó nada (1.9.454). Caso real: control, dio la disponibilidad y el bot dijo
   // "Muy bien, con esto Pablo le asigna el turno virtual. Ya casi terminamos." y ahí quedó: sin pregunta, sin mail a Pablo. Se cierra; el "ya casi" se saca.
-  if (!r.listo && !r.derivar && t && cat[t] && t !== 'receta' && t !== ID_TRAMITE && !/\?/.test(respuesta) && r.datos && cat[t].campos.some(function (f) { return String(r.datos[f.campo] || '').trim(); }) && !faltantes_(cat, datos_(c), t).length) {
+  if (!r.listo && !r.derivar && t && cat[t] && t !== 'receta' && t !== ID_TRAMITE && !pideDato && r.datos && cat[t].campos.some(function (f) { return String(r.datos[f.campo] || '').trim(); }) && !faltantes_(cat, datos_(c), t).length) {
     r.listo = true; logError_(c.wa_id, 'listo_sin_marcar', t, short_(respuesta, 200));
     respuesta = String(respuesta).split(/(?<=[.!])\s+/).filter(function (o) { return !/\bya casi\b|falta(n)? (poco|unos? (pocos )?datos?)/i.test(o); }).join(' ').trim();
   }
@@ -4786,6 +4793,9 @@ function recetaChatInicio_(ctx, previo, charla) {
   // La solicitud anterior: se le pregunta si sigue con la misma medicación (las recetas se repiten cada 3 meses salvo cambios)
   const ant = datos_(c)._receta_ant;
   if (ant && (ant.lista || []).length) { st.ant = ant.lista; st.antTs = ant.ts || ''; }
+  // "Fui a retirar y estaban todos menos el Aturen", "solo necesito el Aturen": de la lista anterior se ofrece solo lo que nombró (1.9.479).
+  // Caso real (14/12): se le ofreció la lista entera, tocó "Sí, la misma" y a Natalia le llegaron los 5.
+  try { const sub = st.ant && !st.cola.length ? rcSoloDeAnt_(st.ant, charla) : null; if (sub) { st.ant = sub; st.antSolo = true; logError_(c.wa_id, 'receta_ant_parcial', sub.map(function (x) { return x.nombre || x.droga || ''; }).join(', '), short_(String(charla || ''), 200)); } } catch (e) { console.error('ant parcial: ' + e); }
   if (st.ant && !st.cola.length) {
     st.paso = 'repetir';
     rcGuardar_(c, st);
@@ -5632,8 +5642,23 @@ const RC_SIS_CORTO = 'Ayudás a armar un pedido de recetas. Te paso los remedios
   '4) Remedios: Somit. "es 1/2 comprimido por noche, 15 al mes" → por_dia="1/2 comprimido por noche" (tal cual, sin hacer cuentas). ' +
   '5) Remedios: Losartán. "uno por día, y también necesito el clonazepam de 0,5" → Losartán por_dia="uno por día"; y al final Clonazepam con mg="0,5 mg".';
 
+/** De la lista anterior, los que nombró cuando dice que falta uno o que necesita solo esos. null si no nombra ninguno, nombra todos o pide "todos menos X". */
+function rcSoloDeAnt_(ant, charla) {
+  const t = String(charla || '');
+  if (!ant || ant.length < 2 || !t.trim()) return null;
+  if (!/(?:^|[^a-záéíóúñ])(menos|solo|s[oó]lo|[uú]nicamente|falt[oóa]|faltan|faltaba|no (estaba|estaban|hab[ií]a|ten[ií]an|me (lo |la |los )?dieron|figura|aparec[ea]|sal[ií]a|est[aá] en el sistema))(?![a-záéíóúñ])/i.test(t)) return null; // sin \b: con acento al final ("faltó") no corta
+  if (/\b(necesito|quiero|pido|preciso|p[ií]dame|haga|hagan)\b[^.!?\n]{0,25}\btodos?\b[^.!?\n]{0,10}\bmenos\b/i.test(t)) return null; // "necesito todos menos el X": es al revés
+  const pal = norm_(t).split(' ').filter(function (w) { return w.length >= 4; });
+  const sub = ant.filter(function (it) {
+    const w0 = norm_(String(it.nombre || it.droga || '')).split(' ')[0] || '';
+    if (w0.length < 4) return false;
+    return pal.some(function (w) { return w === w0 || (w0.length >= 5 && typeof medFon_ === 'function' && (medFon_(w) === medFon_(w0) || medDist_(medFon_(w), medFon_(w0), 1) <= 1)); });
+  });
+  return sub.length && sub.length < ant.length ? sub : null;
+}
 function rcPreguntaRepetir_(st) {
   const fecha = st.antTs ? ' (' + Utilities.formatDate(new Date(Number(st.antTs)), TZ, 'dd/MM') + ')' : '';
+  if (st.antSolo) return 'De lo que pidió la última vez' + fecha + ', anoté solo:\n' + (st.ant || []).map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it); }).join('\n') + '\n\n¿Sigue con la misma medicación?';
   return 'La última vez' + fecha + ' pidió:\n' + (st.ant || []).map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it); }).join('\n') + '\n\n¿Sigue con la misma medicación?';
 }
 /** La respuesta con todos los datos es una respuesta libre: la lee el modelo mayor, con la misma regla que IA_ABIERTAS (y el mismo freno por gasto). */
