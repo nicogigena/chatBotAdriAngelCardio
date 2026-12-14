@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.476';
+const BOT_VERSION = '1.9.477';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2717,7 +2717,7 @@ function toolFicha_(cat) {
         nuevo_paciente: { type: 'boolean', description: 'true si la consulta es para otra persona distinta del paciente ya identificado en este número' },
         aviso_urgencia: { type: 'boolean', description: 'true si menciona síntomas con preocupación o insistencia. El sistema agrega por su cuenta el aviso fijo con PAMI 138 y la guardia: en la respuesta NO mencionar guardia, PAMI 138 ni urgencias, solo una frase corta de empatía y seguir con lo que sigue' },
         listo: { type: 'boolean', description: 'true si ya están todos los datos obligatorios del trámite activo y tu respuesta cierra el trámite' },
-        derivar: { type: 'boolean', description: 'true SOLO si el paciente pide explícitamente hablar con una persona (Pablo, la doctora, la secretaría), está enojado, o no colabora después de dos intentos. NO derives por síntomas (para eso está aviso_urgencia), ni por recetas (las arma el sistema por este chat), ni porque falte un dato: seguí juntando datos' },
+        derivar: { type: 'boolean', description: 'true SOLO si el paciente pide explícitamente hablar con una persona (Pablo, la doctora, la secretaría), está enojado, o no colabora después de dos intentos. Querer ver o hablar con la Dra. en la consulta, o que la Dra. decida algo ("espero hablar con la doctora"), NO es derivar: seguí con lo que falta. Si derivás, no hagas ninguna pregunta en la respuesta. NO derives por síntomas (para eso está aviso_urgencia), ni por recetas (las arma el sistema por este chat), ni porque falte un dato: seguí juntando datos' },
         derivar_a: { type: 'string', enum: ['', 'Pablo', 'Natalia', 'Adriana'], description: 'a quién derivás: Pablo (turnos, otra obra social, cardiología particular, consultas generales), Natalia (recetas, órdenes, estudios, insumos, padrón de diabéticos) o Adriana (traslados e internaciones). Vacío: a quien recibe el trámite' },
         motivo: { type: 'string', description: 'solo para el equipo: por qué derivás, en pocas palabras' },
         pregunta_campo: { type: 'string', description: 'si en este mensaje preguntás un campo que tiene opciones, su nombre exacto (uno solo por mensaje). El sistema agrega las opciones como botones: no las escribas en el texto. Vacío si no' },
@@ -3513,6 +3513,17 @@ function pasoIA_(ctx) {
   // El paciente siguió escribiendo mientras la IA pensaba (la IA o Meta lentas): esta respuesta no tiene en cuenta lo nuevo. No se manda ni se anota nada de este turno:
   // el del mensaje nuevo, que espera este candado, contesta todo junto con el historial completo. Cuesta una llamada de IA, no un mensaje de más ni una respuesta vieja.
   if (turnoViejo_(ctx)) { logError_(c.wa_id, 'turno', 'rehecho', 'Siguió escribiendo mientras la IA respondía: contesta el turno siguiente, con todo junto.'); return; }
+  // Derivar y preguntar se contradicen: si la IA marca derivar y su mensaje pregunta algo, quiere seguir la charla. Antes el chat pasaba a humano con la pregunta
+  // y el bot no contestaba más (caso real, 14/12: "No, espero hablar con la doctora" en la ficha del turno; derivó con "Le aviso a la Dra. ... Mientras tanto, ¿toma alguna
+  // otra medicación?" y la paciente contestó tres veces sin respuesta). Ahora el aviso le llega igual al equipo por mail y el bot sigue. Soporte (fallas técnicas) no entra.
+  try {
+    if (r.derivar && r.derivar_a !== 'Soporte' && /\?/.test(String(r.respuesta || ''))) {
+      const destP = ['Pablo', 'Natalia', 'Adriana'].indexOf(r.derivar_a) >= 0 ? r.derivar_a : destinoActual_(c);
+      notify_(ctx, 'Pide hablar con alguien del equipo (' + destP + ')', destP, 'Motivo: ' + (r.motivo || 'la IA lo quería derivar') + '. El bot sigue con la charla: no se pasó el chat al equipo.');
+      logError_(c.wa_id, 'derivar_con_pregunta', destP, short_(String(r.motivo || '') + ' | ' + String(r.respuesta || ''), 200));
+      r.derivar = false;
+    }
+  } catch (e) { console.error('derivar con pregunta: ' + e); }
   // Aviso de urgencia fuera de lugar (Nico, 4 de diciembre): una paciente contestó "Universitario" y salió el aviso por una caída que había contado mucho antes, con
   // "Lamento que se haya caído". Y al contestar la pregunta de caídas de la ficha ("me caí dos veces, en septiembre y el mes pasado") salió otra vez. Lo que contesta a una
   // pregunta de la ficha es historia, no urgencia (salvo los síntomas de alarma de URGENCIA_RE, que tienen su propio aviso), y si lo que escribió ahora no nombra ningún síntoma, tampoco.
