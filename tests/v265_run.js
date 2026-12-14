@@ -71,7 +71,7 @@ eq(!!cacheMem.rec_vuelta, true, 'marca la vuelta de recordatorios de esta hora')
 for (const k in cacheMem) delete cacheMem[k];
 hojaChats([nada, pausa, recRec, sinResp]); ctx.__locks = 0;
 vm.runInContext('pausaFicha()', ctx);
-eq(ctx.__env, ['2: pausa_ficha', '3: recordatorio'], 'pausa y recordatorio');
+eq(ctx.__env, ['2: pausa_ficha_recordatorio_vacia', '3: recordatorio'], 'pausa y recordatorio'); // 1.9.482: el recordatorio ya no es el texto de la queja (pausa_ficha); sin datos de la ficha, el neutro
 eq(ctx.__mails, ['4: Sin respuesta hace 4 h'], 'mail de sin respuesta');
 eq([ctx.__locks, ctx.__escritos], [1, [3, 4, 5]], 'un solo candado; escribe solo esas filas');
 // 10 minutos después: ya no repite nada (y la hora de recordatorios ya pasó)
@@ -83,7 +83,7 @@ eq([ctx.__env.length, ctx.__mails.length, ctx.__locks], [0, 0, 0], 'no repite');
 for (const k in cacheMem) delete cacheMem[k];
 hojaChats([pausa, recRec]); reloj('22');
 vm.runInContext('pausaFicha()', ctx);
-eq(ctx.__env, ['2: pausa_ficha'], 'a las 22: pausa sí, recordatorio no');
+eq(ctx.__env, ['2: pausa_ficha_recordatorio_vacia'], 'a las 22: pausa sí, recordatorio no');
 // dentro de la misma hora ya hecha (caché): sin recordatorios
 for (const k in cacheMem) delete cacheMem[k];
 cacheMem.rec_vuelta = '1'; hojaChats([recRec]); reloj('11');

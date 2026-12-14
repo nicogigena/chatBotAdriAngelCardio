@@ -90,7 +90,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.481';
+const BOT_VERSION = '1.9.482';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -211,6 +211,8 @@ const TXT = {
   audio_no: 'No llegué a escuchar bien su audio. ¿Me lo puede mandar de nuevo, o escribirlo si le resulta más cómodo?',
   audio_largo: 'Su audio es muy largo y no lo llego a escuchar entero. ¿Me lo puede mandar en audios más cortos, de pocos minutos cada uno, o escribirlo si le resulta más cómodo?',
   ia_vacia: 'Disculpe, no llegué a entenderle bien. ¿Me lo puede repetir?',
+  pausa_ficha_recordatorio: 'Cuando quiera seguimos con su ficha, desde donde quedamos. Lo que ya me contestó quedó guardado.',
+  pausa_ficha_recordatorio_vacia: 'Cuando quiera seguimos con su ficha. Puede contestarme cuando le quede cómodo.',
   pausa_ficha: 'Entiendo que sean muchas preguntas, lamentablemente es necesario tener todos estos datos. Pero no se preocupe: puede seguir completando la ficha en cualquier otro momento, solo pídame que retomemos. Ya tomé los datos hasta ahora, y seguimos cuando usted desee.',
   recordatorio: 'Hola 🙂 Le quedaron algunos datos pendientes para completar su solicitud. ¿Seguimos cuando pueda?',
   seguir_antes: '¿Seguimos con lo que estábamos viendo antes?',
@@ -2131,6 +2133,24 @@ function pesoAlturaDeTexto_(c, d, cat, msgs) {
   Object.keys(o).forEach(function (k) { dt[k] = o[k]; (c._anotoCodigo = c._anotoCodigo || {})[k] = 1; });
   logError_(c.wa_id, 'peso_codigo', Object.keys(o).map(function (k) { return k + '=' + o[k]; }).join(' '), short_(u.content, 80));
 }
+/** Contestó el estado civil y la IA no lo anotó (1.9.482). Caso real (14/12): la sobrina contestó "Divorciado" a "¿Cuál es el estado civil de su tía?",
+ *  no estaba en las opciones que había dado la IA (casada, soltera, viuda o separada) y se lo volvió a preguntar. Solo si el mensaje anterior del bot
+ *  preguntaba el estado civil y la respuesta nombra uno solo, claro. Queda con la palabra que usó ("Divorciado", "En pareja"). */
+const EC_RE = /\b(casad[oa]s?|solter[oa]s?|viud[oa]s?|divorciad[oa]s?|separad[oa]s?|en pareja|concubin[oa]|juntad[oa]s?|unid[oa] de hecho|union de hecho)\b/g;
+function estadoCivilDeTexto_(c, d, cat, msgs) {
+  const t = c.tramite, dt = d[t];
+  if (!dt || !cat[t] || !cat[t].campos.some(function (f) { return f.campo === 'estado_civil'; }) || String(dt.estado_civil || '').trim()) return;
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const a = i >= 0 ? ms[i] : null, at = a && (typeof a.content === 'string' ? a.content : JSON.stringify(a.content || ''));
+  if (!at || !/estado civil|casad[oa].{0,40}(solter|viud|separad|divorciad)/i.test(at) || !us.length) return;
+  const n = norm_(us.join(' ')), m = (n.match(EC_RE) || []).map(function (x) { return x.replace(/s$/, '').replace(/^(\w+[oa])$/, '$1'); });
+  const raiz = m.map(function (x) { return x.slice(0, 5); }).filter(function (x, j, arr) { return arr.indexOf(x) === j; });
+  if (raiz.length !== 1 || /\bno\s+(es|esta|estoy|soy)?\s*(casad|solter|viud|divorciad|separad)/.test(n)) return; // dos estados o una negación: lo lee la IA
+  const v = m[0].charAt(0).toUpperCase() + m[0].slice(1);
+  dt.estado_civil = v; (c._anotoCodigo = c._anotoCodigo || {}).estado_civil = 1;
+  logError_(c.wa_id, 'estado_civil_codigo', v, short_(us.join(' '), 80));
+}
 /** Dijo quién se lo indicó y la IA no lo anotó: lo anota el código (1.9.469). Caso real (examen de charlas, E15): pidió una cama, contestó en un solo mensaje
  *  "me la indicó mi médico de cabecera" y el bot le preguntó "¿Quién le indicó la cama?" con botones 3 veces seguidas; la cama no se cerró. La red de
  *  "ya anotado" mira las preguntas con botones (pregunta_campo), pero solo frena si el dato está anotado: acá nunca se anotó.
@@ -2903,6 +2923,12 @@ function ctxCharla_(c, cat, msgs) {
   }
   if (uU0 && uU0.role === 'user' && /\b(particular(mente)?|la pago yo|lo pago yo|pagando|sin pami|por fuera de pami)\b/i.test(txt(uU0)) && !/\ben particular\b|algo particular/i.test(txt(uU0))) out.push('- Pide atención particular, fuera de PAMI (la paga la persona): eso no lo toma el asistente. No empieces un turno ni la ficha: derivá a Pablo (derivar=true, derivar_a=Pablo, motivo "consulta particular").');
   // Ya dijo en su mensaje si es primera vez o control ("tengo un turno con la doctora, es 1 vez"): no se le vuelve a preguntar
+  if (esTurno_(c.tramite) && uU0 && uU0.role === 'user' && RE_AVISO_TURNO.test(norm_(txt(uU0))) && turnoDeOtro_(norm_(txt(uU0)))) out.push('- Lo que cuenta de un turno ("' + short_(txt(uU0), 80) + '") es con otra entidad, un especialista o un estudio, NO con la Dra. Angel: no es que ya tenga turno con ella. El pedido de turno sigue: tomalo como un día u horario en que no puede y sumalo a la disponibilidad, sin preguntar por ese otro turno.');
+  try { // Recetas que no pidió (1.9.482): en la ficha de otro pedido (estudios, derivación) no se pregunta si necesita recetas, y "no necesito recetas" no se insiste
+    const dR = datos_(c) || {};
+    if (c.tramite === FICHA_T && dR._espera && dR._espera !== 'receta' && !esTurno_(dR._espera)) out.push('- El pedido es de ' + etiquetaTramite_(dR._espera) + ', no de recetas: en la medicación de la ficha preguntá solo si toma medicamentos todos los días. No preguntes si necesita recetas ni ofrezcas pedirlas.');
+    if ((msgs || []).some(function (x) { return x.role === 'user' && /\bno\s+(?:\w+\s+)?(?:necesit|quier|precis|pid)\w*\s+(?:\w+\s+)?recetas?/i.test(txt(x)); })) out.push('- Ya dijo que no necesita recetas: no se lo vuelvas a preguntar ni le ofrezcas pedirlas.');
+  } catch (e) {}
   if (c.tramite === FICHA_T && (datos_(c) || {})._turno_dado) out.push('- Avisó que ya tiene turno con la Dra. Angel y por eso está completando la ficha clínica, que es obligatoria para la consulta. No es un pedido de turno: no preguntes si ya se atendió, no hables de pedir turno ni preguntes en qué lo podés ayudar. Seguí con la próxima pregunta de la ficha.');
   if (uU0 && uU0.role === 'user' && !/^(primera_vez|control)$/.test(String(c.tramite || '')) && c.tramite !== FICHA_T) {
     const tu = norm_(txt(uU0));
@@ -3159,6 +3185,34 @@ const RE_PRIMERA_VEZ = /\b(es (la |mi )?(1|1ra|1era|primera)( vez| consulta)?|(1
 const RE_CONTROL = /\b(ya me atendi|soy paciente|ya soy paciente|me atiendo con (ella|la doctora|la dra)|es (un )?control|para control|me controla)\b/;
 const RE_AVISO_TURNO = /\b(tengo|ya tengo|me dieron|me asignaron|me sacaron|me dio|tengo dado)( un| el| mi)? turno\b|\btengo (consulta|cita) (con|el|para)\b|\bmi turno (es|con|para)\b/;
 const RE_PIDE_TURNO = /\b(quiero|quisiera|necesito|pedir|pido|sacar|solicitar|darme|conseguir|cambiar|cancelar|suspender|reprogramar|no puedo ir)\b/;
+/** "El martes 15 tengo turno en la agencia de PAMI": un turno con otra entidad, un especialista o un estudio no es un turno con la Dra. (1.9.482).
+ *  Caso real: con el control en curso, eso se tomó como "ya tiene turno" y el pedido se dejó de gestionar. Es un día en que no puede.
+ *  true si todo lo que dice de turnos es de otro lado; si nombra a la Dra. o no dice con quién, sigue como antes. t: texto normalizado. */
+const RE_TURNO_DRA = /\b(dra|doctora|angel|adriana|ustedes|ella|consultorio|de cabecera|clinica medica)\b/;
+const RE_TURNO_OTRO = /\b(agencia|pami|anses|banco|registro|renaper|dni|laboratorio|analisis|estudios?|ecograf\w*|eco|radiograf\w*|placas?|resonancia|tomograf\w*|mamograf\w*|densitometr\w*|holter|electro\w*|ergometr\w*|ecocardio\w*|doppler|hospital|clinica|sanatorio|centro|instituto|cardiolog\w*|traumatolog\w*|oculista|oftalmolog\w*|dentista|odontolog\w*|dermatolog\w*|otorrino\w*|neurolog\w*|urolog\w*|ginecolog\w*|kinesiolog\w*|kine|especialista|psiquiatr\w*|psicolog\w*|nutricionista|gastroenterolog\w*|reumatolog\w*|endocrinolog\w*|neumonolog\w*|cirujan\w*|podolog\w*|fonoaudiolog\w*|vacuna\w*|odontologo|mutual|obra social|abogad\w*|escribani\w*)\b/;
+function turnoDeOtro_(t) {
+  const partes = String(t || '').split(/[.;!?\n]+|,\s*(?=y\s)/).filter(function (x) { return RE_AVISO_TURNO.test(x); });
+  if (!partes.length) return false;
+  return partes.every(function (x) { return !RE_TURNO_DRA.test(x) && RE_TURNO_OTRO.test(x); });
+}
+const SINTOMA_RE = /dol[oi]|duel|mare|v[oó]mit|aire|respir|fiebre|golpe|sangr|presi[oó]n|empeor|desmay|pecho|hinch|palpit|n[aá]use|d[eé]bil|guardia|urgen|ca[ií]d|me ca[ií]|\bcaigo|mal\b|asust|preocup/i;
+/** Cuenta síntomas mientras pide un turno ("estoy con mareos y la presión alta"): quedan en el mail a Pablo (1.9.482). Antes dependía de que la IA los
+ *  pusiera en el motivo, y no siempre pasaba. Solo lo que escribió después del último mensaje del bot, fuera de las preguntas de salud de la ficha
+ *  (fAntes: el primer dato que faltaba antes de este turno). Las frases que nombran un síntoma, sin repetir, hasta 300 letras. */
+function sintomasTurno_(c, d, msgs, fAntes) {
+  const t = c.tramite;
+  if (!esTurno_(t) || !d[t]) return;
+  if (fAntes && fAntes.f && !/turno/i.test(String(fAntes.f.tramo || ''))) return; // contesta una pregunta de la ficha (antecedentes, caídas): eso va a la ficha
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const fr = us.join('\n').replace(/\[[^\]]*\]\s*/g, ' ').replace(/^🎤\s*/gm, '').split(/(?<=[.;!?])\s+|\n+/).map(function (x) { return x.trim(); })
+    .filter(function (x) { x = x.replace(/buenos aires/ig, ' '); return x.split(/\s+/).length >= 3 && SINTOMA_RE.test(x) && !/\b(presi[oó]n arterial|tomar(me|le)? la presi[oó]n)\b/i.test(x) || x.split(/\s+/).length >= 3 && /\b(me duele|tengo dolor|me siento|estoy con)\b/i.test(x); });
+  if (!fr.length) return;
+  const ant = String(d[t]._sintomas || ''), nuevo = fr.filter(function (x) { return norm_(ant).indexOf(norm_(x)) < 0; });
+  if (!nuevo.length) return;
+  d[t]._sintomas = short_((ant ? ant + ' / ' : '') + nuevo.join(' / '), 300);
+  logError_(c.wa_id, 'sintomas_turno', t, short_(nuevo.join(' / '), 150));
+}
 function turnoDicho_(c, msgs) {
   const u = (msgs || [])[(msgs || []).length - 1];
   if (!u || u.role !== 'user' || typeof u.content !== 'string') return;
@@ -3168,7 +3222,7 @@ function turnoDicho_(c, msgs) {
   const deLaDra = /\b(turno|consulta|doctora|dra|angel|atend)/.test(t); // "es la primera vez que uso esto" no habla de la doctora
   if (deLaDra && !String(id.atendido_dra || '').trim() && RE_PRIMERA_VEZ.test(t)) { id.atendido_dra = 'no (' + hoy + ')'; cambio = true; }
   else if (deLaDra && !String(id.atendido_dra || '').trim() && RE_CONTROL.test(t)) { id.atendido_dra = 'si (' + hoy + ')'; cambio = true; }
-  if (RE_AVISO_TURNO.test(t) && !RE_PIDE_TURNO.test(t)) { d._turno_dado = short_(String(u.content).replace(/\s+/g, ' '), 200); d._turno_dado_ses = String(c.sesion_ts || '1'); cambio = true; }
+  if (RE_AVISO_TURNO.test(t) && !RE_PIDE_TURNO.test(t) && !turnoDeOtro_(t)) { d._turno_dado = short_(String(u.content).replace(/\s+/g, ' '), 200); d._turno_dado_ses = String(c.sesion_ts || '1'); cambio = true; }
   if (cambio) { c.datos = JSON.stringify(d); delete c._datos; }
 }
 
@@ -3197,7 +3251,7 @@ function avisoTurno_(ctx, cat, msgs) {
   const u = (msgs || []).filter(function (x) { return x.role === 'user'; }).slice(-4).map(txt).join(' \n ');
   const t = norm_(u);
   const marcado = d._turno_dado_ses === ses; // avisó antes de terminar de identificarse
-  const aviso = marcado || RE_AVISO_TURNO.test(t);
+  const aviso = marcado || (RE_AVISO_TURNO.test(t) && !turnoDeOtro_(t));
   const pide = !marcado && RE_PIDE_TURNO.test(t);
   if (!aviso || pide) return false;
   d._aviso_turno = ses;
@@ -3228,6 +3282,7 @@ function avisoTurnoEnCurso_(ctx, cat, msgs) {
   // el aviso y la IA preguntaba "¿qué especialidad necesita?" con las derivaciones ya mandadas (caso real, 7 de diciembre)
   const pide = u.split(/[\n.!?;]+/).some(function (x) { const y = norm_(x); return RE_PIDE_TURNO.test(y) && !/\b(otr[oa]s?|demas|resto|especialistas?)\b/.test(y); });
   if (!RE_AVISO_TURNO.test(n) || pide) return false;
+  if (turnoDeOtro_(n)) { logError_(c.wa_id, 'turno_de_otro', t, short_(u, 200)); return false; } // un turno en otro lado: el pedido sigue (la charla lo toma como un día que no puede)
   d._aviso_turno = ses; d._turno_dado = short_(u.replace(/\s+/g, ' '), 200);
   delete d[t];
   c.tramite = '';
@@ -3574,7 +3629,7 @@ function pasoIA_(ctx) {
       const uU0 = msgs.filter(function (x) { return x.role === 'user'; }).pop(), tU0 = uU0 && typeof uU0.content === 'string' ? uU0.content : '';
       const cF0 = cat[FICHA_T] || (cat.primera_vez ? { campos: cat.primera_vez.campos.filter(function (f) { return !/turno/i.test(f.tramo); }) } : null);
       const deFicha = !!(fAntes && cF0 && cF0.campos.some(function (f) { return f.campo === fAntes.f.campo; }));
-      const sinSintoma = !/dol[oi]|duel|mare|v[oó]mit|aire|respir|fiebre|golpe|sangr|presi[oó]n|empeor|desmay|pecho|hinch|palpit|n[aá]use|d[eé]bil|guardia|urgen|ca[ií]d|me ca[ií]|\bcaigo|mal\b|asust|preocup/i.test(tU0);
+      const sinSintoma = !SINTOMA_RE.test(tU0);
       if ((deFicha && !URGENCIA_RE.test(tU0)) || sinSintoma) {
         r.aviso_urgencia = false;
         logError_(c.wa_id, 'urgencia_ignorada', deFicha ? 'respuesta de la ficha (' + fAntes.f.campo + ')' : 'sin síntomas en lo que escribió', short_(tU0, 150));
@@ -3730,6 +3785,7 @@ function pasoIA_(ctx) {
       r.tramite = ''; r.listo = false; r.respuesta = txt_('cortesia_respuesta');
     }
   } catch (e) { console.error('trámite sin pedido: ' + e); }
+  try { recetaSinPedido_(c, d, r, msgs); } catch (e) { console.error('receta sin pedido: ' + e); }
   try { colaPedidos_(c, d, cat, r); } catch (e) { console.error('cola de pedidos: ' + e); }
   // Cambio de trámite: el anterior queda guardado como pendiente si quedó a medias
   const nuevoT = String(r.tramite || '').trim();
@@ -3780,6 +3836,8 @@ function pasoIA_(ctx) {
   try { if (alimVegetariano_(cat, d, c.tramite, r, msgs)) logError_(c.wa_id, 'alim_vegetariano', '', ''); } catch (e) { console.error('vegetariano: ' + e); }
   mergeDatos_(cat, d, c.tramite, r.datos || {});
   try { pesoAlturaDeTexto_(c, d, cat, msgs); } catch (e) { console.error('peso y altura: ' + e); }
+  try { sintomasTurno_(c, d, msgs, fAntes); } catch (e) { console.error('sintomas del turno: ' + e); }
+  try { estadoCivilDeTexto_(c, d, cat, msgs); } catch (e) { console.error('estado civil: ' + e); }
   try { indicadoPorDeTexto_(c, d, cat, msgs); } catch (e) { console.error('indicado por: ' + e); }
   try { recetaDeMedicacion_(c, d, cat, msgs); } catch (e) { console.error('receta de la medicacion: ' + e); }
   // Turnos presenciales en pausa: eligió presencial (o esperar). Si ya no queda nada antes del turno (en primera vez, la ficha), se cierra sin mail
@@ -4070,6 +4128,7 @@ function pasoIA_(ctx) {
       const dT = (datos_(c)[c.tramite]) || {};
       const hit = cat[c.tramite].campos.filter(function (f) { return f.campo.length >= 6 && String(dT[f.campo] || '').trim() && new RegExp('\\b' + norm_(f.campo.replace(/_/g, ' ')) + '\\b').test(preg); })[0];
       if (hit) pc = hit.campo;
+      else if (/casad[oa].{0,40}(solter|viud|separad|divorciad)/.test(preg) && String(dT.estado_civil || '').trim()) pc = 'estado_civil'; // "¿Su tía está casada, soltera, viuda o separada?" sin decir "estado civil"
       // "¿Me indica para qué la necesita? Ya me dijo que es por dolor de oído": se pregunta y se contesta sola; es el dato que anotó en este turno
       else if (/\bya me (dijo|coment[oó]|indic[oó]|cont[oó])\b/i.test(String(respuesta).split(/\|\|?/).pop()) && r.datos) pc = Object.keys(r.datos).filter(function (k) { return String(dT[k] || '').trim() && cat[c.tramite].campos.some(function (f) { return f.campo === k; }); })[0] || '';
     }
@@ -4763,6 +4822,25 @@ function recetaDeMedicacion_(c, d, cat, msgs) {
   if (enMed && !nombres && its.length) d.primera_vez.medicacion = its.map(function (x) { return [rcNom_(x), x.mg].filter(String).join(' '); }).join(', ') + ' (necesita recetas)';
   logError_(c.wa_id, 'pedido_en_ficha', 'receta', 'medicacion: ' + short_(med) + (its.length > nAntes ? ' | remedios guardados: ' + (its.length - nAntes) : '') + (enMed ? '' : ' | por el texto'));
 }
+/** La IA abre o encola una receta que el paciente no pidió (1.9.482). Caso real: pidió órdenes de estudios, en la ficha contestó que toma
+ *  medicación y la IA arrancó una receta; dijo "no necesito recetas" y se lo volvió a ofrecer. Con otro pedido en curso, la receta se abre solo si lo que
+ *  escribió después del último mensaje del bot habla de recetas o remedios (sin "no necesito"), o contesta que sí a una pregunta del bot sobre recetas. */
+const RC_NO_PIDE_RE = /\bno\s+(?:\w+\s+)?(?:necesit|quier|precis|pid)\w*\s+(?:\w+\s+)?recetas?|\bno,?\s+(?:por ahora|gracias|ninguna)\b/i;
+function recetaSinPedido_(c, d, r, msgs) {
+  const ped = Array.isArray(r.pedidos) ? r.pedidos.map(String) : [];
+  if (!(r.tramite === 'receta' || ped.indexOf('receta') >= 0) || !c.tramite || c.tramite === 'receta' || d._espera === 'receta' || pendientesList_(c).indexOf('receta') >= 0) return;
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const u = us.join('\n'), a = i >= 0 && typeof ms[i].content === 'string' ? ms[i].content : '';
+  const nombra = /receta|remedio|medicamento|pastilla|caja/i.test(u) && !RC_NO_PIDE_RE.test(u);
+  const siARecetas = /receta/i.test(a) && /^\s*(s[ií]|claro|dale|por favor|necesito|bueno)(?![a-záéíóúñ])/i.test(u) && !RC_NO_PIDE_RE.test(u);
+  if (nombra || siARecetas) return;
+  if (r.tramite === 'receta') r.tramite = '';
+  if (Array.isArray(r.pedidos)) r.pedidos = r.pedidos.filter(function (x) { return String(x) !== 'receta'; });
+  const fr = String(r.respuesta || '').split(/(?<=[.!?])\s+/), sin = fr.filter(function (x) { return !/receta/i.test(x); });
+  if (sin.join(' ').trim() && sin.length < fr.length) r.respuesta = sin.join(' ');
+  logError_(c.wa_id, 'receta_sin_pedido', c.tramite, short_(u, 150));
+}
 /** Los remedios guardados al pedir la receta que siguen valiendo (menos de 48 h). Los vencidos se borran. */
 function recetaPedida_(c) {
   const d = datos_(c), p = d._receta_pedida;
@@ -5152,13 +5230,13 @@ function rcNom_(it) {
 function rcTexto_(it) {
   const pas = RC_PASTILLA.test(it.forma || '');
   const p = [rcNom_(it), it.mg && it.mg !== 'no sabe' && it.mg !== 'única' ? it.mg : '', it.forma && it.forma !== 'no sabe' ? it.forma : '', it.x_caja && it.x_caja !== 'no sabe' ? (pas ? 'x' + String(it.x_caja).replace(/^x/i, '') : it.x_caja) : ''].filter(String).join(' ');
-  const det = [];
-  if (it.frecuencia) det.push('1 por receta (' + it.frecuencia + ')');
+  const det = [], frec = it.frecuencia || rcFrecLarga_(it.por_dia) || rcFrecLarga_(it.cajas);
+  if (frec) det.push('1 por receta (' + frec + ')');
   else if (rcDemanda_(it) && !(rcCajasDichas_(it) && !it.cajas_auto)) det.push('a demanda'); // de venta libre y "solo si tengo malestar": sin cajas por mes, decide Natalia
   else if (it.cajas && it.cajas !== 'no sabe') det.push(it.cajas + ' ' + rcUnidad_(it, it.cajas) + ' por mes');
   else if (pas && rcPorDiaNum_(it.por_dia)) det.push(Math.ceil(rcPorDiaNum_(it.por_dia) * 30) + ' comprimidos por mes'); // no sabe cuántas trae la caja: con la dosis alcanza
   let s = p + (det.length ? ', ' + det.join(', ') : '');
-  if (it.por_dia && it.por_dia !== 'no sabe') s += ' (' + it.por_dia + (/^\s*(\d+([.,]\d+)?|una|uno|dos|tres|cuatro|media)\s*$/i.test(it.por_dia) ? ' por día' : '') + ')'; // "1" -> "1 por día"; "una a la mañana" queda como lo dijo
+  if (it.por_dia && it.por_dia !== 'no sabe' && !(frec && norm_(it.por_dia).indexOf(norm_(frec)) >= 0)) s += ' (' + it.por_dia + (/^\s*(\d+([.,]\d+)?|una|uno|dos|tres|cuatro|media)\s*$/i.test(it.por_dia) ? ' por día' : '') + ')'; // "1" -> "1 por día"; "una a la mañana" queda como lo dijo
   return s;
 }
 /** Presentaciones comunes (la más habitual y baja) para que los ejemplos de las preguntas sean realistas: "Clonazepam 0,5 mg", no "Amlodipina 10 mg" para todo.
@@ -5272,16 +5350,22 @@ function rcPorDiaNum_(t) {
   // fracciones y decimales: se suman aparte (norm_ les borra la barra y la coma)
   raw = raw.replace(/(\d+)\s*\/\s*(\d+)/g, function (m, x, y) { if (Number(y) > 0 && Number(x) < Number(y)) { extra += Number(x) / Number(y); return ' '; } return m; });
   raw = raw.replace(/\d+[.,]\d+/g, function (m) { extra += Number(m.replace(',', '.')); return ' '; });
+  // "3 cuartos", "tres cuartos", "un cuarto", "dos medios", "un tercio" (1.9.482). Caso real: "3 cuartos a la noche" se leyó 3 por día y salieron 3 cajas por mes
+  const NUMW = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6 };
+  raw = norm_(raw).replace(/\b(\d+|un|una|uno|dos|tres|cuatro|cinco|seis)\s+(cuartos?|medios?|tercios?)\b/g, function (m, x, y) { const k = /^\d+$/.test(x) ? Number(x) : NUMW[x]; extra += k / (/^cuart/.test(y) ? 4 : /^medi/.test(y) ? 2 : 3); return ' '; });
   let s = norm_(raw), factor = 1;
   // por mes o por semana: se pasa a por día
   const mes = s.match(/(\d+)\s*(?:comprimidos?|pastillas?|capsulas?)?\s*(?:al mes|por mes|mensuales?|en el mes)\b/);
   if (mes) { const v = Number(mes[1]) / 30; return v > 0 && v <= 12 ? Math.round(v * 100) / 100 : ''; }
   const sem = s.match(/(\d+)\s*(?:comprimidos?|pastillas?|capsulas?)?\s*(?:por semana|a la semana|semanales?|en la semana)\b/);
   if (sem) { const v = Number(sem[1]) / 7; return v > 0 && v <= 12 ? Math.round(v * 100) / 100 : ''; }
+  // "una ampolla cada tres meses", "una cada 2 semanas", "una vez por año": se pasa a por día (1/(30 x N)). Lo que sale menos de 1 por mes lo maneja la frecuencia (rcFrecLarga_)
+  const cadaL = s.match(/\bcada (\d+|un|una|dos|tres|cuatro|cinco|seis|doce)?\s*(mes(?:es)?|semanas?|anos?)\b|\b(?:por|al|a la) (mes|ano|semana)\b/);
+  if (cadaL) { const k = cadaL[1] ? (/^\d+$/.test(cadaL[1]) ? Number(cadaL[1]) : NUMW[cadaL[1]] || ({ doce: 12 })[cadaL[1]]) : 1, u = cadaL[2] || cadaL[3]; if (k > 0) factor = 1 / ((/^mes/.test(u) ? 30 : /^semana/.test(u) ? 7 : 365) * k); s = s.replace(cadaL[0], ' '); }
   if (/dia por medio|un dia si y otro no|dias alternos/.test(s)) { factor = 0.5; s = s.replace(/dia por medio|un dia si y otro no|dias alternos/g, ' '); }
   const cadaD = s.match(/cada (\d+|dos|tres|cuatro) dias\b/);
   if (cadaD) { const k = { dos: 2, tres: 3, cuatro: 4 }[cadaD[1]] || Number(cadaD[1]); if (k > 0) factor = 1 / k; s = s.replace(cadaD[0], ' '); }
-  const r = function (v) { if (!v && factor < 1) v = 1; v = v * factor; return v > 0 && v <= 12 ? Math.round(v * 100) / 100 : ''; };
+  const r = function (v) { if (!v && factor < 1) v = 1; v = v * factor; return v > 0 && v <= 12 ? (v < 0.1 ? Math.round(v * 10000) / 10000 : Math.round(v * 100) / 100) : ''; };
   const cada = s.match(/cada (\d+)\s*(h|hs|horas)\b/);
   if (cada) { const k = extra || Number(rcNumero_(s.replace(cada[0], ''))) || 1; return r(k * 24 / Number(cada[1])); }
   const W = { un: 1, una: 1, uno: 1, otra: 1, otro: 1, media: 0.5, medio: 0.5, dos: 2, tres: 3, cuatro: 4 };
@@ -5348,6 +5432,7 @@ function rcDemandaTexto_(cola, texto) {
 /** ¿Dijo cuántas cajas (frascos, pomos) usa por mes? Un número, no "no sabe". */
 function rcCajasDichas_(it) { return /\d/.test(String(it.cajas || '')); }
 function rcFaltas_(it) {
+  rcFrecDeItem_(it);
   const f = it.sugerido ? ['nombre'] : [];
   if (!it.foto) f.push('foto');
   // Ya dijo cuántas cajas usa por mes ("de todos 1 caja por mes"): no se pregunta cuántas toma por día ni cuántas trae la caja (eran solo para calcular las cajas)
@@ -5888,12 +5973,25 @@ function rcPreguntaCorta_(st, faltas, pedirDias) {
 /** "Una aplicación cada 6 meses" (Prolia), "una ampolla cada 15 días": no se usa por mes. Queda la frecuencia dicha y 1 unidad por receta,
  *  y no se repregunta "cuántas unidades usa por mes" (caso Graciela). Con un solo remedio pendiente, o nombrándolo. */
 const RC_FREC_RE = /((?:\d+|una?|dos|tres)\s+(?:aplicaci[oó]n(?:es)?|inyecci[oó]n(?:es)?|ampollas?|dosis|vez|veces|jeringas?|unidad(?:es)?)\s+)?cada\s+(\d+|una?|dos|tres|cuatro|seis|doce|quince)\s+(mes(?:es)?|semanas?|d[ií]as|a[nñ]os?)/i;
-function rcFrecuencia_(cola, texto) {
+/** La frecuencia dicha si es de menos de una vez por mes ("una ampolla cada tres meses", "cada 6 meses"); '' si no. */
+function rcFrecLarga_(texto) {
   const m = String(texto || '').match(RC_FREC_RE);
-  if (!m) return;
+  if (!m) return '';
   const n = /^\d+$/.test(m[2]) ? Number(m[2]) : ({ un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, seis: 6, doce: 12, quince: 15 })[norm_(m[2])] || 1;
   const largo = /^mes/i.test(m[3]) ? n >= 2 : /^a/i.test(m[3]) ? true : /^semana/i.test(m[3]) ? n >= 5 : n >= 35;
-  if (!largo) return; // "cada 8 horas", "cada 2 semanas": eso es por día o por mes y lo lee la IA
+  return largo ? m[0].trim() : ''; // "cada 8 horas", "cada 2 semanas": eso es por día o por mes y lo lee la IA
+}
+/** La dosis o las cajas que anotó la IA dicen "cada tres meses" (1.9.482): va como frecuencia, 1 por receta, y no "1 frasco por mes". Caso real: "una ampolla
+ *  cada tres meses" a la pregunta de cuántos frascos usa por mes; la IA anotó 1 y la solicitud salió "1 frasco por mes". */
+function rcFrecDeItem_(it) {
+  if (!it || it.frecuencia) return;
+  const f = rcFrecLarga_(it.por_dia) || rcFrecLarga_(it.cajas);
+  if (!f) return;
+  it.frecuencia = f; it.cajas = '1'; delete it.cajas_auto;
+}
+function rcFrecuencia_(cola, texto) {
+  const m = String(texto || '').match(RC_FREC_RE);
+  if (!m || !rcFrecLarga_(texto)) return;
   const tn = norm_(texto);
   const pend = cola.filter(function (it) { return !String(it.cajas || '').trim() || it.cajas === 'no sabe'; });
   const nombrado = pend.filter(function (it) { return norm_(it.droga).split(/[^a-z0-9]+/).some(function (w) { return w.length >= 4 && tn.indexOf(w) >= 0; }); });
@@ -7102,6 +7200,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
     const turno = turnoDatos_(c, t, d, id, val); // primera vez y control: todo lo que Pablo carga para dar el turno, sin escribirle al paciente
     const enTurno = turno ? { modalidad: 1, disponibilidad: 1 } : {};
     const lineas = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim() && !enTurno[f.campo]; }).map(function (f) { return '- ' + (TITULO_MAIL[f.campo] || f.campo.replace(/_/g, ' ')).toLowerCase() + ': ' + val[f.campo]; });
+    if (esTurno_(t) && String(val._sintomas || '').trim()) lineas.push('- contó: ' + val._sintomas); // síntomas que contó al pedir el turno (sintomasTurno_)
     if (t === 'primera_vez') lineas.push('- ficha clínica: ' + (/^si/i.test(String(id.ficha_clinica || '')) ? 'completa (en la hoja Fichas)' : 'incompleta'));
     const extrasR = c._soloArmar && t !== 'primera_vez' ? Object.keys(val).filter(function (k) { return !/^(solicitud|fecha_limite)$/.test(k) && k.charAt(0) !== '_' && String(val[k] || '').trim() && !cat[t].campos.some(function (f) { return f.campo === k; }); }) : []; // reenvío armado con la fila: también las columnas que no están en la hoja Trámites
     extrasR.forEach(function (k) { lineas.push('- ' + k.replace(/_/g, ' ') + ': ' + val[k]); });
@@ -7846,7 +7945,11 @@ function pausaChat_(c, row, sh, now, soloMirar) {
   // Con la ficha completa solo falta el turno: "puede seguir completando la ficha" no tenía sentido (caso real, después de la pregunta de la modalidad)
   try { const catP = catalogo_(), fF = catP.primera_vez ? faltantes_(catP, datos_(c), 'primera_vez')[0] : null; if (catP.primera_vez && (!fF || /turno/i.test(String(fF.f.tramo || '')))) return false; } catch (e) {}
   if (soloMirar) return true;
-  if (!botText_({ c: c, row: row, sh: sh }, txt_('pausa_ficha'))) return true;
+  // Antes mandaba pausa_ficha, que es la respuesta a una queja ("Entiendo que sean muchas preguntas... Ya tomé los datos hasta ahora"): salía sin que
+  // nadie se hubiera quejado y aunque no hubiera ningún dato (caso real, 11/12 10:26). Ahora un recordatorio neutro, y "quedó guardado" solo si hay algo (1.9.482)
+  let hay = false;
+  try { const catQ = catalogo_(), dQ = datos_(c), pv = dQ.primera_vez || {}; hay = (catQ.primera_vez ? catQ.primera_vez.campos : []).some(function (f) { return !/turno/i.test(String(f.tramo || '')) && String(pv[f.campo] == null ? '' : pv[f.campo]).trim(); }); } catch (e) {}
+  if (!botText_({ c: c, row: row, sh: sh }, txt_(hay ? 'pausa_ficha_recordatorio' : 'pausa_ficha_recordatorio_vacia'))) return true;
   c.recordatorio_ts = now;
   writeChat_(sh, row, c);
   return true;

@@ -25,6 +25,8 @@ afiliado_foto_ok,"Le dejo abajo el número de afiliado que leí en la foto. Si e
 verif_fuera,"Ese número de afiliado no figura en nuestro padrón. ¿Es correcto? Si está bien así, escríbame ""está bien"" y seguimos. Si no, mándemelo de nuevo."
 verif_nombre,"El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame ""está bien"" y seguimos."
 pausa_ficha,"Entiendo que sean muchas preguntas, lamentablemente es necesario tener todos estos datos. Pero no se preocupe: puede seguir completando la ficha en cualquier otro momento, solo pídame que retomemos. Ya tomé los datos hasta ahora, y seguimos cuando usted desee."
+pausa_ficha_recordatorio,"Cuando quiera seguimos con su ficha, desde donde quedamos. Lo que ya me contestó quedó guardado."
+pausa_ficha_recordatorio_vacia,"Cuando quiera seguimos con su ficha. Puede contestarme cuando le quede cómodo."
 junto_insumos,"Para ir más rápido, puede contarme todo junto en un solo mensaje, escrito o por audio:
 - Tipo y talle (por ejemplo, elastizado grande)
 - Dirección de entrega
