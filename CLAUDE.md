@@ -208,6 +208,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
 - **`cortesiaSinRespuesta_`:** al "gracias" u "ok" final no se contesta con texto, se reacciona con 👍 (`REACCION_CORTESIA`). Hay reglas finas:
   - **Un "si" cuenta como cortesía solo si el último mensaje del bot no tenía "?"**, porque si no, "si" es una respuesta.
   - **La encuesta sale igual,** sea quien sea el que mandó el último mensaje.
+  - **Agradecer lo que se mandó y los saludos de fin de año también son cortesía (desde la 1.9.472):** "Gracias por el envío", "gracias por las recetas", "Y muy felices fiestas" (palabras sumadas a `CORTESIA_PAL`). Y sin trámite en curso, si la IA quiere abrir un pedido con un mensaje que solo agradece, no se abre: sale `cortesia_respuesta` (Textos) y queda `tramite_sin_pedido` en Errores. Caso real (13/12): Natalia mandó la plantilla de recetas por 3 meses, la paciente agradeció y deseó felices fiestas, y la IA abrió una receta nueva con la lista de la vez anterior.
 - **En el hub:** se reacciona a un mensaje con ☺, y hay un aviso en gris que recuerda reaccionar cuando alcanza.
 - **La plantilla `gestion_lista`** para "ya está hecho" pasadas las 24 h.
 - **El aviso de la ficha va con la primera pregunta (desde la 1.9.428):** al empezar un pedido que necesita ficha, el aviso (`ficha_previa*`) queda en `ctx._previo` y `botText_`, `botButtons_` y `botLista_` lo pegan adelante del próximo mensaje (`previoJuntar_`, hasta `PARTIR_BOTONES` letras). Antes eran dos mensajes seguidos. Si el turno no manda nada más, sale solo (`previoSuelto_`).

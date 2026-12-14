@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.471';
+const BOT_VERSION = '1.9.472';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -128,6 +128,7 @@ const TXT = {
   ficha_previa_parcial: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa. Ya tenemos parte, así que después solo le pregunto lo que falta.',
   receta_pendiente_corta: 'Cuando pueda, contésteme lo que le pregunté arriba sobre los remedios, así le mando la solicitud a Natalia.',
   receta_frustrada: 'Disculpe las vueltas. Le paso todo a Natalia, que le escribe por este chat para terminar su receta.',
+  cortesia_respuesta: 'De nada, cualquier cosa me escribe por acá.', // 1.9.472: un agradecimiento que la IA quiso tomar como pedido nuevo
   frustrada_deriva: 'Disculpe las vueltas. Le paso todo a {QUIEN}, que le escribe por este chat.',
   soy_asistente: 'Le escribe el asistente automático del consultorio, y el equipo lee todo lo que usted manda.',
   receta_incompleta: 'Le paso lo que tengo a Natalia. Ella le va a escribir por este chat para completar lo que falta de la receta.',
@@ -3258,7 +3259,9 @@ function sexoPorIA_(wa, msgs, nombre) {
 const CORTESIA_CLAVE = /^(gracias+|grs|grax|ok+|oka|okey|okay|oki|dale|perfecto|perfecta|genial|excelente|barbaro|barbara|joya|listo|lista|entendido|entendida|entendi|entiendo|comprendo|comprendido|comprendida|recibido|recibida|igualmente|saludos|bendiciones|bendiga|amen|chau|chao|adios|besos|abrazo|abrazos|agradezco|agradecemos|agradecida|agradecido|agradecidisima|agradecidisimo|ordenes|acuerdo|vale|claro|anotado|anotada)$/;
 const CORTESIA_PAL = ('muchas muchisimas mil muy mucho un una el la lo los las le les a al de del y e que no tenga tengas tengan buen buena buenas buenos bueno buenisimo buenisima bien dia dias tarde tardes noche noches ' +
   'fin semana finde usted ustedes vos todo todos todas tan amable amables atenta atento atentos atentas querida querido doctora doctor dra dr doc adri adriana angel pablo natalia nati chicos chicas equipo senora sra ' +
-  'por su sus ayuda atencion paciencia siempre nuevamente dios gran me nos quedo quedamos espero esperamos aguardo aguardamos hasta luego pronto vemos hablamos nada placer carinos beso perfectamente ya mas').split(' ');
+  'por su sus ayuda atencion paciencia siempre nuevamente dios gran me nos quedo quedamos espero esperamos aguardo aguardamos hasta luego pronto vemos hablamos nada placer carinos beso perfectamente ya mas ' +
+  // 1.9.472: lo que se agradece y los saludos de fin de año ("Gracias por el envío", "Y muy felices fiestas": se contestaban con IA y abrieron una receta)
+  'envio envios aviso mensaje informacion info respuesta receta recetas tambien igual para con felices feliz fiestas navidad año ano nuevo prospero prospera pascuas familia salud').split(' ');
 const CORTESIA_EMOJI = /^[\s.,!¡👍🙏😊🙂😀😃😁☺❤♥💕💖💗👌👏🤗😘🥰😍💐🌹🌸✨🙌✌🤝🏻🏼🏽🏾🏿\ufe0f\u200d]+$/u;
 /** ¿Se deja sin contestar? El último mensaje (o los últimos, juntos) solo agradece o saluda, no hay nada a medias y:
  *  el trámite ya se cerró, o el último mensaje del bot (o del equipo) no preguntaba nada (contestó una consulta suelta o ya se despidió).
@@ -3641,6 +3644,14 @@ function pasoIA_(ctx) {
     else { console.error('nuevo_paciente ignorado en ' + c.wa_id + ': el mensaje no dice que sea para otra persona'); r.nuevo_paciente = false; }
   }
 
+  try { // Sin trámite en curso, un mensaje que solo agradece o saluda no abre un pedido (1.9.472). Caso real (13/12): Natalia mandó "Ya se emitieron
+    // sus recetas por 3 meses", la paciente contestó "Gracias por el envío" y "Felices fiestas", y la IA abrió una receta nueva con la lista de la vez anterior.
+    const uC = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop();
+    if (!c.tramite && String(r.tramite || '').trim() && !r.derivar && uC && soloCortesia_(uC.content)) {
+      logError_(c.wa_id, 'tramite_sin_pedido', String(r.tramite), short_(uC.content, 200));
+      r.tramite = ''; r.listo = false; r.respuesta = txt_('cortesia_respuesta');
+    }
+  } catch (e) { console.error('trámite sin pedido: ' + e); }
   try { colaPedidos_(c, d, cat, r); } catch (e) { console.error('cola de pedidos: ' + e); }
   // Cambio de trámite: el anterior queda guardado como pendiente si quedó a medias
   const nuevoT = String(r.tramite || '').trim();
