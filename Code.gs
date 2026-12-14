@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.475';
+const BOT_VERSION = '1.9.476';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1787,7 +1787,8 @@ function seguirPedidoRespuesta_(ctx, p) {
  * Mientras las recetas por chat están a prueba: si el paciente se frustra en medio de una receta, el bot le ofrece pasarlo con una persona
  * ("Sí, con una persona" / "No, sigamos"). Una vez por día por chat. FRUSTRACION=no lo apaga; FRUSTRACION=todo lo usa en cualquier trámite.
  */
-const FRUSTRA_RE = /no (me )?(entend[eé]s|entiende(s|n)?|entendiste|entendi[oó])|no entiendo nada|no te entiendo|ya (te|le|lo) (dije|expliqu[eé]|mand[eé]|puse|escrib[ií])|otra vez (lo mismo|me pregunt|me ped)|cu[aá]ntas veces|me (estoy|est[aá]s) (volviendo loc|cansando|enojando)|me cans[eé]|estoy (cansad|harta|harto|podrid|re ?podrid)|qu[eé] (complicado|dif[ií]cil|lío|lio)|es (muy )?(complicado|dif[ií]cil)|no funciona|no sirve|esto es un desastre|no puedo m[aá]s|ya no s[eé] (qu[eé]|c[oó]mo)|basta|ufa|uff+|por favor (ya|basta)|quiero hablar con (una persona|alguien|un humano|natalia|pablo)|hablar con (una persona|un humano|alguien de verdad)|una persona (real|de verdad)|sos (un )?robot|me tiene(s)? (cansad|harta|harto)/i;
+// 1.9.476: "basta", "ufa" y "uff" como palabras enteras. Caso real (14/12): "estoy con bastantes dolores" contaba como queja y le ofreció una persona
+const FRUSTRA_RE = /no (me )?(entend[eé]s|entiende(s|n)?|entendiste|entendi[oó])|no entiendo nada|no te entiendo|ya (te|le|lo) (dije|expliqu[eé]|mand[eé]|puse|escrib[ií])|otra vez (lo mismo|me pregunt|me ped)|cu[aá]ntas veces|me (estoy|est[aá]s) (volviendo loc|cansando|enojando)|me cans[eé]|estoy (cansad|harta|harto|podrid|re ?podrid)|qu[eé] (complicado|dif[ií]cil|lío|lio)|es (muy )?(complicado|dif[ií]cil)|no funciona|no sirve|esto es un desastre|no puedo m[aá]s|ya no s[eé] (qu[eé]|c[oó]mo)|\bbasta\b|\bufa\b|\buff+\b|por favor (ya|basta)|quiero hablar con (una persona|alguien|un humano|natalia|pablo)|hablar con (una persona|un humano|alguien de verdad)|una persona (real|de verdad)|sos (un )?robot|me tiene(s)? (cansad|harta|harto)/i;
 function frustracionModo_() { const v = String(prop_('FRUSTRACION') || '').toLowerCase(); return /^no/.test(v) ? 'no' : /^todo/.test(v) ? 'todo' : 'receta'; }
 function frustracionAplica_(c) {
   const m = frustracionModo_();
@@ -9690,6 +9691,9 @@ function hubInstruccionEnviar(wa, instr, tramite, texto) {
     d._instr = { t: instr, ts: Date.now(), tr: tr, quien: hubQuien_() };
     const anoto = instrDatos_(d, contexto, tr);
     if (anoto) logError_(c.wa_id, 'instruccion_dato', anoto, short_(contexto, 200));
+    // Los remedios que escribe el equipo ("flocur rapid, ya se atendió...") quedan como lo pedido (1.9.476): la receta arranca con "Anoté: …". Caso real
+    // (14/12): el bot propuso el Flocur Rapid, el paciente dijo "Sí por favor" y después le pidió "mándeme todo junto: fotos de las cajas…"
+    if (tr === 'receta') { try { recetaPedidaGuardar_(c, d, contexto); if (d._receta_pedida) logError_(c.wa_id, 'instruccion_dato', 'receta_pedida', (d._receta_pedida.items || []).map(rcNom_).join(', ')); } catch (e) { console.error('instrucción receta: ' + e); } }
     if (tr) {
       if (!c.tramite) c.tramite = tr;
       else if (c.tramite !== tr) { const pend = pendientesList_(c).filter(function (x) { return x !== tr; }); pend.unshift(c.tramite); c.pendientes = JSON.stringify(pend); c.tramite = tr; } // lo que estaba en curso queda pendiente
