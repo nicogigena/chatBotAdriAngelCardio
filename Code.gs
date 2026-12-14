@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.477';
+const BOT_VERSION = '1.9.478';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2011,6 +2011,10 @@ function mergeDatos_(cat, d, tramite, nuevos) {
     else {
       const posibles = Object.keys(cat).filter(en);
       if (posibles.length === 1) destino = posibles[0];
+      // Peso, estado civil, dirección... están en primera_vez y en la ficha (el peso, también en pañales y otras órdenes): si el trámite en curso no lo tiene,
+      // va a la ficha. Antes no iba a ningún lado y se perdía (caso real, 14/12: el turno pasó a control porque ya se había atendido, completó la ficha y no
+      // quedó anotado ningún dato).
+      else if (tramite && posibles.indexOf(FICHA_T) >= 0) destino = FICHA_T; // sin trámite sigue descartado (puede ser de cualquier pedido)
     }
     if (!destino) return;
     d[destino] = d[destino] || {};
@@ -2210,7 +2214,7 @@ function fechaNorm_(v) {
   let m = t.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
   if (m) return armar(m[3], m[2], m[1]);
   m = t.match(/^(\d{1,2})[-\/. ](\d{1,2})[-\/. ](\d{2}|\d{4}|0\d{4})$/);
-  if (m) return armar(m[1], m[2], m[3]);
+  if (m) return Number(m[2]) > 12 && Number(m[1]) <= 12 ? armar(m[2], m[1], m[3]) : armar(m[1], m[2], m[3]); // "08/15/1947" (mes primero): el 15 no puede ser el mes
   const dig = t.replace(/[\/\-. ]/g, '');
   if (/^\d{8}$/.test(dig) && /^[\d\/\-. ]+$/.test(t)) return armar(dig.slice(0, 2), dig.slice(2, 4), dig.slice(4)); // "09041955", "15/021/960"
   // "3 de mayo de 1955", "4 de julio del 47", "18s septiembre 1945"
@@ -3721,7 +3725,7 @@ function pasoIA_(ctx) {
     if (r.datos && String(r.datos.modalidad || '').trim() && (c.tramite === 'primera_vez' || c.tramite === 'control') && !String(((d[c.tramite] || {}).modalidad) || '').trim()) {
       const txM = function (rol) { return msgs.filter(function (x) { return x.role === rol; }).map(function (x) { return typeof x.content === 'string' ? x.content : ''; }); };
       const ultBot = txM('assistant').pop() || '';
-      const hablo = /consultorio|presencial|en persona|virtual|video|llamad|domicilio|movili|puedo ir|puede ir|voy a ir|no puedo ir|caminar|venir/i.test(txM('user').join(' '));
+      const hablo = /consultorio|presencial|en persona|virtual|video|llamad|zoom|meet|remot|online|on line|a distancia|domicilio|movili|puedo ir|puede ir|voy a ir|no puedo ir|caminar|venir/i.test(txM('user').join(' '));
       if (!hablo && !/consultorio|presencial|virtual|modalidad|en persona/i.test(ultBot)) { logError_(c.wa_id, 'modalidad_inventada', '', String(r.datos.modalidad)); delete r.datos.modalidad; }
     }
   } catch (e) { console.error('modalidad inventada: ' + e); }
@@ -6862,6 +6866,9 @@ function pasarAControl_(c, cat) {
   const d = datos_(c), pv = d.primera_vez || {}, campos = ((cat.control || {}).campos || []).map(function (f) { return f.campo; });
   d.control = d.control || {};
   Object.keys(pv).forEach(function (k) { if (campos.indexOf(k) >= 0 && !String(d.control[k] || '').trim()) d.control[k] = pv[k]; });
+  // Lo de la ficha que ya contestó (peso, estado civil...) pasa a la ficha: antes se borraba con el turno de primera vez
+  const cF = ((cat[FICHA_T] || {}).campos || []).map(function (f) { return f.campo; });
+  if (cF.length) Object.keys(pv).forEach(function (k) { if (cF.indexOf(k) >= 0 && String(pv[k] || '').trim()) { d[FICHA_T] = d[FICHA_T] || {}; if (!String(d[FICHA_T][k] || '').trim()) d[FICHA_T][k] = pv[k]; } });
   delete d.primera_vez;
   c.tramite = 'control'; c.datos = JSON.stringify(d); delete c._datos;
   logError_(c.wa_id, 'primera_vez_a_control', '', 'Ya se atendió con la Dra.: el turno pasa a control');
@@ -8373,7 +8380,8 @@ function fichaDeducir_(o) {
 function fichaSync_() { const a = arguments; return conCandado_(function () { return fichaSync__sinCandado.apply(null, a); }); }
 function fichaSync__sinCandado(c, cat, d, id) {
   const out = { aviso: '', nuevos: [] };
-  const t = c.tramite;
+  // En el turno de control no se pide la ficha, pero si el paciente la completa igual (mergeDatos_ lo anota en la ficha), se guarda en la hoja Fichas (1.9.478)
+  const t = c.tramite === 'control' && cat[FICHA_T] && Object.keys(d[FICHA_T] || {}).some(function (k) { return k.charAt(0) !== '_' && String(d[FICHA_T][k] || '').trim(); }) ? FICHA_T : c.tramite;
   d._wa = String(c.wa_id || '');
   const esPedido = FICHA_PARA.indexOf(t) >= 0 && !!cat[t]; // pañales, receta u orden: se precargan los datos que ya están en su ficha (peso, por ejemplo) y no se le vuelven a preguntar
   const afil = String(id.nro_afiliado || '').replace(/\D/g, '').slice(0, 12);
