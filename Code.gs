@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.472';
+const BOT_VERSION = '1.9.473';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -128,6 +128,9 @@ const TXT = {
   ficha_previa_parcial: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa. Ya tenemos parte, así que después solo le pregunto lo que falta.',
   receta_pendiente_corta: 'Cuando pueda, contésteme lo que le pregunté arriba sobre los remedios, así le mando la solicitud a Natalia.',
   receta_frustrada: 'Disculpe las vueltas. Le paso todo a Natalia, que le escribe por este chat para terminar su receta.',
+  ya_dijo_releido_valor: 'Tiene razón, releí la charla: me había dicho {VALOR}.', // 1.9.473: "ya le dije" y el dato estaba (en el mismo mensaje que la pregunta siguiente)
+  ya_dijo_releido: 'Tiene razón, releí la charla y ya lo tengo.',
+  ya_dijo_no_encontrado: 'Releí la charla y no lo encuentro, disculpe.', // "ya le dije" y el dato no está: va con la misma pregunta otra vez
   cortesia_respuesta: 'De nada, cualquier cosa me escribe por acá.', // 1.9.472: un agradecimiento que la IA quiso tomar como pedido nuevo
   frustrada_deriva: 'Disculpe las vueltas. Le paso todo a {QUIEN}, que le escribe por este chat.',
   soy_asistente: 'Le escribe el asistente automático del consultorio, y el equipo lee todo lo que usted manda.',
@@ -225,6 +228,22 @@ const MAQUINA_RE = /\b(hablando|hablo|habla) con (una |un )?(m[aá]quina|robot|p
 const CONFUSA_RE = new RegExp(MAQUINA_RE.source + '|no (termino|logro|llego) (de |a )?entender|no entiendo nada|(est[aá]|estas|est[aá]s) entendiendo mal|entendi[oó] mal|me entendi[oó] mal|no me (entiende|entend[eé]s|est[aá] entendiendo)|ya (se |te |le )?(lo )?(dije|expliqu[eé])|cu[aá]ntas veces (le |te )?(tengo que|voy a)|no es eso lo que', 'i');
 /** Un audio largo que cuenta cosas con un "ya le dije" suelto no es confusión: ahí hacen falta dos señales (salvo la pregunta de la máquina). */
 function confusa_(t) { t = String(t || ''); if (!CONFUSA_RE.test(t)) return false; return t.length <= 300 || MAQUINA_RE.test(t) || (t.match(new RegExp(CONFUSA_RE.source, 'gi')) || []).length >= 2; }
+const YA_DIJE_RE = /ya (se |te |le )?(lo )?(dije|expliqu[eé])/i;
+/** "Ya le dije" solo, sin otra señal de confusión, la primera vez en el pedido: no se deriva, se relee la charla (1.9.473, Nico: casi siempre es
+ *  verdad y es culpa nuestra, un dato que no se guardó). La segunda vez en el mismo pedido, o con otra señal ("¿cuántas veces...?", "¿es una
+ *  máquina?"), deriva como antes. Marca datos._yaDije con la sesión y el trámite. En el mismo turno contesta igual (lo miran pasoIA_ y la receta). */
+function confusaPedido_(c, t) {
+  t = String(t || '');
+  if (!confusa_(t)) return false;
+  const ms = t.match(new RegExp(CONFUSA_RE.source, 'gi')) || [];
+  if (!ms.every(function (m) { return YA_DIJE_RE.test(m) && !MAQUINA_RE.test(m); })) return true;
+  if (c._yaDijeTurno === t) return false;
+  const d = datos_(c), k = String(c.sesion_ts || '') + ':' + String(c.tramite || '');
+  if (d._yaDije === k) return true;
+  d._yaDije = k; c.datos = JSON.stringify(d); delete c._datos; c._yaDijeTurno = t;
+  logError_(c.wa_id, 'ya_dije_relee', String(c.tramite || ''), short_(t, 200));
+  return false;
+}
 const QUIERE_PERSONA_RE = /\b(hablar|comunicarme|comunicarse|p[aá]s[ae]me|contactar|contactarme|que me (llame|atienda|escriba|conteste))\b[^.?!]{0,25}\b(pablo|secretari[oa]|alguien|una persona|un humano|un operador)\b|^\s*(pablo|secretari[oa])\s*[.!?]*\s*$|\b(un humano|alguien de la secretar[ií]a|hablar con alguien|no acepto|no estoy de acuerdo)\b/i;
 const BORRAR_RE = /borr(ar|en|e) (mis|todos mis) datos/i;
 
@@ -3350,7 +3369,7 @@ function pasoIA_(ctx) {
   // Confundida o molesta con el bot, con un pedido en curso (con la lista de la receta empezada, va a Natalia con lo que haya). Va antes que el ofrecimiento de frustracionOfrecer_: pasa a una persona en un solo mensaje.
   try {
     const uFr = msgs[msgs.length - 1], tFr = uFr && typeof uFr.content === 'string' ? uFr.content : '';
-    const stFr = c.tramite === 'receta' ? rcEstado_(c) : null, confusa = !!tFr && confusa_(tFr) && frustracionModo_() !== 'no' && c.estado === 'bot';
+    const stFr = c.tramite === 'receta' ? rcEstado_(c) : null, confusa = !!tFr && frustracionModo_() !== 'no' && c.estado === 'bot' && !!(c.tramite || stFr) && confusaPedido_(c, tFr);
     if (confusa && stFr) { rcFrustrada_(ctx, stFr, tFr); return; }
     if (confusa && c.tramite) {
       const dFr = destinoActual_(c), quien = dFr === 'Soporte' || dFr === 'Adriana' ? 'el equipo' : dFr;
@@ -3435,6 +3454,7 @@ function pasoIA_(ctx) {
   try {
     const ultU = msgs.filter(function (x) { return x.role === 'user'; }).pop();
     const tU = ultU && typeof ultU.content === 'string' ? ultU.content : '';
+    c._yaPre = 0;
     if (c.tramite && cat[c.tramite] && yaDijo_(tU)) {
       const dY = datos_(c);
       let g = null;
@@ -3446,9 +3466,13 @@ function pasoIA_(ctx) {
         const vY = yaEsta || recuperarDicho_(c.wa_id, fY.f);
         if (vY) {
           if (!yaEsta) { const o = {}; o[fY.f.campo] = vY; mergeDatos_(cat, dY, fY.tramite, o); c.datos = JSON.stringify(dY); delete c._datos; }
-          c._ctxExtra.push('- La persona dice que ya contestó ' + fY.f.campo + ' y tiene razón: ya está cargado (' + vY + '). Contestá en dos mensajes separados con ||: primero "Tiene razón, disculpe. Sigamos con lo que veníamos viendo." y después la próxima pregunta pendiente. No le pidas que lo repita y no repitas avisos que ya le diste.');
+          // 1.9.473 (Nico): el preámbulo dice lo que pasó ("releí la charla") y va en el MISMO mensaje que la pregunta siguiente (antes eran dos, con ||)
+          const vC = short_(String(vY), 80);
+          ctx._previo = /^(si|no)$/i.test(vC) ? txt_('ya_dijo_releido') : txt_('ya_dijo_releido_valor').replace('{VALOR}', vC); c._yaPre = 1;
+          c._ctxExtra.push('- La persona dice que ya contestó ' + fY.f.campo + ' y tiene razón: ya está cargado (' + vY + '). El sistema ya le avisa que releíste la charla: no te disculpes, no digas "tiene razón" ni que ya lo tenías. Escribí directo la próxima pregunta pendiente. No le pidas que lo repita y no repitas avisos que ya le diste.');
         } else {
-          c._ctxExtra.push('- La persona dice que ya contestó ' + fY.f.campo + ', pero ese dato no quedó guardado. Decile "Disculpe, no me quedó registrado." y volvé a hacerle la MISMA pregunta de ' + fY.f.campo + ' (pregunta_campo=' + fY.f.campo + ' si tiene opciones), no pases a otra. No digas que el sistema se trabó, falló o tuvo un error, y no repitas avisos que ya le diste.');
+          ctx._previo = txt_('ya_dijo_no_encontrado'); c._yaPre = 1;
+          c._ctxExtra.push('- La persona dice que ya contestó ' + fY.f.campo + ', pero no está en la charla. El sistema ya le avisa que releíste la charla y no lo encontrás: no te disculpes de nuevo. Volvé a hacerle la MISMA pregunta de ' + fY.f.campo + ' (pregunta_campo=' + fY.f.campo + ' si tiene opciones), no pases a otra. No digas que el sistema se trabó, falló o tuvo un error, y no repitas avisos que ya le diste.');
         }
       }
     }
@@ -3724,7 +3748,7 @@ function pasoIA_(ctx) {
   Object.keys(d).forEach(function (k) { const o = d[k]; if (o && typeof o === 'object' && /\beste\b.*\bn[uú]mero\b|^\s*el mismo\b|\bmismo n[uú]mero\b/i.test(String(o.referente_tel || ''))) o.referente_tel = telChat_(c.wa_id) + ' (WhatsApp de este chat)'; });
   // Referente = quien escribe: con su nombre, no "quien escribe" (Pablo no sabía cómo se llamaba la hija)
   try { referenteQuienEscribe_(d); } catch (e) { console.error('referente: ' + e); }
-  let respuesta = String(r.respuesta || '').trim()
+  let respuesta = String(r.respuesta || '').trim().replace(c._yaPre ? /^(?:\s*(?:tiene raz[oó]n|disculpe(?: las molestias)?|perd[oó]n(?:e)?|sigamos con lo que ven[ií]amos viendo)[^.!?|]*[.!]\s*(?:\|\|\s*)?)+/i : /$^/, '')
     .replace(/\b([Ll])[ao] (ayudo|puedo ayudar|ayudamos)\b/g, '$1e $2')
     .replace(/\s*\[[^\[\]]*\|[^\[\]]*\]\s*$/, ''); // saca "[Sí | No | No recuerdo]" si la IA lo copia del historial (los botones los agrega el sistema)
   try { const iQ = d[ID_TRAMITE]; if (iQ && qeSinNombre_(iQ.quien_escribe) && /c[oó]mo se llama usted/i.test(respuesta)) iQ._qeNomPedido = 'si'; } catch (e) {} // se pregunta una sola vez
@@ -3777,7 +3801,7 @@ function pasoIA_(ctx) {
   if (r.aviso_urgencia) avisoUrgencia_(ctx, false); // el aviso sale primero y la respuesta sigue su camino normal, así la pregunta queda última y conserva sus botones
   // El aviso de la ficha va en el MISMO mensaje que la primera pregunta (antes eran dos seguidos: "Antes de empezar: para pedir recetas necesitamos su
   // ficha…" y "Bien, Natalia le va a preparar las recetas. ¿Ya se atendió…?"). Queda en ctx._previo y se pega adelante del próximo mensaje que salga
-  if (avisoFicha) ctx._previo = avisoFicha;
+  if (avisoFicha) ctx._previo = ctx._previo ? ctx._previo + '\n\n' + avisoFicha : avisoFicha; // con el "releí la charla" de un "ya le dije", los dos
   if (fichaSinc && !r.derivar && (fichaSinc.aviso || (fichaSinc.nuevos.length && fichaSinc.nuevos.indexOf(String(r.pregunta_campo || '')) >= 0))) { // se encontró su ficha: se le avisa (primera vez) y la próxima pregunta es la primera que falte (la que armó la IA puede ser un dato que ya estaba)
     if (fichaSinc.aviso) botText_(ctx, fichaSinc.aviso);
     const faltF = faltantes_(cat, datos_(c), c.tramite);
@@ -6199,7 +6223,7 @@ function recetaChatPaso_(ctx, texto, foto) {
   if (!st) return false;
   texto = String(texto || '').replace(/^\[[^\]]*\]\s*/, '').trim(); // "[envió una foto] ..." -> lo que escribió con la foto
   if (QUIERE_PERSONA_RE.test(texto) || /\bnatalia\b/i.test(texto)) return false;
-  if (!foto && confusa_(texto) && frustracionModo_() !== 'no') { rcFrustrada_(ctx, st, texto); return true; }
+  if (!foto && frustracionModo_() !== 'no' && confusaPedido_(c, texto)) { rcFrustrada_(ctx, st, texto); return true; }
   const nomFoto = function (n) { st.fotosNom = st.fotosNom || {}; st.fotosNom[foto] = n; };
   if (foto && st.paso === 'analisis') { st.analisis = 'si'; st.fotos = (st.fotos || []).concat([foto]).slice(-20); nomFoto('Análisis'); rcPedirDias_(ctx, st, 'Gracias, recibí los análisis.\n\n'); return true; }
   if (foto && st.paso === 'juntar') {
