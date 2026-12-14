@@ -88,7 +88,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.473';
+const BOT_VERSION = '1.9.474';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4914,7 +4914,7 @@ function rcConsolidar_(ctx, st) {
  *  y la foto de la caja se leyó "Starval D 160/12,5" (es Sarval D): quedaron dos, y al paciente se le preguntó dos veces lo mismo y se le pidió la
  *  foto que ya había mandado. Sin mg iguales no alcanza: Losartán y Valsartán se parecen y son otros. */
 function rcParecidoMg_(a, b) {
-  const mg = function (x) { return String(x.mg || '').toLowerCase().replace(/\s+/g, '').replace(/[a-z%]+$/, '').replace('.', ','); };
+  const mg = function (x) { return String(x.mg || '').toLowerCase().replace(/\s+/g, '').replace(/[a-z%]+$/, '').replace(/\d+(?:[.,]\d+)*/g, rcNumNorm_); }; // "160/12,5" con los números normalizados
   const ma = mg(a), mb = mg(b);
   if (!ma || ma !== mb || !/\d/.test(ma)) return false;
   const nom = function (x) { return norm_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).replace(/[^a-z]/g, ''); };
@@ -4997,7 +4997,16 @@ function rcRevisarRepetidos_(c, meds) {
   return hechos;
 }
 const RC_DE_IND = function (x) { return x.origen === 'indicación' || x.origen === 'receta'; };
-function rcMgN_(x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; }
+/** Un número de dosis para comparar: "0,50" y "0,5" son lo mismo, y "100.000" y "100000" también (1.9.474). Antes se comparaba el texto: caso real
+ *  (14/12), "Tranquinal 0,50" escrito y la caja "0,5" quedaron como dos (y el bot dijo "lo agrego"), y "TRIP D3 100000 unidades" escrito y la
+ *  caja "100.000 UI" también. Con tres cifras después del punto o la coma, es separador de miles (salvo "0,500"). */
+function rcNumNorm_(t) {
+  let s = String(t || '').trim();
+  if (/^[1-9]\d{0,2}(?:[.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, '');
+  const n = Number(s.replace(',', '.'));
+  return s && isFinite(n) ? String(n) : s;
+}
+function rcMgN_(x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)*/); return m ? rcNumNorm_(m[0]) : ''; }
 /** Misma droga en otra dosis: son dos remedios, salvo que uno venga de la indicación y el otro de lo que escribió o de la caja. Un paciente
  *  escribió "Entresto 50mg" y "Espirinolactona 25" y la indicación decía "Sacubitril-valsartán 25 mg, 2 por día" y "Espironolactona 12,5":
  *  el bot pidió 8 remedios en vez de 6. El hospital escribe la dosis de la toma (media pastilla de 25 son 12,5), el paciente la de la caja que compra. */
@@ -5133,7 +5142,7 @@ function rcViejoDe_(lista, it, usados) {
   if (exacto) return exacto;
   const mismo = libres.filter(function (v) { return rcMismo_(v, it); })[0];
   if (mismo) return mismo;
-  const mgN = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
+  const mgN = rcMgN_;
   const uno = function (cs) { // varios candidatos: el de los mismos mg; si no, el primero solo si son todos la misma droga (dos dosis de la espironolactona)
     if (cs.length <= 1) return cs[0] || null;
     const m = cs.filter(function (v) { return mgN(v) && mgN(v) === mgN(it); });
@@ -5145,12 +5154,33 @@ function rcViejoDe_(lista, it, usados) {
   if (dr.length) return uno(dr);
   return uno(libres.filter(function (v) { return parecido(v, it) || (v.principio && parecido({ droga: v.principio }, it)); }));
 }
+/** ¿Es el mismo remedio con la marca mal escrita o mal transcripta de un audio? (1.9.474) Caso real (14/12): en un audio, "Lipifen" se transcribió
+ *  "Delipidfen" ("de Lipifen"), "Elafax" como "Lafax", "Elifer" como "Lifer" y "Barex" como "Varex": cada uno entró como un remedio nuevo y la lista
+ *  pasó a 9 con 4 que no existían. Compara la primera palabra de la marca (sin un "de" o "del" pegado adelante), con el sonido plegado: igual, a un
+ *  error (5 letras o más) o una que termina con la otra ("lafax" y "elafax"). No junta otra dosis ni dos drogas sabidas distintas. */
+function rcNombreParecido_(a, b) {
+  if (!rcSePuedenJuntar_(a, b) || typeof medFon_ !== 'function' || typeof medDist_ !== 'function') return false;
+  const ga = norm_(a.principio || ''), gb = norm_(b.principio || '');
+  if (ga && gb && ga.split(' ')[0].slice(0, 6) !== gb.split(' ')[0].slice(0, 6)) return false;
+  const w = function (x) { const ws = norm_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).split(' '); return medFon_(ws[0] || ''); };
+  const wa = w(a), wb = w(b);
+  if (wa.length < 4 || wb.length < 4) return false;
+  const una = function (x, y) {
+    if (x === y) return true;
+    const n = Math.min(x.length, y.length);
+    if (n >= 5 && medDist_(x, y, 1) <= 1) return true; // a dos errores ya hay drogas distintas: Clonazepam y Lorazepam
+    const lar = x.length >= y.length ? x : y, cor = lar === x ? y : x;
+    return cor.length >= 4 && lar.length - cor.length <= 2 && lar.slice(-cor.length) === cor;
+  };
+  const sinDe = function (x) { return [x.replace(/^de(?=[a-z]{4,})/, ''), x.replace(/^del(?=[a-z]{4,})/, '')]; }; // "delipifen": "de Lipifen" o "del Ipifen"
+  return una(wa, wb) || sinDe(wa).some(function (x) { return una(x, wb); }) || sinDe(wb).some(function (y) { return una(wa, y); });
+}
 function rcMismo_(a, b) {
   const pal = function (n) { const ws = norm_(n).split(/[^a-z0-9]+/); return ws.concat(ws.map(function (w) { return RC_ALIAS[w] || ''; })).filter(function (w) { return w.length >= 4 && !/^\d/.test(w); }); };
   const pa = pal(a.droga + ' ' + (a.principio || '')), pb = pal(b.droga + ' ' + (b.principio || ''));
   if (!pa.some(function (w) { return pb.indexOf(w) >= 0; })) return false;
   if (rcComboDistinto_(a, b) || rcComboDistinto_(b, a)) return false;
-  const mg = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
+  const mg = rcMgN_;
   return !mg(a) || !mg(b) || mg(a) === mg(b);
 }
 /** Una combinación y un remedio de una sola droga no son el mismo, aunque compartan la droga y los mg (1.9.453). Caso real: la caja de Alpertan D
@@ -5576,7 +5606,7 @@ const RC_SIS_CORTO = 'Ayudás a armar un pedido de recetas. Te paso los remedios
   'Devolvé en items TODOS los remedios de la lista, en el mismo orden y con los mismos campos, completando con lo que dijo: por_dia (cuántas toma o usa por día, en sus palabras), ' +
   'indico (quién se lo indicó: "Dra. Angel" si dice la doctora, la Dra., Angel, ella o ustedes; "médico de cabecera anterior" si dice su médico de cabecera de antes; si nombra otro médico o una especialidad, ese nombre o especialidad, por ejemplo "cardiólogo"), ' +
   'mg, forma, x_caja (cuántas trae cada caja, o los ml del envase) y cajas (cuántas cajas, frascos, goteros, pomos o ampollas usa por mes, solo el número: "2 goteros por mes" o "2 frascos" es cajas=2). Si dice "todos", "los dos", "cada uno" o "los demás", aplicalo a los que correspondan. ' +
-  'Si habla de "el primero", "el 2" o "el último", es por el orden de la lista. Si nombra un remedio que no está en la lista, agregalo al final. Si dice que uno no lo necesita o ya no lo toma, no lo incluyas. ' +
+  'Si habla de "el primero", "el 2" o "el último", es por el orden de la lista. Si nombra un remedio que no está en la lista, agregalo al final, salvo que el nombre se parezca a uno de la lista (un audio mal transcripto: "Lafax" es Elafax, "de Lipifen" puede llegar como "Delipidfen"): ese es el de la lista. Si dice que uno no lo necesita o ya no lo toma, no lo incluyas. ' +
   'Si algo se usa cada varios meses o semanas (por ejemplo "una aplicación cada 6 meses"), poné cajas="1": no es por mes. No inventes datos: lo que no dijo queda como estaba. dias: para cuántos días le quedan remedios, en sus palabras, solo si lo dice. otra_cosa=true si el mensaje no contesta nada de esto (una pregunta, otro tema). ' +
   'EJEMPLOS (no los copies, son para ver cómo se reparte): ' +
   '1) Remedios: Losartán, Atorvastatina, Levotiroxina. "el 1 y el 2 uno por día, de la Dra.; el 3 dos por día, del cardiólogo. Me quedan 10 días" → Losartán por_dia="uno por día" indico="Dra. Angel"; Atorvastatina por_dia="uno por día" indico="Dra. Angel"; Levotiroxina por_dia="dos por día" indico="cardiólogo"; dias="10 días". ' +
@@ -5804,7 +5834,7 @@ function rcNombradoFaltante_(c, st, texto) {
   const nombres = String(texto || '').split(/\n+/).filter(function (l) { return /\d|\bcomprimid|\bpastill|\bc[aá]psul|\bgotas\b|\bpor d[ií]a\b|\bdiari/i.test(l); }).map(function (l) { return norm_(l).split(' ')[0] || ''; }).filter(function (w) { return w.length >= 4 && !/\d/.test(w) && !RC_NO_NOMBRE.test(w); });
   if (!nombres.some(function (w) { return !cerca(w); })) return false;
   const dN = datos_(c), its = ((rcIA_(c, 'item', texto, null) || {}).items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, texto); }).filter(function (it) {
-    return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, texto) && !rcEsDatoDelChat_(it, dN) && !todos.some(function (y) { return rcMismo_(it, y) || fon(norm_(it.droga).split(' ')[0]) === fon(norm_(y.droga).split(' ')[0]); });
+    return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, texto) && !rcEsDatoDelChat_(it, dN) && !todos.some(function (y) { return rcMismo_(it, y) || fon(norm_(it.droga).split(' ')[0]) === fon(norm_(y.droga).split(' ')[0]) || rcNombreParecido_(it, y); });
   });
   if (!its.length) return false;
   st.cola = (st.cola || []).concat(its);
@@ -5898,6 +5928,10 @@ function rcAplicarCorto_(st, r, texto) {
     if (!x.droga) return;
     let it = cola.filter(function (y) { return usados.indexOf(y) < 0 && (rcMismo_(x, y) || norm_(x.droga).split(' ')[0] === norm_(y.droga).split(' ')[0]); })[0];
     if (!it && porIndice && cola[i] && usados.indexOf(cola[i]) < 0) it = cola[i]; // la IA le cambió el nombre: mismo lugar en la lista
+    if (!it) { // la marca mal transcripta de un audio ("Lafax" por Elafax): es ese, si hay uno solo parecido (1.9.474)
+      const par = cola.filter(function (y) { return usados.indexOf(y) < 0 && rcNombreParecido_(x, y); });
+      if (par.length === 1) { it = par[0]; st._parecidos = (st._parecidos || []).concat([norm_(x.droga) + ' = ' + rcNom_(it)]); }
+    }
     if (!it) { if (!formaDicha) x.forma = ''; cola.push(x); usados.push(x); return; } // nombró uno más
     usados.push(it);
     ['por_dia', 'cajas', 'mg', 'x_caja', 'forma'].forEach(function (k) {
@@ -5967,7 +6001,9 @@ function rcFotoCorta_(ctx, st, foto, nomFoto) {
   }
   let its = [], leido = { tipo: '', items: [] };
   try { leido = rcLeer_(c.wa_id, foto) || leido; its = (leido.items || []).filter(function (x) { return !x.suspender; }); } catch (e) {}
-  if (st.paso === 'ind') { // la indicación de otro médico: se adjunta para la Dra. (sus remedios no se piden)
+  // Con la indicación pedida, la foto de una CAJA no es la indicación (1.9.474): caso real (14/12), mandó las cajas de Lipifen y de Elafax y
+  // Elifer, el bot dijo "Recibí la indicación de Lipifen, Tranquinal, ELAFAX LP y ELIFER" y no la volvió a pedir. Va por el camino de las cajas.
+  if (st.paso === 'ind' && !/^caja$/i.test(String(leido.tipo || ''))) { // la indicación de otro médico: se adjunta para la Dra. (sus remedios no se piden)
     const falta = rcFaltaInd_(st);
     const mismo = function (x, it) { return rcMismo_(x, it) || norm_(x.droga).split(' ')[0] === norm_(it.droga).split(' ')[0]; };
     const toca = falta.filter(function (it) { return its.some(function (x) { return mismo(x, it); }); });
@@ -6081,7 +6117,7 @@ function rcRepetidosDijo_(ctx, st, texto, seguir, campo) { // campo: la lista qu
 }
 function rcSinRepetidos_(arr) {
   const out = [], nom = function (x) { return typeof medFon_ === 'function' ? medFon_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).replace(/\s+/g, '') : norm_(x.droga); };
-  const mg = function (x) { const m = String(x.mg || '').match(/\d+(?:[.,]\d+)?/); return m ? m[0].replace('.', ',') : ''; };
+  const mg = rcMgN_;
   (arr || []).forEach(function (x) {
     const y = out.filter(function (o) { return nom(o) && nom(o) === nom(x) && (!mg(o) || !mg(x) || mg(o) === mg(x)); })[0];
     if (!y) { out.push(x); return; }
@@ -6322,12 +6358,15 @@ function recetaChatPaso_(ctx, texto, foto) {
     }
     if (!its.length || r.otra_cosa) return false;
     // "Las gotas del glaucoma se llaman Krytantek": le pone nombre a uno que ya escribió, no es otro remedio (antes quedaban los dos)
-    if (its.length === 1 && /se llama|se llaman|el nombre|la marca|\bes (el|la)\b|\bson (las|los)\b/i.test(texto)) {
+    if (its.length === 1 && /se llama|se llaman|el nombre|la marca|\bes (el|la)\b|\bson (las|los)\b|\bes\s*[.!]?\s*$|^\s*es\s|quise decir|se escribe|me equivoqu/i.test(texto)) {
       const VACIAS = ['para', 'como', 'unas', 'unos', 'esas', 'esos', 'estas', 'estos', 'tomo', 'todo', 'todos'];
       const pal = function (x) { return norm_(x).split(/[^a-z]+/).filter(function (w) { return w.length >= 4 && VACIAS.indexOf(w) < 0; }); }; // "Gotas para el glaucoma": cuentan gotas y glaucoma
       const tx = norm_(texto), nuevo = its[0], pN = pal(nuevo.droga);
       let previo = null;
       (st.adjs || []).forEach(function (a) { if (a.tipo === 'texto') a.items.forEach(function (x) { const pX = pal(x.droga); if (pX.length && pX.every(function (w) { return tx.indexOf(w) >= 0; }) && !pX.some(function (w) { return pN.indexOf(w) >= 0; })) previo = x; }); });
+      // "Barex unipeg es" (1.9.474): un mensaje corto que corrige cómo se escribe el que acaba de anotar. Caso real (14/12): escribió "bares unipersonal",
+      // después "Barex unipeg es", y quedaron los dos (uno con la caja de otro Barex del catálogo)
+      if (!previo && norm_(texto).split(' ').length <= 5) (st.adjs || []).forEach(function (a) { if (a.tipo === 'texto') a.items.forEach(function (x) { if (x !== nuevo && rcNombreParecido_(nuevo, x)) previo = x; }); });
       if (previo) {
         const viejo = rcNom_(previo);
         previo.droga = nuevo.droga;
@@ -6391,7 +6430,7 @@ function recetaChatPaso_(ctx, texto, foto) {
         const dN = datos_(c), tnN = texto;
         const nuevosN = ((rcIA_(c, 'item', texto, null) || {}).items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, tnN); }).filter(function (it) {
           return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, tnN) && !rcEsDatoDelChat_(it, dN) &&
-            !(st.cola || []).some(function (y) { return rcMismo_(it, y) || norm_(it.droga).split(' ')[0] === norm_(y.droga).split(' ')[0]; });
+            !(st.cola || []).concat(st.lista || []).some(function (y) { return rcMismo_(it, y) || norm_(it.droga).split(' ')[0] === norm_(y.droga).split(' ')[0] || rcNombreParecido_(it, y); });
         });
         if (nuevosN.length) {
           st.cola = (st.cola || []).concat(nuevosN); st.otraN = 0;
@@ -6406,6 +6445,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     const nF = function () { return (st.cola || []).reduce(function (a, it) { return a + rcFaltasCorto_(it).length; }, 0) + (st.modo === 'junto' && (st.dias === '' || st.dias == null) ? 1 : 0); };
     const antesF = nF(), antesIt = (st.cola || []).map(function (it) { return [it, rcFaltasCorto_(it).length]; });
     rcAplicarCorto_(st, r, texto);
+    if ((st._parecidos || []).length) { logError_(c.wa_id, 'receta_parecido', st._parecidos.join('; '), short_(texto, 200)); delete st._parecidos; }
     try { rcNombradoFaltante_(c, st, texto); } catch (e) { console.error('nombrado faltante: ' + e); }
     antesIt.forEach(function (p) { if (rcFaltasCorto_(p[0]).length < p[1]) p[0]._toco = 1; }); // contestó algo de este remedio: lo que siga faltando de él no se repregunta
     // Si contestó algo (aunque sea de un solo remedio, como "Levotiroxina 1 por día" y después "Rivotril 1 por la noche"), se le sigue preguntando lo que falta.

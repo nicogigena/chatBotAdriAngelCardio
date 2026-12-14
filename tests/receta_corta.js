@@ -115,7 +115,7 @@ eq(/^Me faltan unos datos para mandarle la solicitud a Natalia \(todavía no la 
 eq(ST().quitados,['Amlodipina'],'anota que dejó la amlodipina');
 ctx.__ia.push({items:[{droga:'Losartán',indico:'cardiólogo'}]});
 x=P('me lo cambió el cardiólogo'); eq(x.env[0],'Si tiene la indicación o la receta de Losartán que le dio su cardiólogo, mándeme una foto así la Dra. la tiene a mano. Si no la tiene, no hay problema. [No la tengo]','indicación de otro médico, en un mensaje (se pide, no se exige)');
-ctx.__foto.push([{droga:'Losartán',mg:'50 mg',forma:'comprimidos'}]);
+ctx.__foto.push({tipo:'indicacion',items:[{droga:'Losartán',mg:'50 mg',forma:'comprimidos'}]}); // 1.9.474: es la indicación (antes el simulador la daba como caja, y una caja ya no cuenta como indicación)
 x=P('','m9'); eq(x.env[0],'Recibí la indicación de Losartán.\n\nSi tiene a mano la caja de Losartán, mándeme una foto, así Natalia ve la presentación. Si no la tiene, no hay problema. [No la tengo]','indicación recibida, pide la caja');
 x=P('No las tengo'); eq(/^No hay problema, le aviso a Natalia que faltan las fotos\.\n\n¿Para cuántos días/.test(x.env[0]),true,'sin la caja: días');
 x=P('20 días'); eq(/^Esta es su solicitud de recetas:\n1\. Losartán/.test(x.env[0]),true,'con cambios: resumen');
