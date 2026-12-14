@@ -1,5 +1,5 @@
 /**
- * Análisis de chats con IA (desde la 1.9.481).
+ * Análisis de chats con IA (desde la 1.9.481; tramos, "revisar" y respuesta válida desde la 1.9.482).
  *
  * Le manda a Sonnet cada chat entero de un día (lo que dijo el paciente, el bot y el equipo, en orden) y devuelve los errores que encontró, cada uno
  * con la cita textual y la hora, para poder verificarlo en 10 segundos. Complementa a los contadores de Metricas.gs: ellos cuentan (preguntas
@@ -17,7 +17,10 @@
 const AN_HOJA = 'Analisis_chats', AN_RESUMEN = 'Analisis_resumen';
 const AN_HEADERS = ['fecha', 'hora del chat', 'paciente', 'teléfono', 'veredicto', 'tipo', 'gravedad', 'hora', 'cita', 'qué pasó', 'cómo arreglarlo', 'de qué trataba el chat', 'mensajes', 'modelo', 'US$'];
 const AN_MIN_POR_LOTE = 4;      // minutos de trabajo por ejecución (el tope de Apps Script es 6)
-const AN_MAX_LINEAS = 220;      // un chat más largo se corta y se avisa a la IA
+const AN_TRAMO = 60;            // mensajes por llamada: un chat más largo se parte en tramos (con 90 a 120 mensajes la respuesta de la IA llegaba cortada o vacía, 14/12)
+const AN_CONTEXTO = 6;          // mensajes del tramo anterior que se repiten como contexto
+const AN_MAX_TRAMOS = 5;        // 300 mensajes por chat; lo que sigue no se analiza
+const AN_FALLA_RE = /repregunt|repiti|repet|error|confus|confund|contradic|desordenad|inventa|inventó|mezcl|sin respuesta|no respond|ignor|falla|incorrect|equivoc|duplic|insist|volvi[óo] a (pedir|preguntar)|tuvo que (repetir|corregir|avisar|reclamar)|quedó sin|nunca contestó|trabad|cargó mal/i; // si el resumen dice esto y no hay hallazgos, el chat se marca "revisar"
 const AN_MAX_TEXTO = 450;       // letras por mensaje que le llegan a la IA
 const AN_TIPOS = ['repregunta', 'ignora_respuesta', 'contradiccion', 'pedido_sin_atender', 'derivacion_omitida', 'mensaje_confuso', 'tono', 'dato_inventado', 'bucle', 'otro'];
 
@@ -43,7 +46,11 @@ const AN_SISTEMA =
   '5. Si el chat salió bien, devolvé la lista de hallazgos vacía y veredicto "sin_problemas". No inventes errores para llenar. Es normal que muchos chats no tengan ninguno.\n' +
   '6. "cómo arreglarlo" es una frase corta y concreta sobre qué debería hacer el bot.\n' +
   '7. Escribí en español rioplatense y no uses la raya larga (—); usá comas o puntos.\n' +
-  '8. El chat puede venir cortado al principio (se ve solo el día pedido) o al final (si es muy largo). No marques como error algo que se explique por lo que no ves.\n\n' +
+  '8. El chat puede venir cortado al principio (se ve solo el día pedido) o en tramos. Las líneas marcadas "(contexto)" son del tramo anterior: usalas para entender, pero no las audites. No marques como error algo que se explique por lo que no ves.\n' +
+  '9. dato_inventado es solo cuando el bot afirma algo que el chat contradice o que nadie pudo haber dicho. Una fecha de registro, un estado de la solicitud o un remedio que sale de una foto pueden venir del sistema, que vos no ves: no los marques.\n' +
+  '10. pedido_sin_atender: si el último mensaje del paciente quedó sin respuesta, marcalo, pero escribí en que_paso que puede haber estado en manos del equipo y que conviene revisar si alguien contestó.\n' +
+  '11. Tu resumen y tus hallazgos tienen que coincidir: si el resumen cuenta una falla del bot, tiene que estar en hallazgos; si no hay hallazgos, el resumen no menciona fallas.\n' +
+  '12. Máximo 6 hallazgos por tramo, los más importantes. Citas de hasta 200 letras y que_paso y arreglo de una frase cada uno.\n\n' +
   'Contestá siempre llamando a la herramienta informe_chat.';
 
 const AN_HERRAMIENTA = {
@@ -55,14 +62,14 @@ const AN_HERRAMIENTA = {
       resumen: { type: 'string', description: 'Una frase: qué quería el paciente y cómo terminó el chat.' },
       veredicto: { type: 'string', enum: ['sin_problemas', 'con_observaciones', 'grave'], description: 'grave = algún hallazgo grave; sin_problemas = ningún hallazgo.' },
       hallazgos: {
-        type: 'array',
+        type: 'array', maxItems: 6,
         items: {
           type: 'object',
           properties: {
             tipo: { type: 'string', enum: AN_TIPOS },
             gravedad: { type: 'string', enum: ['leve', 'media', 'grave'] },
             hora: { type: 'string', description: 'HH:mm del mensaje del bot que falló.' },
-            cita: { type: 'string', description: 'Texto copiado tal cual del mensaje del bot (y, si hace falta, de lo que dijo el paciente antes).' },
+            cita: { type: 'string', description: 'Texto copiado tal cual del mensaje del bot (hasta 200 letras).' },
             que_paso: { type: 'string', description: 'Qué estuvo mal, en una o dos frases.' },
             arreglo: { type: 'string', description: 'Qué debería hacer el bot, en una frase.' }
           },
@@ -91,23 +98,54 @@ function anChatsDelDia_(msgs, desde, hasta, excl) {
   return Object.keys(por).sort().map(function (wa) {
     const filas = por[wa].sort(function (a, b) { return Number(a[0]) - Number(b[0]); });
     return { wa: wa, filas: filas, pac: filas.filter(function (r) { return r[2] === 'in'; }).length };
-  }).filter(function (c) { return c.pac >= 1 && c.filas.length >= 2; });
+  }).filter(function (c) {
+    if (c.pac < 1 || c.filas.length < 2) return false;
+    const sal = c.filas.filter(function (r) { return r[2] === 'out'; });
+    return !sal.length || sal.some(function (r) { return String(r[3]) === 'bot'; }); // si salió algo y nada fue del bot, es una charla del equipo con el paciente: no hay nada del bot que auditar
+  });
 }
 
-/** El chat como texto para la IA: una línea por mensaje, "[HH:mm] Paciente|Bot|Equipo (Pablo): texto". Sin nombre ni teléfono. */
-function anTexto_(chat) {
-  let filas = chat.filas, cortado = 0;
-  if (filas.length > AN_MAX_LINEAS) { cortado = filas.length - AN_MAX_LINEAS; filas = filas.slice(0, AN_MAX_LINEAS); }
-  const l = filas.map(function (r) {
-    const dir = r[2], autor = String(r[3] || '');
-    let quien = dir === 'in' ? 'Paciente' : autor === 'bot' ? 'Bot' : 'Equipo' + (autor && autor !== 'equipo' ? ' (' + autor + ')' : '');
-    let tx = String(r[5] == null ? '' : r[5]).replace(/\s+/g, ' ').trim();
-    if (!tx) tx = '[' + String(r[4] || 'mensaje') + ']';
-    if (tx.length > AN_MAX_TEXTO) tx = tx.slice(0, AN_MAX_TEXTO) + '…';
-    return '[' + anHora_(r[0]) + '] ' + quien + ': ' + tx;
-  });
-  if (cortado) l.push('(el chat sigue: faltan ' + cortado + ' mensajes más, no los ves)');
+/** Una línea por mensaje: "[HH:mm] Paciente|Bot|Equipo (Pablo): texto". Sin nombre ni teléfono del sistema. */
+function anLinea_(r) {
+  const dir = r[2], autor = String(r[3] || '');
+  const quien = dir === 'in' ? 'Paciente' : autor === 'bot' ? 'Bot' : 'Equipo' + (autor && autor !== 'equipo' ? ' (' + autor + ')' : '');
+  let tx = String(r[5] == null ? '' : r[5]).replace(/\s+/g, ' ').trim();
+  if (!tx) tx = '[' + String(r[4] || 'mensaje') + ']';
+  if (tx.length > AN_MAX_TEXTO) tx = tx.slice(0, AN_MAX_TEXTO) + '…';
+  return '[' + anHora_(r[0]) + '] ' + quien + ': ' + tx;
+}
+/** El tramo como texto para la IA: las líneas de contexto (del tramo anterior, marcadas), una raya y las del tramo. resto = mensajes que siguen en otros tramos. */
+function anTexto_(filas, previas, resto) {
+  const l = [];
+  (previas || []).forEach(function (r) { l.push('(contexto) ' + anLinea_(r)); });
+  if (l.length) l.push('--- desde acá auditá ---');
+  filas.forEach(function (r) { l.push(anLinea_(r)); });
+  if (resto) l.push('(el chat sigue en otro tramo: ' + resto + ' mensajes más)');
   return l.join('\n');
+}
+/** Los tramos de un chat: de AN_TRAMO mensajes, cada uno con los AN_CONTEXTO anteriores. Hasta AN_MAX_TRAMOS; un chat corto es un solo tramo. */
+function anTramos_(filas) {
+  const n = Math.min(filas.length, AN_TRAMO * AN_MAX_TRAMOS), out = [];
+  for (let d = 0; d < n; d += AN_TRAMO) {
+    const h = Math.min(n, d + AN_TRAMO);
+    out.push({ filas: filas.slice(d, h), previas: d ? filas.slice(Math.max(0, d - AN_CONTEXTO), d) : [], resto: filas.length - h });
+  }
+  return out;
+}
+/** ¿La respuesta de la IA sirve? Con chats largos llegaba cortada: sin resumen o sin la lista de hallazgos. Una respuesta así no se da por buena. */
+/** ¿El resumen cuenta una falla del bot? Antes se sacan las negaciones ("sin errores", "no hay problemas", "no intervino con errores"). */
+function anFalla_(resumen) { return AN_FALLA_RE.test(String(resumen || '').replace(/\b(sin|no (hay|hubo|tuvo|tiene|intervino con|se vieron?)|ning[uú]n[a]?)\s+(\S+\s+){0,4}?(errores?|problemas?|fallas?|repreguntas?)/gi, ' ')); }
+function anValido_(inf) { return !!(inf && typeof inf === 'object' && String(inf.resumen || '').trim() && Array.isArray(inf.hallazgos)); }
+/** Junta lo que devolvió la IA para cada tramo: resúmenes seguidos y hallazgos sin repetir (mismo tipo y hora). fallaron = tramos sin respuesta válida. */
+function anUnir_(infs, fallaron) {
+  const vistos = {}, hs = [], rs = [];
+  infs.forEach(function (inf) {
+    rs.push(String(inf.resumen || '').trim());
+    (inf.hallazgos || []).forEach(function (h) { const k = String(h && h.tipo) + '|' + String(h && h.hora); if (!vistos[k]) { vistos[k] = 1; hs.push(h); } });
+  });
+  let resumen = rs.join(' ');
+  if (fallaron) resumen += ' (falló el análisis de ' + fallaron + (fallaron > 1 ? ' tramos' : ' tramo') + ' del chat)';
+  return { resumen: short_(resumen, 600), hallazgos: hs };
 }
 
 /** Las filas de la hoja para un chat y el informe que devolvió la IA. Lo que la IA mande mal (tipo fuera de lista, sin cita) se normaliza o se descarta:
@@ -119,6 +157,7 @@ function anFilas_(fecha, chat, nombre, inf, modelo, usd) {
   if (!inf) return [base.concat(['sin respuesta de la IA', '', '', '', '', '', '', '']).concat(fin)];
   const hs = (Array.isArray(inf.hallazgos) ? inf.hallazgos : []).filter(function (h) { return h && String(h.cita || '').trim().length >= 5 && String(h.que_paso || '').trim(); });
   hs.forEach(function (h) { if (AN_TIPOS.indexOf(h.tipo) < 0) h.tipo = 'otro'; if (['leve', 'media', 'grave'].indexOf(h.gravedad) < 0) h.gravedad = 'media'; });
+  if (!hs.length && anFalla_(inf.resumen)) return [base.concat(['revisar', '(revisar: el resumen menciona fallas y no hay hallazgos)', '', '', '', '', '']).concat(cola(inf))]; // la IA contó un problema y no lo listó: no se da por limpio
   if (!hs.length) return [base.concat(['sin problemas', '(sin problemas)', '', '', '', '', '']).concat(cola(inf))];
   const ver = hs.some(function (h) { return h.gravedad === 'grave'; }) ? 'grave' : 'con observaciones';
   return hs.map(function (h) { return base.concat([ver, h.tipo, h.gravedad, String(h.hora || ''), short_(String(h.cita), 400), String(h.que_paso), String(h.arreglo || '')]).concat(cola(inf)); });
@@ -175,11 +214,17 @@ function analisisChatsLote() {
       return;
     }
     const j = trabajos[pos++];
-    let inf = null; const usd0 = IA_USD;
-    for (let intento = 1; intento <= 3 && !inf; intento++) { // si la API no contestó, se reintenta hasta 2 veces
-      try { inf = iaLlamar_('metricas_analisis', mod, AN_SISTEMA, [AN_HERRAMIENTA], [{ role: 'user', content: 'Chat del ' + j.fecha + ':\n\n' + anTexto_(j.chat) }], 'analisis_chat'); } catch (e) { console.error('analisisChats: ' + e); }
-      if (!inf) Utilities.sleep(2000);
-    }
+    const usd0 = IA_USD, infs = []; let fallaron = 0;
+    anTramos_(j.chat.filas).forEach(function (tr, k, todos) {
+      let inf = null;
+      for (let intento = 1; intento <= 2 && !inf; intento++) { // si la API no contestó o la respuesta llegó cortada, se reintenta una vez
+        let r = null;
+        try { r = iaLlamar_('metricas_analisis', mod, AN_SISTEMA, [AN_HERRAMIENTA], [{ role: 'user', content: 'Chat del ' + j.fecha + (todos.length > 1 ? ' (tramo ' + (k + 1) + ' de ' + todos.length + ')' : '') + ':\n\n' + anTexto_(tr.filas, tr.previas, tr.resto) }], 'analisis_chat'); } catch (e) { console.error('analisisChats: ' + e); }
+        if (anValido_(r)) inf = r; else Utilities.sleep(2000);
+      }
+      if (inf) infs.push(inf); else fallaron++;
+    });
+    const inf = infs.length ? anUnir_(infs, fallaron) : null;
     const filas = anFilas_(j.fecha, j.chat, nombres[j.wa], inf, IA_ULT_MODELO && IA_ULT_MODELO.id || mod.id, IA_USD - usd0);
     sh.getRange(sh.getLastRow() + 1, 1, filas.length, AN_HEADERS.length).setValues(filas.map(function (f) { return f.map(sinFormula_); })); // los teléfonos empiezan con + y las citas pueden empezar con =
     p.setProperty('EX_ANALISIS_POS', String(pos));
@@ -194,18 +239,19 @@ function anResumen_(ss, fechas) {
   const sh = ss.getSheetByName(AN_HOJA), n = sh ? sh.getLastRow() - 1 : 0;
   const datos = n > 0 ? sh.getRange(2, 1, n, AN_HEADERS.length).getValues() : [];
   const filas = [['Análisis de chats con IA', 'armado ' + metFecha_(Date.now())], [],
-    ['Día', 'chats', 'sin problemas', 'con observaciones', 'graves', 'hallazgos'].concat(AN_TIPOS).concat(['US$ (aprox.)'])];
-  const tot = { c: 0, s: 0, o: 0, g: 0, h: 0, t: {}, u: 0 };
+    ['Día', 'chats', 'sin problemas', 'con observaciones', 'graves', 'a revisar', 'falló la IA', 'hallazgos'].concat(AN_TIPOS).concat(['US$ (aprox.)'])];
+  const tot = { c: 0, s: 0, o: 0, g: 0, r: 0, f: 0, h: 0, t: {}, u: 0 };
   fechas.forEach(function (f) {
     const d = datos.filter(function (r) { return metDia_(r[0]) === f; }), chats = {};
     d.forEach(function (r) { const k = r[3]; if (!chats[k]) chats[k] = { v: r[4], usd: Number(r[14]) || 0 }; });
-    const ks = Object.keys(chats), c = ks.length, s = ks.filter(function (k) { return chats[k].v === 'sin problemas'; }).length, g = ks.filter(function (k) { return chats[k].v === 'grave'; }).length, o = c - s - g;
-    const hs = d.filter(function (r) { return r[5] && r[5] !== '(sin problemas)'; }), usd = ks.reduce(function (a, k) { return a + chats[k].usd; }, 0);
+    const ks = Object.keys(chats), cuenta = function (v) { return ks.filter(function (k) { return chats[k].v === v; }).length; };
+    const c = ks.length, s = cuenta('sin problemas'), g = cuenta('grave'), rv = cuenta('revisar'), fl = cuenta('sin respuesta de la IA'), o = c - s - g - rv - fl;
+    const hs = d.filter(function (r) { return r[5] && String(r[5]).charAt(0) !== '('; }), usd = ks.reduce(function (a, k) { return a + chats[k].usd; }, 0);
     const porTipo = AN_TIPOS.map(function (t) { const x = hs.filter(function (r) { return r[5] === t; }).length; tot.t[t] = (tot.t[t] || 0) + x; return x; });
-    filas.push([f, c, s, o, g, hs.length].concat(porTipo).concat([Math.round(usd * 100) / 100]));
-    tot.c += c; tot.s += s; tot.o += o; tot.g += g; tot.h += hs.length; tot.u += usd;
+    filas.push([f, c, s, o, g, rv, fl, hs.length].concat(porTipo).concat([Math.round(usd * 100) / 100]));
+    tot.c += c; tot.s += s; tot.o += o; tot.g += g; tot.r += rv; tot.f += fl; tot.h += hs.length; tot.u += usd;
   });
-  filas.push(['Total', tot.c, tot.s, tot.o, tot.g, tot.h].concat(AN_TIPOS.map(function (t) { return tot.t[t] || 0; })).concat([Math.round(tot.u * 100) / 100]));
-  filas.push([], ['Los graves y con observaciones están en la hoja ' + AN_HOJA + ', con la hora y la cita textual para verificarlos. Filtrá la columna "veredicto".']);
+  filas.push(['Total', tot.c, tot.s, tot.o, tot.g, tot.r, tot.f, tot.h].concat(AN_TIPOS.map(function (t) { return tot.t[t] || 0; })).concat([Math.round(tot.u * 100) / 100]));
+  filas.push([], ['Los graves, "con observaciones" y "revisar" están en la hoja ' + AN_HOJA + ', con la hora y la cita textual para verificarlos. Filtrá la columna "veredicto". "A revisar" = la IA contó un problema en el resumen y no lo listó: mirá el chat. "Falló la IA" = no hubo respuesta válida.']);
   metEscribir_(ss, AN_RESUMEN, filas);
 }
