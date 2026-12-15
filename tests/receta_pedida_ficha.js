@@ -8,7 +8,7 @@ const ctx={console:{log(){},error(){}},JSON,Date,Math,Number,String,Object,Array
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null})},
  CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},
  Utilities:{formatDate:(d,tz,f)=>f==='u'?'5':f==='dd/MM'?'04/12':'2026-12-04 10:00', base64Encode:()=>''}};
-vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname,'..','Code.gs'),'utf8'),ctx);
+vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname,'..','Code.gs'),'utf8'),ctx); vm.runInContext("recetaDemoraTxt_=function(){return '';};",ctx); // 1.9.487: la demora se prueba en receta_demora.js
 ctx.__env=[]; ctx.__ia=[]; ctx.__foto=[]; ctx.__cerrado=null; ctx.__roles=[];
 vm.runInContext(`
  TEST_CHAT=true; __errs=[]; logError_=function(w,o,c,d){ __errs.push(o+'|'+c); };
@@ -85,7 +85,7 @@ eq([R('datos_(__C.c)._receta_pedida'),R('datos_(__C.c)._receta')],[undefined,und
 const ctx2={console:{log(){},error(){}},JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
  PropertiesService:{getScriptProperties:()=>({getProperty:()=>null,setProperty(){}})},CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})},
  Utilities:{formatDate:(d,tz,f)=>({u:'4',H:'10',m:'0'}[f]||'x')}};
-vm.createContext(ctx2); vm.runInContext(fs.readFileSync(path.join(__dirname,'..','Code.gs'),'utf8'),ctx2);
+vm.createContext(ctx2); vm.runInContext(fs.readFileSync(path.join(__dirname,'..','Code.gs'),'utf8'),ctx2); vm.runInContext("recetaDemoraTxt_=function(){return '';};",ctx2); // 1.9.487: la demora se prueba en receta_demora.js
 ctx2.__caso=CASO; ctx2.__iaCaso=IA_CASO;
 vm.runInContext(`var __s=[], __resp=[], __roles=[];
 var __cat={identificacion:{destino:'todos',campos:[{campo:'nombre_apellido',obl:true,tramo:'1',guia:'',opciones:''}]}, receta:{destino:'Natalia',campos:[{campo:'primera_consulta',obl:true,tramo:'1',guia:'',opciones:''}]},

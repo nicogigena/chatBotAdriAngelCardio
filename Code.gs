@@ -52,6 +52,7 @@
  *   ESPERA_LARGA_SEG segundos que espera cuando el mensaje anuncia que sigue ("Tomo", "sí" a una pregunta abierta, "un momento", mensaje cortado); 20 por defecto, entre 10 y 30
  *   IA_ABIERTAS     siempre (por defecto) | dificiles | off: modelo mayor (IA_ABIERTAS_MODELO, sonnet) para las respuestas a preguntas sin botones
  *                   El rol lleva el motivo (abierta_varios, abierta_larga, abierta_lista, abierta_tarde, abierta_repregunta, abierta_corta): MODELO_ABIERTA_<MOTIVO> o MODELO_ABIERTA = haiku
+ *   RECETA_DEMORA "no" apaga el aviso de la demora de las recetas al empezar el pedido (texto receta_demora, recetaDemoraTxt_). Por defecto prendido
  *   RECETA_REVISION "no" apaga la revisión de repetidos al juntar la lista de recetas (rcRevisarRepetidos_, Opus; MODELO_RECETA_REVISION cambia el modelo). Por defecto prendida
  *   IA_BLOQUES      sonnet (por defecto, también si se borra) | off: modelo mayor para la respuesta a la pregunta abierta de cada bloque de la ficha, una vez por bloque
  *   IA_CAMINO       sonnet (por defecto, también si se borra) | off: modelo mayor para arrancar lo que pidió antes de identificarse, una vez por charla
@@ -90,7 +91,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.486';
+const BOT_VERSION = '1.9.487';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -207,6 +208,7 @@ const TXT = {
   ia_falla: 'Gracias por escribir. Pablo le responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
+  receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
   receta_plazo: 'No se preocupe: durante los primeros tres meses le hacemos las recetas aunque todavía no se haya atendido con la doctora. Pasado ese plazo hace falta el turno de primera vez, así que conviene sacarlo.',
   audio_no: 'No llegué a escuchar bien su audio. ¿Me lo puede mandar de nuevo, o escribirlo si le resulta más cómodo?',
   audio_largo: 'Su audio es muy largo y no lo llego a escuchar entero. ¿Me lo puede mandar en audios más cortos, de pocos minutos cada uno, o escribirlo si le resulta más cómodo?',
@@ -474,7 +476,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -4958,6 +4960,7 @@ function rcFotosDeLaCharla_(c, st) {
 /** Primer mensaje de la lista. */
 function recetaChatInicio_(ctx, previo, charla) {
   const c = ctx.c;
+  try { const dD = datos_(c), dem = recetaDemoraTxt_(c, dD); if (dem) { c.datos = JSON.stringify(dD); previo = previo ? String(previo).replace(/^([^\n]*)/, '$1\n\n' + dem) : dem; } } catch (e) { console.error('demora: ' + e); } // la demora, en el mismo mensaje (1.9.487)
   const st = { lista: [], cola: [], actual: null, paso: 'item', dias: '', diasTxt: '', repDias: 0, fotos: [] };
   // Si ya nombró remedios en la charla ("necesito la receta de la amlodipina"), se empieza por esos, sin volver a preguntarlos
   // Si la receta arranca sola después de cerrar otro pedido (c._sigueAuto), los últimos mensajes son las respuestas a ESE pedido (la dirección de
@@ -8681,6 +8684,7 @@ function fichaAvisoPrevio_(c, cat, d, id) {
   if (!fp) return '';
   d._ficha_aviso = ses;
   const pedido = t === 'receta' ? 'su receta' : t === 'otra_orden' ? 'su solicitud' : 'su solicitud de ' + etiquetaTramite_(t);
+  if (t === 'receta') { const dem = recetaDemoraTxt_(c, d); if (dem) return dem + '\n\n' + (fp.planilla ? txt_('ficha_previa_parcial').replace('{PEDIDO}', pedido) : txt_('ficha_previa_receta')); } // la demora antes de la ficha (1.9.487)
   if (t === 'receta' && !fp.planilla) return txt_('ficha_previa_receta'); // "primero tomo su pedido" hacía que la IA preguntara los remedios
   return txt_(fp.planilla ? 'ficha_previa_parcial' : 'ficha_previa').replace('{PEDIDO}', pedido);
 }
@@ -8975,6 +8979,16 @@ function fichaVincular_(c, id) {
   id.ficha_chk = clave;
   id.ficha_conflicto = porAfil.length ? 'el número de afiliado tiene ficha a nombre de otra persona (' + porAfil.map(function (f) { return f[1]; }).join(' / ') + ')' : 'hay ficha con un nombre parecido y otro afiliado (' + porNombre.slice(0, 3).map(function (f) { return f[1] + ', afiliado ' + (f[0] || 'sin número'); }).join(' / ') + ')';
   return 'soporte';
+}
+/** La demora de las recetas (hoy hasta 48 horas), una vez por charla y apenas pide la receta, antes de la ficha (1.9.487). Nico: "así no llena la ficha
+ *  por algo que pide urgente". Va pegada al primer mensaje del pedido (el aviso de la ficha o el pedido de las fotos), no suma mensajes. '' si ya se dijo
+ *  o si RECETA_DEMORA = no. El texto se cambia en la hoja Textos (receta_demora). */
+function recetaDemoraTxt_(c, d) {
+  if (/^no/i.test(String(prop_('RECETA_DEMORA') || ''))) return '';
+  const ses = String(c.sesion_ts || '1');
+  if (!d || d._demoraRc === ses) return '';
+  d._demoraRc = ses;
+  return String(txt_('receta_demora') || '').trim();
 }
 /** El aviso de los tres meses para quien todavía no se atendió con la Dra. (durante los primeros tres meses las recetas se hacen igual), si corresponde
  *  decirlo ahora: el texto, o '' si no. Queda marcado como dicho. Va en el mismo mensaje que el pedido de las fotos al empezar la lista. */
