@@ -91,7 +91,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.487';
+const BOT_VERSION = '1.9.488';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -128,6 +128,7 @@ const TXT = {
   ficha_verif: 'Para buscar su ficha, ¿me confirma el nombre y apellido completos del paciente y el número de afiliado de PAMI, tal como figuran en la credencial?',
   ficha_soporte: 'Gracias. Tengo que revisar un dato de su ficha con el equipo; le escribimos por este chat a la brevedad.',
   ficha_previa: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa, es un requisito del consultorio y se hace por única vez. Primero tomo su solicitud y después le hago unas preguntas sobre su salud y cómo vive.',
+  ficha_requisito: 'La ficha es un requisito del consultorio para gestionar {PEDIDO}, así que {QUIEN} recibe la solicitud cuando la terminemos. Lo que ya me contó queda guardado: cuando quiera me escribe y seguimos desde donde quedamos.',
   ficha_previa_parcial: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa. Ya tenemos parte, así que después solo le pregunto lo que falta.',
   receta_pendiente_corta: 'Cuando pueda, contésteme lo que le pregunté arriba sobre los remedios, así le mando la solicitud a Natalia.',
   receta_frustrada: 'Disculpe las vueltas. Le paso todo a Natalia, que le escribe por este chat para terminar su receta.',
@@ -3509,6 +3510,13 @@ function pasoIA_(ctx) {
     const uM = msgs[msgs.length - 1], aM = msgs.filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).pop();
     if (aM && /seguir con la ficha/i.test(aM.content) && typeof uM.content === 'string' && /^\s*(m[aá]s tarde|despu[eé]s|ahora no|otro d[ií]a)\s*[.!]?\s*$/i.test(uM.content)) { botText_(ctx, txt_('pausa_ficha')); return; }
   } catch (e) {}
+  try { // "Completo la ficha en otro momento y mándenme las órdenes" (1.9.488): la ficha es requisito, se dice en un mensaje y sin IA
+    const uPo = msgs[msgs.length - 1], dPo = datos_(c);
+    if (c.estado === 'bot' && uPo && typeof uPo.content === 'string' && fichaPostergaPide_(uPo.content)) {
+      const tPo = fichaRequisitoTxt_(c, cat, dPo);
+      if (tPo) { logError_(c.wa_id, 'ficha_postergada', String(dPo._espera || ''), short_(uPo.content, 200)); botText_(ctx, tPo); return; }
+    }
+  } catch (e) { console.error('ficha postergada: ' + e); }
   // Confundida o molesta con el bot, con un pedido en curso (con la lista de la receta empezada, va a Natalia con lo que haya). Va antes que el ofrecimiento de frustracionOfrecer_: pasa a una persona en un solo mensaje.
   try {
     const uFr = msgs[msgs.length - 1], tFr = uFr && typeof uFr.content === 'string' ? uFr.content : '';
@@ -4143,6 +4151,9 @@ function pasoIA_(ctx) {
       if (qe) { idQe.quien_escribe = qe; c.datos = JSON.stringify(dQe); delete c._datos; logError_(c.wa_id, 'quien_escribe_codigo', qe, short_(String(uQe.content), 120)); }
     }
   } catch (e) { console.error('quien escribe: ' + e); }
+  try { // la IA promete mandar el pedido con la ficha a medias (1.9.488): no sale nada hasta terminarla, se le dice la verdad
+    if (respuesta && !r.listo && !r.derivar && FICHA_PROMETE_RE.test(respuesta)) { const tPr = fichaRequisitoTxt_(c, cat, datos_(c)); if (tPr && !/\?/.test(respuesta)) { logError_(c.wa_id, 'ficha_promesa_quitada', String(datos_(c)._espera || ''), short_(respuesta, 200)); respuesta = tPr; } }
+  } catch (e) { console.error('ficha promesa: ' + e); }
   try { const sd = respuesta ? sinDisculpaYa_(respuesta) : respuesta; if (sd !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', '', short_(respuesta, 200)); respuesta = sd; } } catch (e) { console.error('disculpa: ' + e); }
   // Red de seguridad: la respuesta pide un dato que ya está cargado (nombre completo, número de afiliado) o que el bot nunca pide (DNI). Se rehace una vez con el modelo mayor; si sigue igual, se le saca esa parte.
   try {
@@ -10227,6 +10238,24 @@ function rcDespuesDeEnviada_(ctx, extra, conIA) {
  *  2) Si no, y la IA dice "le paso / le hago llegar / se lo paso" sin preguntar nada, se le avisa igual a quien nombró (Natalia, o si no Pablo).
  *  Hasta 4 avisos cada 6 h por chat. Devuelve true si avisó. */
 const PROMESA_RE = /\b(le|se (lo|la|los|las)) (paso|pasamos|hago llegar|hacemos llegar|reenvio|transmito|acerco)\b|\b(ya )?(le )?(dejo|queda) (anotad[oa] |registrad[oa] )?(para|con) (pablo|natalia|la doctora|la dra)\b/;
+/** La ficha es obligatoria para cualquier pedido (Nico, 15/12): sin terminarla no sale nada. Con un pedido esperando la ficha (datos._espera), si pide
+ *  dejarla para después y que le manden lo pedido, o si la IA promete mandarlo ("le envío las órdenes a Natalia"), se le dice la verdad con
+ *  ficha_requisito. Caso real (15/12): "me gustaría completar la ficha en otro momento y que me envíen las órdenes", la IA contestó "Le envío las
+ *  órdenes que ya pidió a Natalia" y no salió nada. Devuelve el texto o ''. */
+const FICHA_POSTERGA_RE = /(?:^|[^a-záéíóúñ])(en otro momento|m[aá]s tarde|m[aá]s adelante|despu[eé]s(?! de)|otro d[ií]a|ma[ñn]ana|ahora no|no tengo tiempo|en otra ocasi[oó]n)(?![a-záéíóúñ])/i;
+const FICHA_PIDE_ENVIO_RE = /\b(env[ií](e|en|ar|ame|enme)|mand(e|en|ar|ame|enme)|pas(e|en|ar)|gestion(e|en|ar)|hag(a|an))\b[^.!?\n]{0,40}\b(ordene?s?|recetas?|pedidos?|solicitud|derivaci[oó]n|derivaciones|estudios?|lo que (ped[ií]|solicit[eé]))\b/i;
+const FICHA_PROMETE_RE = /\b(le|se (las?|los?)) (env[ií]o|mando|paso|hago llegar|reenv[ií]o)\b[^.!?|]{0,60}\b(natalia|pablo|ordene?s?|recetas?|pedidos?|solicitud|derivaci[oó]n)|\b(ya )?le (aviso|paso) a (natalia|pablo)\b/i;
+function fichaRequisitoTxt_(c, cat, d) {
+  const esp = String((d || {})._espera || '');
+  if (c.tramite !== FICHA_T || !esp || esTurno_(esp)) return '';
+  const quien = (cat && cat[esp] && cat[esp].destino && !/^(todos|adriana)$/i.test(cat[esp].destino)) ? cat[esp].destino : 'el equipo';
+  const pedido = esp === 'receta' ? 'sus recetas' : esp === 'otra_orden' || esp === 'estudios' ? 'sus órdenes' : 'su solicitud de ' + etiquetaTramite_(esp);
+  return txt_('ficha_requisito').replace('{PEDIDO}', pedido).replace('{QUIEN}', quien);
+}
+function fichaPostergaPide_(t) { // la postergación tiene que hablar de la ficha (cerca) o venir con el pedido de que le manden lo pedido
+  t = String(t || ''); if (!FICHA_POSTERGA_RE.test(t)) return false;
+  return FICHA_PIDE_ENVIO_RE.test(t) || t.split(/[.!?\n]+/).some(function (f) { return /\bficha\b/i.test(f) && FICHA_POSTERGA_RE.test(f); });
+}
 function algoMasOPromesa_(ctx, cat, msgs, respuesta) {
   const c = ctx.c, resp = String(respuesta || '');
   if (!resp.trim() || /\?/.test(resp) || c.tramite === 'receta' || c.tramite === FICHA_T || c.estado === 'humano') return false;
