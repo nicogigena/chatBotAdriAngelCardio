@@ -90,7 +90,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.484';
+const BOT_VERSION = '1.9.485';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2015,10 +2015,14 @@ function datoDescartado_(campo, v) {
 }
 
 /** Guarda cada campo que devolvió la IA en el trámite que corresponde. Devuelve los nombres guardados. */
+/** Lo que la IA escribe cuando no tiene el dato ("pendiente", "a definir"): no es un dato (1.9.485). Caso real (15/12): la especialidad quedó "pendiente"
+ *  y el bot preguntó "¿Para qué necesita la derivación a pendiente?". "No sabe" sí vale: lo dijo el paciente. */
+const VALOR_RELLENO_RE = /^(pendiente|a definir|por definir|a confirmar|sin definir|sin especificar|no especificad[oa]|desconocid[oa]|sin dato|n\/?a|null|undefined|-+|\?+|\.+)$/i;
 function mergeDatos_(cat, d, tramite, nuevos) {
   const guardados = [];
   Object.keys(nuevos || {}).forEach(function (campo) {
     let v = String(nuevos[campo] === null || nuevos[campo] === undefined ? '' : nuevos[campo]).trim();
+    if (VALOR_RELLENO_RE.test(v)) return;
     if (campo === 'fecha_nacimiento' && v) { // siempre dd/mm/aaaa, aunque la IA la anote en palabras; si no es una fecha ("82 años") no se guarda
       const fn = fechaNorm_(v);
       if (!fn) return;
@@ -2132,6 +2136,22 @@ function pesoAlturaDeTexto_(c, d, cat, msgs) {
   if (!Object.keys(o).length) return;
   Object.keys(o).forEach(function (k) { dt[k] = o[k]; (c._anotoCodigo = c._anotoCodigo || {})[k] = 1; });
   logError_(c.wa_id, 'peso_codigo', Object.keys(o).map(function (k) { return k + '=' + o[k]; }).join(' '), short_(u.content, 80));
+}
+/** Contestó para qué necesita la derivación o la orden y la IA no lo anotó (1.9.485). Caso real (15/12): "Fue al podólogo y le dijeron que tiene hongos
+ *  y también quiere ir a aquagym y la rebotaron" a "¿Para qué necesita ver al dermatólogo?"; el motivo quedó vacío y se lo preguntó dos veces más.
+ *  Solo si el mensaje anterior del bot preguntaba para qué, y la respuesta tiene 5 palabras o más y no es una pregunta. Queda tal cual lo escribió:
+ *  Natalia lo lee. Campos: el motivo de la derivación y el "para qué" de otra orden. */
+const MOTIVO_CAMPO = { derivacion_especialista: 'motivo', otra_orden: 'para_que' };
+function motivoDeTexto_(c, d, cat, msgs) {
+  const t = c.tramite, k = MOTIVO_CAMPO[t], dt = d[t];
+  if (!k || !dt || !cat[t] || !cat[t].campos.some(function (f) { return f.campo === k; }) || String(dt[k] || '').trim()) return;
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const a = i >= 0 ? ms[i] : null, at = a && (typeof a.content === 'string' ? a.content : JSON.stringify(a.content || ''));
+  const u = us.join(' ').replace(/\[[^\]]*\]\s*/g, ' ').replace(/🎤\s*/g, '').replace(/\s+/g, ' ').trim();
+  if (!at || !/para qu[eé]|motivo/i.test(at) || !u || /\?\s*$/.test(u) || u.split(' ').length < 5) return;
+  dt[k] = short_(u, 250); (c._anotoCodigo = c._anotoCodigo || {})[k] = 1;
+  logError_(c.wa_id, 'motivo_codigo', t + '.' + k, short_(u, 120));
 }
 /** Contestó la disponibilidad y la IA no la anotó (1.9.484). La guía de Tramites dice anotar tal cual lo general ("cuando sea") y no insistir, pero la IA
  *  insistía. Caso real (15/12): "No tengo problemas con la disponibilidad horaria" y el bot: "Entiendo, pero para que Pablo le asigne el turno… ¿Me indica
@@ -3863,6 +3883,7 @@ function pasoIA_(ctx) {
   try { sintomasTurno_(c, d, msgs, fAntes); } catch (e) { console.error('sintomas del turno: ' + e); }
   try { estadoCivilDeTexto_(c, d, cat, msgs); } catch (e) { console.error('estado civil: ' + e); }
   try { disponibilidadDeTexto_(c, d, cat, msgs); } catch (e) { console.error('disponibilidad: ' + e); }
+  try { motivoDeTexto_(c, d, cat, msgs); } catch (e) { console.error('motivo: ' + e); }
   try { indicadoPorDeTexto_(c, d, cat, msgs); } catch (e) { console.error('indicado por: ' + e); }
   try { recetaDeMedicacion_(c, d, cat, msgs); } catch (e) { console.error('receta de la medicacion: ' + e); }
   // Turnos presenciales en pausa: eligió presencial (o esperar). Si ya no queda nada antes del turno (en primera vez, la ficha), se cierra sin mail
@@ -4154,7 +4175,8 @@ function pasoIA_(ctx) {
       const hit = cat[c.tramite].campos.filter(function (f) { return f.campo.length >= 6 && String(dT[f.campo] || '').trim() && new RegExp('\\b' + norm_(f.campo.replace(/_/g, ' ')) + '\\b').test(preg); })[0];
       if (hit) pc = hit.campo;
       else if (/casad[oa].{0,40}(solter|viud|separad|divorciad)/.test(preg) && String(dT.estado_civil || '').trim()) pc = 'estado_civil';
-      else if (DISP_PREG_RE.test(preg) && String(dT.disponibilidad || '').trim()) pc = 'disponibilidad'; // "¿Me indica algunos días de la semana y si prefiere mañana o tarde?" (1.9.484) // "¿Su tía está casada, soltera, viuda o separada?" sin decir "estado civil"
+      else if (DISP_PREG_RE.test(preg) && String(dT.disponibilidad || '').trim()) pc = 'disponibilidad';
+      else if (MOTIVO_CAMPO[c.tramite] && /para qu[eé]/.test(preg) && String(dT[MOTIVO_CAMPO[c.tramite]] || '').trim()) pc = MOTIVO_CAMPO[c.tramite]; // "¿Para qué necesita la derivación a Dermatología?" con el motivo ya anotado (1.9.485) // "¿Me indica algunos días de la semana y si prefiere mañana o tarde?" (1.9.484) // "¿Su tía está casada, soltera, viuda o separada?" sin decir "estado civil"
       // "¿Me indica para qué la necesita? Ya me dijo que es por dolor de oído": se pregunta y se contesta sola; es el dato que anotó en este turno
       else if (/\bya me (dijo|coment[oó]|indic[oó]|cont[oó])\b/i.test(String(respuesta).split(/\|\|?/).pop()) && r.datos) pc = Object.keys(r.datos).filter(function (k) { return String(dT[k] || '').trim() && cat[c.tramite].campos.some(function (f) { return f.campo === k; }); })[0] || '';
     }
@@ -4591,6 +4613,7 @@ function ordenDerivacion_(respuesta, d, cat, inicio) {
   const partes = String(respuesta).split(/\s*\|\|?\s*/), ultP = partes[partes.length - 1];
   const sin = { texto: respuesta, campo: '' };
   if (!/\?/.test(ultP) || !String(dV.especialidad || '').trim()) return sin;
+  if (VALOR_RELLENO_RE.test(String(dV.especialidad).trim())) return sin; // "pendiente" de antes de la 1.9.485
   const esps = String(dV.especialidad).split(/\s*(?:,|;|\by\b|\be\b)\s*/).map(function (x) { return x.trim().toLowerCase(); }).filter(String);
   // Varias especialidades: el motivo de cada una y si ya tiene fecha, en UN mensaje (Nico, 4 de diciembre: salían "¿Para qué Cardiología?", "¿ya tiene fecha?" y
   // "¿Para qué Flebología?", tres mensajes cobrados; el último después de decir "ya tengo anotados los motivos de las dos").

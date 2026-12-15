@@ -147,6 +147,11 @@ Los archivos del repo se llaman igual que en Apps Script (`Code.gs`, `Hub.html`.
 - **`indicadoPorDeTexto_`:** en un trámite con `indicado_por` vacío, si lo que escribió después del último mensaje del bot dice "me la indicó mi médico de cabecera", "me lo mandó el traumatólogo" o "por indicación de la Dra. Angel", lo anota el código: `La Dra. Angel` (solo por el nombre) u `Otro médico (cuál)`. "La doctora" sola es dudosa y no se anota; una frase con mg, pastillas o "por día" es de la receta y no cuenta. Registro `indicado_codigo` (no cuenta como error). Caso real (examen de charlas, E15): "¿Quién le indicó la cama?" con botones 3 veces seguidas y la cama sin cerrar.
 - **La red de "ya anotado" (`pregunta_anotado`) ya miraba las preguntas con botones** (`pregunta_campo`), pero solo frenaba si el dato estaba anotado antes del turno o por la IA. Ahora también si lo anotó el código en el mismo turno (`c._anotoCodigo`, que usan esta función y `pesoAlturaDeTexto_`).
 
+### El motivo de la derivación y los datos de relleno (desde la 1.9.485)
+- **`motivoDeTexto_`:** si el bot preguntó "¿para qué…?" en una derivación (`motivo`) u otra orden (`para_que`), la respuesta tiene 5 palabras o más y no es una pregunta, y la IA no la anotó, la anota el código tal cual (registro `motivo_codigo`); la red de "ya anotado" frena "¿Para qué necesita la derivación a…?" con el motivo cargado.
+- **`VALOR_RELLENO_RE`:** "pendiente", "a definir", "a confirmar", "N/A" y parecidos no se guardan en `mergeDatos_` (ni pisan lo que había). "No sabe" sí vale.
+- Caso real (15/12): la especialidad quedó "pendiente", salió "¿Para qué necesita la derivación a pendiente?" y el motivo ya contado (hongos, aquagym) se preguntó dos veces más.
+
 ### Estudios con la orden ya recibida (desde la 1.9.438)
 - **Con la foto o el PDF de la orden del médico no se pregunta qué estudio necesita** (`estudiosConOrden_`): el tipo queda como "Otro estudio" y el detalle dice que es lo de la orden (`ESTUDIO_SEGUN_ORDEN`); Natalia la ve en el chat. Se anota apenas llega la foto clasificada como orden médica (antes de que conteste la IA) y también cuando la IA anota `foto_indicacion` = Si. Si el paciente ya dijo qué estudio es, no se pisa. Antes salía "Recibimos la orden" y, en el mismo turno, "¿Qué estudio necesita?".
 
