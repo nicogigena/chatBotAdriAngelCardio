@@ -90,7 +90,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.483';
+const BOT_VERSION = '1.9.484';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2133,6 +2133,26 @@ function pesoAlturaDeTexto_(c, d, cat, msgs) {
   Object.keys(o).forEach(function (k) { dt[k] = o[k]; (c._anotoCodigo = c._anotoCodigo || {})[k] = 1; });
   logError_(c.wa_id, 'peso_codigo', Object.keys(o).map(function (k) { return k + '=' + o[k]; }).join(' '), short_(u.content, 80));
 }
+/** Contestó la disponibilidad y la IA no la anotó (1.9.484). La guía de Tramites dice anotar tal cual lo general ("cuando sea") y no insistir, pero la IA
+ *  insistía. Caso real (15/12): "No tengo problemas con la disponibilidad horaria" y el bot: "Entiendo, pero para que Pablo le asigne el turno… ¿Me indica
+ *  algunos días…?". Solo si el mensaje anterior del bot pedía días u horario y la respuesta dice que puede cuando sea, o nombra días u horas (lo que no puede
+ *  también vale: Pablo lo lee). Una pregunta del paciente no se anota. Queda tal cual lo escribió. */
+const DISP_PREG_RE = /qu[eé] d[ií]as|d[ií]as de la semana|en qu[eé] horario|disponibilidad|ma[nñ]ana o (a la )?tarde/i;
+const DISP_AMPLIA_RE = /\b(cualquier|todos los|todas las) (dia|dias|horario|horarios|momento|hora|horas)\b|\bcuando (sea|quieran|puedan|ustedes|pablo|le (venga|quede))\b|\bno tengo (problema|drama|inconveniente)|\bsin (problema|drama)|\bme (da|es) (igual|lo mismo)|\bes lo mismo\b|\bindistinto\b|\blo (que|q) (haya|tengan|sea)\b|\blo (antes|mas pronto|mas rapido) posible\b|\bel (mas|primero) (rapido|pronto|cercano)|\b(estoy|tengo) disponib|\bdisponibilidad (total|completa|horaria)\b|\b(a|en) cualquier\b/;
+const DISP_DIAS_RE = /\b(lunes|martes|miercoles|jueves|viernes|sabados?|domingos?|mananas?|tardes?|mediodia|semana|\d{1,2}\s*(hs|h|horas?|a\s*\d{1,2}))\b/;
+function disponibilidadDeTexto_(c, d, cat, msgs) {
+  const t = c.tramite, dt = d[t];
+  if (!dt || !cat[t] || !cat[t].campos.some(function (f) { return f.campo === 'disponibilidad'; }) || String(dt.disponibilidad || '').trim()) return;
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const a = i >= 0 ? ms[i] : null, at = a && (typeof a.content === 'string' ? a.content : JSON.stringify(a.content || ''));
+  const u = us.join(' ').replace(/\[[^\]]*\]\s*/g, ' ').replace(/🎤\s*/g, '').replace(/\s+/g, ' ').trim();
+  if (!at || !DISP_PREG_RE.test(at) || !u || /\?\s*$/.test(u)) return;
+  const n = norm_(u);
+  if (!DISP_AMPLIA_RE.test(n) && !DISP_DIAS_RE.test(n)) return;
+  dt.disponibilidad = short_(u, 200); (c._anotoCodigo = c._anotoCodigo || {}).disponibilidad = 1;
+  logError_(c.wa_id, 'disponibilidad_codigo', t, short_(u, 120));
+}
 /** Contestó el estado civil y la IA no lo anotó (1.9.482). Caso real (14/12): la sobrina contestó "Divorciado" a "¿Cuál es el estado civil de su tía?",
  *  no estaba en las opciones que había dado la IA (casada, soltera, viuda o separada) y se lo volvió a preguntar. Solo si el mensaje anterior del bot
  *  preguntaba el estado civil y la respuesta nombra uno solo, claro. Queda con la palabra que usó ("Divorciado", "En pareja"). */
@@ -3842,6 +3862,7 @@ function pasoIA_(ctx) {
   try { pesoAlturaDeTexto_(c, d, cat, msgs); } catch (e) { console.error('peso y altura: ' + e); }
   try { sintomasTurno_(c, d, msgs, fAntes); } catch (e) { console.error('sintomas del turno: ' + e); }
   try { estadoCivilDeTexto_(c, d, cat, msgs); } catch (e) { console.error('estado civil: ' + e); }
+  try { disponibilidadDeTexto_(c, d, cat, msgs); } catch (e) { console.error('disponibilidad: ' + e); }
   try { indicadoPorDeTexto_(c, d, cat, msgs); } catch (e) { console.error('indicado por: ' + e); }
   try { recetaDeMedicacion_(c, d, cat, msgs); } catch (e) { console.error('receta de la medicacion: ' + e); }
   // Turnos presenciales en pausa: eligió presencial (o esperar). Si ya no queda nada antes del turno (en primera vez, la ficha), se cierra sin mail
@@ -4132,7 +4153,8 @@ function pasoIA_(ctx) {
       const dT = (datos_(c)[c.tramite]) || {};
       const hit = cat[c.tramite].campos.filter(function (f) { return f.campo.length >= 6 && String(dT[f.campo] || '').trim() && new RegExp('\\b' + norm_(f.campo.replace(/_/g, ' ')) + '\\b').test(preg); })[0];
       if (hit) pc = hit.campo;
-      else if (/casad[oa].{0,40}(solter|viud|separad|divorciad)/.test(preg) && String(dT.estado_civil || '').trim()) pc = 'estado_civil'; // "¿Su tía está casada, soltera, viuda o separada?" sin decir "estado civil"
+      else if (/casad[oa].{0,40}(solter|viud|separad|divorciad)/.test(preg) && String(dT.estado_civil || '').trim()) pc = 'estado_civil';
+      else if (DISP_PREG_RE.test(preg) && String(dT.disponibilidad || '').trim()) pc = 'disponibilidad'; // "¿Me indica algunos días de la semana y si prefiere mañana o tarde?" (1.9.484) // "¿Su tía está casada, soltera, viuda o separada?" sin decir "estado civil"
       // "¿Me indica para qué la necesita? Ya me dijo que es por dolor de oído": se pregunta y se contesta sola; es el dato que anotó en este turno
       else if (/\bya me (dijo|coment[oó]|indic[oó]|cont[oó])\b/i.test(String(respuesta).split(/\|\|?/).pop()) && r.datos) pc = Object.keys(r.datos).filter(function (k) { return String(dT[k] || '').trim() && cat[c.tramite].campos.some(function (f) { return f.campo === k; }); })[0] || '';
     }
