@@ -90,7 +90,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.482';
+const BOT_VERSION = '1.9.483';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2924,6 +2924,9 @@ function ctxCharla_(c, cat, msgs) {
   if (uU0 && uU0.role === 'user' && /\b(particular(mente)?|la pago yo|lo pago yo|pagando|sin pami|por fuera de pami)\b/i.test(txt(uU0)) && !/\ben particular\b|algo particular/i.test(txt(uU0))) out.push('- Pide atención particular, fuera de PAMI (la paga la persona): eso no lo toma el asistente. No empieces un turno ni la ficha: derivá a Pablo (derivar=true, derivar_a=Pablo, motivo "consulta particular").');
   // Ya dijo en su mensaje si es primera vez o control ("tengo un turno con la doctora, es 1 vez"): no se le vuelve a preguntar
   if (esTurno_(c.tramite) && uU0 && uU0.role === 'user' && RE_AVISO_TURNO.test(norm_(txt(uU0))) && turnoDeOtro_(norm_(txt(uU0)))) out.push('- Lo que cuenta de un turno ("' + short_(txt(uU0), 80) + '") es con otra entidad, un especialista o un estudio, NO con la Dra. Angel: no es que ya tenga turno con ella. El pedido de turno sigue: tomalo como un día u horario en que no puede y sumalo a la disponibilidad, sin preguntar por ese otro turno.');
+  try { // "OME por un medicamento" (1.9.483): es una receta
+    if ((!c.tramite || ['otra_orden', 'estudios', 'derivacion_especialista', 'insumos'].indexOf(c.tramite) >= 0) && uU0 && uU0.role === 'user' && omeEsRemedio_(txt(uU0))) out.push('- Pide una "orden" u "OME" para un medicamento: lo que necesita es la RECETA de ese remedio. Es el trámite receta (no otra_orden ni estudios).');
+  } catch (e) {}
   try { // Recetas que no pidió (1.9.482): en la ficha de otro pedido (estudios, derivación) no se pregunta si necesita recetas, y "no necesito recetas" no se insiste
     const dR = datos_(c) || {};
     if (c.tramite === FICHA_T && dR._espera && dR._espera !== 'receta' && !esTurno_(dR._espera)) out.push('- El pedido es de ' + etiquetaTramite_(dR._espera) + ', no de recetas: en la medicación de la ficha preguntá solo si toma medicamentos todos los días. No preguntes si necesita recetas ni ofrezcas pedirlas.');
@@ -3785,6 +3788,7 @@ function pasoIA_(ctx) {
       r.tramite = ''; r.listo = false; r.respuesta = txt_('cortesia_respuesta');
     }
   } catch (e) { console.error('trámite sin pedido: ' + e); }
+  try { omeRemedio_(c, d, cat, r, msgs); } catch (e) { console.error('OME de un remedio: ' + e); }
   try { recetaSinPedido_(c, d, r, msgs); } catch (e) { console.error('receta sin pedido: ' + e); }
   try { colaPedidos_(c, d, cat, r); } catch (e) { console.error('cola de pedidos: ' + e); }
   // Cambio de trámite: el anterior queda guardado como pendiente si quedó a medias
@@ -4822,6 +4826,30 @@ function recetaDeMedicacion_(c, d, cat, msgs) {
   if (enMed && !nombres && its.length) d.primera_vez.medicacion = its.map(function (x) { return [rcNom_(x), x.mg].filter(String).join(' '); }).join(', ') + ' (necesita recetas)';
   logError_(c.wa_id, 'pedido_en_ficha', 'receta', 'medicacion: ' + short_(med) + (its.length > nAntes ? ' | remedios guardados: ' + (its.length - nAntes) : '') + (enMed ? '' : ' | por el texto'));
 }
+/** "Necesito una OME por un medicamento que me hicieron en Lagleyze" es un pedido de RECETA (1.9.483). Muchos pacientes le dicen "orden" u "OME" a
+ *  la receta. Caso real (15/12): con la foto del remedio, la IA tomó otra_orden y preguntó "¿Para qué la necesita?". Si lo que escribió después del
+ *  último mensaje del bot nombra una orden y un remedio, y no un estudio, una derivación o un elemento de otra_orden, el pedido es receta. */
+const OME_RE = /\b(ome|omes|orden(?:es)?)\b/;
+const OME_REMEDIO_RE = /\b(medicament\w*|medicacion|remedios?|gotas|colirios?|pastillas?|comprimidos?|capsulas?|inyecci\w*|inyectables?|ampollas?|insulinas?|jarabes?|pomadas?|cremas?|parches?)\b/;
+const OME_OTRO_RE = /\b(estudios?|analisis|laboratorio|eco\w*|radiograf\w*|placas?|resonancia|tomograf\w*|mamograf\w*|electro\w*|holter|derivacion\w*|especialista|kinesio\w*|rehabilitacion|silla|andador|baston|muletas?|cama|colchon|oxigeno|panales|apositos|ostomia|tiras|lancetas|agujas)\b/;
+function omeEsRemedio_(t) { const n = norm_(t); return OME_RE.test(n) && OME_REMEDIO_RE.test(n) && !OME_OTRO_RE.test(n); }
+function omeRemedio_(c, d, cat, r, msgs) {
+  const nuevo = String(r.tramite || '');
+  if (['otra_orden', 'estudios', 'derivacion_especialista', 'insumos'].indexOf(nuevo) < 0 || c.tramite === 'receta') return;
+  if (c.tramite === nuevo && Object.keys(d[nuevo] || {}).some(function (k) { return k.charAt(0) !== '_' && String(d[nuevo][k] || '').trim(); })) return; // ya venía con ese pedido: no se cambia a mitad
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const u = us.join('\n');
+  if (!omeEsRemedio_(u)) return;
+  r.tramite = 'receta';
+  const deOrden = ((cat[nuevo] || {}).campos || []).map(function (f) { return f.campo; }), deId = ((cat[ID_TRAMITE] || {}).campos || []).map(function (f) { return f.campo; });
+  if (r.datos && typeof r.datos === 'object') Object.keys(r.datos).forEach(function (k) { if (deOrden.indexOf(k) >= 0 && deId.indexOf(k) < 0) delete r.datos[k]; }); // lo de la orden ("¿para qué la necesita?") no va: lo del paciente sí
+  const sabe = String((d.receta || {}).primera_consulta || '').trim() || String((d[ID_TRAMITE] || {}).atendido_dra || '').trim();
+  r.respuesta = 'Bien, Natalia le va a preparar las recetas.' + (sabe ? '' : ' || ¿Ya se atendió alguna vez con la Dra. Angel por PAMI?');
+  r.pregunta_campo = sabe ? '' : 'primera_consulta';
+  r.listo = false;
+  logError_(c.wa_id, 'ome_es_receta', nuevo, short_(u, 150));
+}
 /** La IA abre o encola una receta que el paciente no pidió (1.9.482). Caso real: pidió órdenes de estudios, en la ficha contestó que toma
  *  medicación y la IA arrancó una receta; dijo "no necesito recetas" y se lo volvió a ofrecer. Con otro pedido en curso, la receta se abre solo si lo que
  *  escribió después del último mensaje del bot habla de recetas o remedios (sin "no necesito"), o contesta que sí a una pregunta del bot sobre recetas. */
@@ -4832,7 +4860,7 @@ function recetaSinPedido_(c, d, r, msgs) {
   const ms = msgs || []; let i = ms.length - 1; const us = [];
   while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
   const u = us.join('\n'), a = i >= 0 && typeof ms[i].content === 'string' ? ms[i].content : '';
-  const nombra = /receta|remedio|medicamento|pastilla|caja/i.test(u) && !RC_NO_PIDE_RE.test(u);
+  const nombra = (/receta|remedio|medicamento|pastilla|caja/i.test(u) || omeEsRemedio_(u)) && !RC_NO_PIDE_RE.test(u);
   const siARecetas = /receta/i.test(a) && /^\s*(s[ií]|claro|dale|por favor|necesito|bueno)(?![a-záéíóúñ])/i.test(u) && !RC_NO_PIDE_RE.test(u);
   if (nombra || siARecetas) return;
   if (r.tramite === 'receta') r.tramite = '';
