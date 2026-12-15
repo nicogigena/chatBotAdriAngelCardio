@@ -26,7 +26,7 @@ verif_fuera,"Ese número de afiliado no figura en nuestro padrón. ¿Es correcto
 verif_nombre,"El nombre que me indicó no parece coincidir con ese número de afiliado. ¿Lo revisa y me lo manda de nuevo? Si está bien así, escríbame ""está bien"" y seguimos."
 pausa_ficha,"Entiendo que sean muchas preguntas, lamentablemente es necesario tener todos estos datos. Pero no se preocupe: puede seguir completando la ficha en cualquier otro momento, solo pídame que retomemos. Ya tomé los datos hasta ahora, y seguimos cuando usted desee."
 pausa_ficha_recordatorio,"Cuando quiera seguimos con su ficha, desde donde quedamos. Lo que ya me contestó quedó guardado."
-pausa_ficha_recordatorio_vacia,"Cuando quiera seguimos con su ficha. Puede contestarme cuando le quede cómodo."
+pausa_ficha_recordatorio_vacia,Cuando quiera seguimos con su ficha. Puede contestarme cuando le quede cómodo.
 junto_insumos,"Para ir más rápido, puede contarme todo junto en un solo mensaje, escrito o por audio:
 - Tipo y talle (por ejemplo, elastizado grande)
 - Dirección de entrega
@@ -38,4 +38,7 @@ junto_insumos,"Para ir más rápido, puede contarme todo junto en un solo mensaj
 - Si vive solo o al cuidado de alguien
 
 Lo que falte se lo pregunto después."
+turnos_pausa_modalidad,"Le cuento que en este momento la agenda de la Dra. está muy cargada y hay demora para dar turnos. Para enero no estamos dando turnos presenciales, porque se está organizando la agenda 2027. En diciembre todavía hay turnos virtuales. ¿Le sirve uno virtual, o prefiere escribirnos la última semana de diciembre, cuando ya esté la agenda 2027?"
+turno_presencial_espera,Perfecto. Escríbanos la última semana de diciembre y le damos el turno presencial con la agenda 2027.
+turno_presencial_espera_ficha,"Su ficha ya quedó guardada, así que no hace falta hacerla de nuevo."
 receta_demora,Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.
