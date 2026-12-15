@@ -90,7 +90,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.485';
+const BOT_VERSION = '1.9.486';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5097,6 +5097,11 @@ function rcConsolidar_(ctx, st) {
       meds.push(y);
     });
   });
+  if (st.soloTxt) { // "solo la Quidex" (1.9.486): quedan los que nombró, los demás a st.excl
+    const subC = rcSoloEstos_(meds, st.soloTxt);
+    if (subC) { const fueraC = rcSoloAplicar_(st, meds, subC, st.soloTxt); meds.splice.apply(meds, [0, meds.length].concat(subC)); if (fueraC.length) logError_(ctx.c.wa_id, 'receta_solo_estos', subC.map(rcNom_).join(', '), 'al juntar quedan afuera: ' + fueraC.map(rcNom_).join(', ')); }
+    delete st.soloTxt;
+  }
   if (!meds.length) {
     const exV = rcExclVigentes_(st);
     if (exV.length && !st.exclDicho) { st.exclDicho = true; rcGuardar_(ctx.c, st); botText_(ctx, 'No anoté ' + rcExclFrase_(exV) + '.\n\n¿Para qué medicamentos necesita recetas?'); return; } // todo lo que nombró quedó afuera: se pregunta una vez, derecho
@@ -5865,6 +5870,35 @@ function rcSoloDeAnt_(ant, charla) {
     return pal.some(function (w) { return w === w0 || (w0.length >= 5 && typeof medFon_ === 'function' && (medFon_(w) === medFon_(w0) || medDist_(medFon_(w), medFon_(w0), 1) <= 1)); });
   });
   return sub.length && sub.length < ant.length ? sub : null;
+}
+/** "Solo la Quidex", "lo único que necesito es el Quidex", "el Quidex nada más" (1.9.486): de los remedios de la lista, los que nombró en esa frase.
+ *  null si no hay una frase así, si no nombra ninguno o si nombra todos. Caso real (15/12): mandó la receta de una crema y las cajas de 4 remedios de la
+ *  presión que le manda su cardióloga, escribió "Esta medicación me las envía la cardióloga. Solo la Quidex", y el bot armó la lista con los 5 y le preguntó
+ *  todo de cada uno; Pablo la resolvió a mano. "Solo lo tomo cuando me duele" (una dosis) no cuenta: no nombra un remedio después del "solo". */
+const RC_SOLO_RE = /(?:^|[^a-záéíóúñ])(?:s[oó]lo|[uú]nicamente)(?: que)?(?: (?:necesito|quiero|pido|preciso|me falta|me hace falta|me faltan))?(?: (?:la receta|las recetas))?(?: (?:de la|del|de|el|la|los|las))?\s+([^.,;!?\n\s][^.,;!?\n]{2,50})|lo [uú]nico que (?:necesito|quiero|pido|preciso|me falta)(?: es)?\s+([^.,;!?\n]{3,50})|([^.,;!?\n]{3,50}?)\s*,?\s*nada m[aá]s(?![a-záéíóúñ])/gi;
+const RC_SOLO_DOSIS_RE = /^\s*(?:lo |la |los |las )?(?:tomo|uso|me pongo|me lo|me la|cuando|si |a la|por la|al d[ií]a|por d[ií]a|\d)/i;
+function rcSoloEstos_(items, texto) {
+  const t = String(texto || '');
+  if (!items || items.length < 2 || !t.trim()) return null;
+  const tramos = []; let m; RC_SOLO_RE.lastIndex = 0;
+  while ((m = RC_SOLO_RE.exec(t))) { const tr = m[1] || m[2] || m[3] || ''; if (tr && !RC_SOLO_DOSIS_RE.test(tr)) tramos.push(tr); }
+  if (!tramos.length || /\bno (s[oó]lo|[uú]nicamente)\b/i.test(t)) return null;
+  const pal = norm_(tramos.join(' ')).split(' ').filter(function (w) { return w.length >= 4; });
+  const sub = items.filter(function (it) {
+    const ws = norm_(String(it.droga || it.nombre || '').replace(/[()+]/g, ' ')).split(' ').filter(function (w) { return w.length >= 4 && !/^\d/.test(w); }).slice(0, 2);
+    return ws.some(function (w0) { return pal.some(function (w) { return w === w0 || (w0.length >= 5 && typeof medFon_ === 'function' && (medFon_(w) === medFon_(w0) || medDist_(medFon_(w), medFon_(w0), 1) <= 1)); }); });
+  });
+  return sub.length && sub.length < items.length ? sub : null;
+}
+/** El motivo de los que quedan afuera por "solo X": "me las envía la cardióloga" o "ya tengo la receta" es tiene_receta; si no, no_pide. */
+function rcSoloMotivo_(texto) { return /env[ií]a|mand[ao]|ya (las |los )?tengo|tengo (la |las )?recetas?|me (las|los) (hace|da)/i.test(String(texto || '')) ? 'tiene_receta' : 'no_pide'; }
+/** Saca de la lista los que no nombró y los anota en st.excl (salen en el resumen una vez y en el mail a Natalia). Devuelve lo que sacó. */
+function rcSoloAplicar_(st, items, sub, texto) {
+  const fuera = items.filter(function (x) { return sub.indexOf(x) < 0; });
+  const ex = Array.isArray(st.excl) ? st.excl.slice() : [], mot = rcSoloMotivo_(texto);
+  fuera.forEach(function (x) { const d = String(x.droga || x.nombre || '').trim(); if (d && !ex.some(function (e) { return norm_(e.droga) === norm_(d); })) ex.push({ droga: d, motivo: mot }); });
+  st.excl = ex.slice(-8);
+  return fuera;
 }
 function rcPreguntaRepetir_(st) {
   const fecha = st.antTs ? ' (' + Utilities.formatDate(new Date(Number(st.antTs)), TZ, 'dd/MM') + ')' : '';
@@ -6690,6 +6724,25 @@ function recetaChatPaso_(ctx, texto, foto) {
       if ((st.nuevas || []).length) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
       reaccionCortesia_(c); return true;
     }
+    // "Solo la Quidex" con la lista ya juntada (1.9.486): queda solo lo nombrado; lo demás se anota afuera y se dice en el resumen
+    if ((st.adjs || []).length && RC_SOLO_RE.test(cuerpo)) {
+      RC_SOLO_RE.lastIndex = 0;
+      const todosS = []; (st.adjs || []).forEach(function (a) { (a.items || []).forEach(function (x) { if (!x.suspender && !todosS.some(function (y) { return rcMismo_(x, y); })) todosS.push(x); }); });
+      const subS = rcSoloEstos_(todosS, cuerpo);
+      if (subS) {
+        st.soloTxt = short_(cuerpo, 300);
+        const fueraS = todosS.filter(function (x) { return subS.indexOf(x) < 0; });
+        logError_(c.wa_id, 'receta_solo_estos', subS.map(rcNom_).join(', '), 'dijo que solo necesita esos; quedan afuera: ' + fueraS.map(rcNom_).join(', '));
+        if (listoAl) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
+        const antesS = rcFotosTxt_(st); st.nuevas = [];
+        rcGuardar_(c, st);
+        botButtons_(ctx, (antesS ? antesS + '\n' : '') + 'Bien, anoto solo ' + subS.map(rcNom_).join(' y ') + '.\n\nSi necesita otro, mándeme la foto o escríbame el nombre. Cuando termine, toque *Listo*.', [{ id: 'rc_listo', title: 'Listo, es todo' }]);
+        return true;
+      }
+    }
+    RC_SOLO_RE.lastIndex = 0;
+    if (RC_SOLO_RE.test(cuerpo)) st.soloTxt = short_(cuerpo, 300); // nombra uno nuevo con "solo": al juntar se filtran las fotos de antes
+    RC_SOLO_RE.lastIndex = 0;
     const r = rcIA_(c, 'item', cuerpo, null);
     const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, cuerpo); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
     if (!r.otra_cosa) rcExclAnotar_(st, r, its, cuerpo);
@@ -6765,6 +6818,14 @@ function recetaChatPaso_(ctx, texto, foto) {
     // "El 3 y el 5 se repiten" con el bloque de preguntas (la lista numerada es st.cola): lo resuelve el código, sin leerlo como respuesta (1.9.471). Caso real
     // (examen de charlas, E12): la lectura del bloque dejó un dato sin completar, la receta seguía acá, se leyó como "otra cosa" y la lista no cambió
     if (rcRepetidosDijo_(ctx, st, texto, function (pre) { rcSeguir_(ctx, st, pre.trim()); }, 'cola')) return true;
+    // "Solo necesito la Quidex" con el bloque de preguntas (1.9.486): la lista queda con lo nombrado y se sigue con lo que falte de esos
+    const subK = rcSoloEstos_(st.cola, texto);
+    if (subK) {
+      const fueraK = rcSoloAplicar_(st, st.cola, subK, texto); st.cola = subK; st.exclDicho = true;
+      logError_(c.wa_id, 'receta_solo_estos', subK.map(rcNom_).join(', '), 'en el bloque; quedan afuera: ' + fueraK.map(rcNom_).join(', '));
+      rcSeguir_(ctx, st, 'Bien, dejo solo ' + subK.map(rcNom_).join(' y ') + '. ' + (rcSoloMotivo_(texto) === 'tiene_receta' ? 'Los demás no los anoto, porque ya tiene las recetas.' : 'Los demás no los anoto.'), true, 'solo esos');
+      return true;
+    }
     let r = rcCortoLocal_(st.cola, texto);
     if (!r) {
       r = rcIA_(c, 'corto', texto, st.cola);
