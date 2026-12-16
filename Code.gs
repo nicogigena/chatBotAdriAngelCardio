@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.510';
+const BOT_VERSION = '1.9.511';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2783,8 +2783,13 @@ function contexto_(c, cat) {
   if (turnoEnMarcha) out.push('- El turno de ' + (turnoEnMarcha === 'control' ? 'control' : 'primera vez') + ' ya está en marcha. Si el paciente pide turno otra vez, no repitas el aviso del camino ni la pregunta de si se atendió antes: decile en una frase que ya están con eso y seguí con la próxima pregunta pendiente.');
   // Pedidos ya enviados al equipo desde este número (últimos 60 días): no se vuelven a empezar; si reclama, se le avisa a quien lo recibe
   const ped = (Array.isArray(d._pedidos) ? d._pedidos : []).filter(function (x) { return Number(x.ts) > Date.now() - 60 * 86400000; });
-  if (ped.length) out.push('- Pedidos que este número ya hizo y le llegaron al equipo: ' + ped.map(function (x) { return x.t + ' el ' + Utilities.formatDate(new Date(Number(x.ts)), TZ, 'dd/MM') + ' (lo recibió ' + x.a + (x.r ? '; ' + x.r : '') + ')'; }).join(' | ') +
-    '. Si pregunta por uno de ellos o dice que no le escribieron, no lo vuelvas a empezar ni le preguntes de nuevo para qué es ni si se atendió antes: decile que su solicitud quedó registrada ese día y ya le llegó a quien lo recibió, y derivá a esa persona (derivar=true, derivar_a esa persona, motivo "reclama el pedido de <trámite> del <fecha>"). Si pide algo nuevo, tomalo normal.');
+  if (ped.length) out.push('- Pedidos que este número ya hizo y le llegaron al equipo: ' + ped.map(function (x) { return x.t + ' el ' + Utilities.formatDate(new Date(Number(x.ts)), TZ, 'dd/MM') + ', hace ' + Math.max(0, Math.round((Date.now() - Number(x.ts)) / 3600000)) + ' horas (lo recibió ' + x.a + (x.r ? '; ' + x.r : '') + ')'; }).join(' | ') +
+    '. Si pregunta por uno de ellos o dice que no le escribieron, no lo vuelvas a empezar ni le preguntes de nuevo para qué es ni si se atendió antes. ' +
+    // 1.9.511: como lo contesta el equipo (Nico, 16/12: una paciente reclamó la derivación a dermatología en varios mensajes, "estoy toda brotada", "me da vergüenza
+    // molestar"; el equipo le dijo la demora, que no era molestia, y se la pasó a la Dra. para ver si podía gestionarla antes)
+    'Si lo pidió hace menos de 48 horas: en un solo mensaje cálido, decile que no es ninguna molestia, que su solicitud ya está y que hoy se está demorando hasta 48 horas; no derives. ' +
+    'Si además cuenta que está sufriendo, que empeoró o que lo necesita con urgencia, o si ya reclamó antes en esta charla: decile lo mismo y que se lo pasás a la Dra. para ver si puede gestionarlo antes, y derivá a la Dra. (derivar=true, derivar_a=Adriana, motivo "reclama el pedido de <trámite> del <fecha>" con lo que contó), sin preguntar nada. ' +
+    'Si ya pasaron más de 48 horas: decile que su solicitud quedó registrada ese día y derivá a quien lo recibió (derivar=true, derivar_a esa persona, motivo "reclama el pedido de <trámite> del <fecha>"). Si dice que ya fue a la guardia o que no puede ir, no le repitas lo de la guardia ni el 138. Si pide algo nuevo, tomalo normal.');
   const t = c.tramite && cat[c.tramite] ? c.tramite : '';
   out.push('- Trámite activo: ' + (t ? t + ' (lo recibe ' + cat[t].destino + ')' : 'ninguno todavía. Cuando corresponda preguntar qué necesita, hacelo con calidez y con ejemplos, por ejemplo "¿En qué le puedo ayudar con su mamá? Puede ser un turno con la Dra. Angel, recetas, pañales u otro trámite." (con el vínculo o el nombre que corresponda; si escribe el propio paciente, "¿En qué le puedo ayudar?" con los mismos ejemplos). Sin "Perfecto" adelante y sin preguntar "si quiere otra cosa".'));
   // Lo ya cargado, de este trámite y de los otros (también los que quedaron a medias o de otra charla): no se vuelve a pedir
