@@ -60,6 +60,7 @@
  *   MAILLOG_DIAS     días que se guarda el mail de cada solicitud para reenviarlo desde el hub (por defecto 60)
  *   CORTESIA_SIN_RESPUESTA "no" para que el bot conteste los "gracias" y "ok" después de un trámite cerrado (por defecto no los contesta: cada respuesta se cobra)
  *   SIN_RESPUESTA_HS horas que espera, en un chat en manos del equipo, un mensaje del paciente sin leer antes de avisar por mail (por defecto 3)
+ *   SIN_RESPUESTA_URG_MIN lo mismo, en minutos, si el mensaje dice que se queda sin medicación (por defecto 30)
  *   TEL_DRA                 WhatsApp de la Dra. (con código de país, ej. 5491112345678) para el link "Consultar a la Dra." del mail de cada solicitud
  *   PLANTILLA_EQUIPO        nombre de la plantilla de Meta (categoría Utilidad) para escribirle al paciente desde el hub después de 24 h. Cuerpo con una sola variable {{1}}: el mensaje del equipo
  *   PLANTILLA_RECORDATORIO  nombre de una plantilla aprobada en Meta para retomar datos pendientes después de 24 h (sin esto no se manda)
@@ -91,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.489';
+const BOT_VERSION = '1.9.498';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -181,6 +182,10 @@ const TXT = {
   // Con TURNOS_PRESENCIALES = no (diciembre 2026). Se cambian en la hoja Textos sin tocar código: por ejemplo, cuando cambie la fecha para volver a escribir.
   turnos_pausa_modalidad: 'Le cuento que en este momento la agenda de la Dra. está muy cargada y hay demora para dar turnos. Para enero no estamos dando turnos presenciales, porque se está organizando la agenda 2027. En diciembre todavía hay turnos virtuales. ¿Le sirve uno virtual, o prefiere escribirnos la última semana de diciembre, cuando ya esté la agenda 2027?',
   turno_presencial_espera: 'Perfecto. Escríbanos la última semana de diciembre y le damos el turno presencial con la agenda 2027.',
+  sin_medicacion: 'Gracias por avisar. Ya le pasé su mensaje a Natalia para que lo vea cuanto antes.',
+  compartido_ok: 'Gracias, lo recibí. ¿En qué le puedo ayudar?',
+  ia_tope_tramite: 'Disculpe, por ahora no puedo seguir con la charla. Lo que me contestó quedó guardado y alguien del equipo sigue con su pedido por este chat, de lunes a viernes de 9 a 13 y de 16 a 18.',
+  turnos_pausa_antes: 'Para presencial no hay antes: esos turnos se dan con la agenda 2027, la última semana de diciembre. En diciembre sí hay turnos virtuales, si le sirve.',
   turno_presencial_espera_ficha: 'Su ficha ya quedó guardada, así que no hace falta hacerla de nuevo.',
   // Dirección de la ficha, armada por código: con quién vive y otro teléfono van en la misma pregunta (antes eran tres mensajes: dirección, teléfono y,
   // mucho después, con quién vive). {persona} = el nombre de pila de quien se atiende.
@@ -266,6 +271,7 @@ const IA_TOPE_DEFAULT = 40;          // USD por mes, pensado para ~1000 paciente
 const IA_MAX_TOKENS = 2500;
 const IA_HISTORIAL = 14;             // últimos mensajes de la charla que ve la IA (los datos ya cargados van aparte)
 const IA_MAX_TURNOS = 60;            // por sesión (la primera vez lleva muchos intercambios)
+const IA_MAX_TURNOS_FICHA_EXTRA = 40; // 1.9.492: turnos de más con la ficha en curso
 const LIMITE_MSG_HORA = 150; // mensajes del paciente por hora, solo contra el spam (las fotos y archivos no cuentan: con recetas mandan muchas)
 const LIMITE_BOT_HORA = 60; // respuestas del bot por hora a un mismo chat: lo que de verdad importa (un lazo o el bot contestando de más)
 // Topes diarios de IA por número (se pisan en Config). Antes 80 y US$ 0,60: un paciente con la ficha y una receta el mismo día se quedaba sin bot.
@@ -477,7 +483,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -1323,7 +1329,7 @@ const TXT_NO_SOPORTADO_HUB = '[WhatsApp no deja ver este mensaje: suele ser una 
 function parseMsg_(m) {
   const t = m.type;
   let texto = '', media = '', btn = '';
-  if (t === 'text') texto = m.text.body;
+  if (t === 'text') texto = (m.context && m.context.forwarded ? '[reenviado] ' : '') + m.text.body; // 1.9.495: un texto reenviado (de PAMI, de otro chat) no es un pedido escrito por el paciente
   else if (t === 'interactive') { const r = (m.interactive || {}).button_reply || (m.interactive || {}).list_reply || {}; btn = r.id || ''; texto = r.title || ''; }
   else if (t === 'button') { btn = m.button.payload || ''; texto = m.button.text || ''; }
   else if (t === 'image') { media = m.image.id; texto = m.image.caption || ''; }
@@ -1331,7 +1337,7 @@ function parseMsg_(m) {
   else if (t === 'video') { media = m.video.id; texto = m.video.caption || ''; }
   else if (t === 'document') { media = m.document.id; texto = m.document.filename || m.document.caption || ''; }
   else if (t === 'sticker') media = m.sticker.id;
-  else if (t === 'location') { const l = m.location; texto = [l.name, l.address].filter(Boolean).join(' | ') + ' https://maps.google.com/?q=' + l.latitude + ',' + l.longitude; }
+  else if (t === 'location') { const l = m.location; texto = '[compartió una ubicación] ' + [l.name, l.address].filter(Boolean).join(' | ') + ' https://maps.google.com/?q=' + l.latitude + ',' + l.longitude; }
   else if (t === 'contacts') texto = (m.contacts || []).map(function (k) { return '[compartió un contacto] ' + [((k.name || {}).formatted_name || ''), ((k.phones || [])[0] || {}).phone || ''].filter(String).join(' '); }).join('\n');
   else if (t === 'unsupported') { // WhatsApp no deja leer el contenido (foto o video de "ver una vez", encuesta, ubicación en tiempo real...): antes quedaba sin respuesta
     const er = (m.errors || [])[0] || {};
@@ -1459,6 +1465,7 @@ function onInbound_(ctx, m, p) {
     notify_(ctx, 'Pedido de borrado de datos', 'Pablo', 'El paciente pidió borrar sus datos. Plazo legal: 5 días hábiles. Hay que borrar o vaciar lo de este número (+' + c.wa_id + ') en: Chats, Mensajes, Pacientes, Fichas (su fila, o sacar el número de telefonos si la ficha la sigue usando la Dra.), todas las hojas S_, R_datos, IA (columna del último mensaje), Errores y Cola, y sus archivos en la carpeta "Adjuntos pacientes (bot consultorio)" de Drive (el nombre del archivo termina en su número). Antes, consultá con la Dra. qué debe conservarse por ser historia clínica.');
     return;
   }
+  try { sinMedicacion_(ctx, p); } catch (e) { logError_(c.wa_id, 'sin_medicacion', '', String(e)); }
   if (c.estado === 'humano') {
     return; // el equipo lo ve en el hub; si pasan 3 h sin que nadie lo lea, avisa por mail sinRespuesta_ (en pausaFicha)
   }
@@ -2145,6 +2152,19 @@ function pesoAlturaDeTexto_(c, d, cat, msgs) {
  *  Solo si el mensaje anterior del bot preguntaba para qué, y la respuesta tiene 5 palabras o más y no es una pregunta. Queda tal cual lo escribió:
  *  Natalia lo lee. Campos: el motivo de la derivación y el "para qué" de otra orden. */
 const MOTIVO_CAMPO = { derivacion_especialista: 'motivo', otra_orden: 'para_que' };
+/** 1.9.494: cuando la red de "dato ya cargado" corta la pregunta de la IA, ya no se pregunta "¿Me cuenta un poco más de lo que necesita?" (el paciente lo
+ *  había contado y se lo volvía a pedir: 3 casos el 15/12 y uno el 14/12). Se pregunta lo próximo que falta del pedido, con una pregunta fija; si lo que
+ *  falta es la ficha o algo sin pregunta fija, "¿Seguimos?"; si el motivo no está anotado, la pregunta de siempre. */
+const SIGUE_PREG = { especialidad: '¿Para qué especialidad necesita la derivación?', tipo_estudio: '¿Qué estudio necesita?', que_necesita: '¿Qué necesita?',
+  indicado_por: '¿Quién se lo indicó: la Dra. Angel u otro médico?', fecha_limite: '¿Ya tiene un turno o una fecha para la que lo necesita?',
+  domicilio_entrega: '¿A qué dirección se lo tienen que entregar?', peso: '¿Cuánto pesa, aunque sea aproximado?', disponibilidad: '¿Qué días y en qué horario puede?',
+  modalidad: '¿Prefiere la consulta presencial o virtual?' };
+function siguePregunta_(c, d, falt) {
+  const k = MOTIVO_CAMPO[c.tramite], dt = (d || {})[c.tramite] || {};
+  if (k && !String(dt[k] || '').trim()) return '¿Me cuenta un poco más de lo que necesita?';
+  const f = (falt || []).filter(function (x) { return x.tramite === c.tramite; })[0];
+  return (f && SIGUE_PREG[f.f.campo]) || '¿Seguimos?';
+}
 function motivoDeTexto_(c, d, cat, msgs) {
   const t = c.tramite, k = MOTIVO_CAMPO[t], dt = d[t];
   if (!k || !dt || !cat[t] || !cat[t].campos.some(function (f) { return f.campo === k; }) || String(dt[k] || '').trim()) return;
@@ -2152,7 +2172,7 @@ function motivoDeTexto_(c, d, cat, msgs) {
   while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
   const a = i >= 0 ? ms[i] : null, at = a && (typeof a.content === 'string' ? a.content : JSON.stringify(a.content || ''));
   const u = us.join(' ').replace(/\[[^\]]*\]\s*/g, ' ').replace(/🎤\s*/g, '').replace(/\s+/g, ' ').trim();
-  if (!at || !/para qu[eé]|motivo/i.test(at) || !u || /\?\s*$/.test(u) || u.split(' ').length < 5) return;
+  if (!at || !/para qu[eé]|motivo|un poco m[aá]s|cu[eé]nteme|qu[eé] (?:es lo que )?necesita/i.test(at) || !u || /\?\s*$/.test(u) || u.split(' ').length < 5) return; // 1.9.494: también después de "¿Me cuenta un poco más de lo que necesita?"
   dt[k] = short_(u, 250); (c._anotoCodigo = c._anotoCodigo || {})[k] = 1;
   logError_(c.wa_id, 'motivo_codigo', t + '.' + k, short_(u, 120));
 }
@@ -2954,11 +2974,16 @@ function sysMas_(system, extra) {
 /** Avisos para la IA que salen de leer la charla (los usa pasoIA_ y también el examen, para medir lo mismo).
  *  - Respuesta corta a "¿Ya se atendió con la Dra. Angel...?": "no" es primera vez, "sí" es control.
  *  - Ya pidió algo antes de dar sus datos y la identificación está completa: no se pregunta "¿en qué le puedo ayudar?", se empieza eso. */
+const MSG_AJENO_RE = /^\s*(?:no|s[ií]|ok|dale|bueno|ya|esper[aá])?[,.]?\s*(?:mi\s+)?(?:amor|gord[oa]|gordit[oa]|mami|papi|cielo|coraz[oó]n|hij[oa]|negr[oa])\b[,.!]?\s+\S/i;
 function ctxCharla_(c, cat, msgs) {
   const out = [];
   const txt = function (x) { return x && typeof x.content === 'string' ? x.content : ''; };
   const uA = (msgs || []).filter(function (x) { return x.role === 'assistant' && txt(x); }).pop();
   const uU0 = (msgs || [])[(msgs || []).length - 1];
+  // 1.9.495: un texto reenviado (de PAMI, de otro chat) o un mensaje para otra persona ("No mi amor, …") no es un pedido para el bot (caso real, 15/12)
+  { const uT = uU0 && uU0.role === 'user' ? txt(uU0) : '';
+    if (/\[reenviado\]/.test(uT)) out.push('- Su último mensaje es un texto REENVIADO (de PAMI o de otro chat), no lo escribió para vos: no lo contestes como si fuera un pedido ni abras un trámite por lo que dice. Si no queda claro qué quiere, preguntale en una frase qué necesita con eso.');
+    if (MSG_AJENO_RE.test(uT.replace(/^\[[^\]]*\]\s*/, ''))) out.push('- Su último mensaje parece dirigido a OTRA PERSONA (empieza llamando a alguien "mi amor", "gordo", "hijo"...). No lo contestes como si fuera para vos: si no hay nada para vos, seguí con lo que estaba pendiente en una frase, sin comentar ese mensaje.'); }
   if (uA && /ya se atendi[oó]/i.test(txt(uA)) && uU0 && uU0.role === 'user') {
     const rr = norm_(txt(uU0));
     if (/^(no|nunca|no nunca|no todavia|todavia no|no aun|es la primera( vez)?|primera( vez| consulta)?|seria la primera( vez)?)$/.test(rr)) out.push('- Acaba de contestar que todavía no se atendió con la Dra. Angel por PAMI: es primera vez (tramite=primera_vez). No vuelvas a preguntarlo ni repitas el aviso del turno: seguí con el próximo dato.');
@@ -3486,11 +3511,15 @@ function pasoIA_(ctx) {
   const cat = fichaSinObservaciones_(c, catalogo_());
   const reglas = reglas_(), conoc = conocimiento_();
   const turnos = Number(c.ia_turnos) || 0;
-  if (!iaActiva_() || iaLimiteDia_(c.wa_id) || (turnos >= IA_MAX_TURNOS && !sinLimite_(c.wa_id)) || !reglas || !conoc || !cat[ID_TRAMITE]) {
-    const motivo = !prop_('ANTHROPIC_KEY') ? 'falta ANTHROPIC_KEY' : !reglas || !conoc || !cat[ID_TRAMITE] ? 'faltan las hojas Reglas, Conocimiento o Tramites' : turnos >= IA_MAX_TURNOS ? 'máximo de turnos de IA' : !iaActiva_() ? 'IA apagada (límite de gasto general)' : 'límite diario de este número (LIMITE_IA_DIA / LIMITE_USD_CLIENTE_DIA; los del equipo van en SIN_LIMITE)';
+  // 1.9.492: con la ficha en curso el tope de turnos es más alto (una ficha con respuestas cortas pasa los 60 turnos y cortaba a mitad de la ficha).
+  const maxTurnos = IA_MAX_TURNOS + (c.tramite === FICHA_T ? IA_MAX_TURNOS_FICHA_EXTRA : 0);
+  if (!iaActiva_() || iaLimiteDia_(c.wa_id) || (turnos >= maxTurnos && !sinLimite_(c.wa_id)) || !reglas || !conoc || !cat[ID_TRAMITE]) {
+    const motivo = !prop_('ANTHROPIC_KEY') ? 'falta ANTHROPIC_KEY' : !reglas || !conoc || !cat[ID_TRAMITE] ? 'faltan las hojas Reglas, Conocimiento o Tramites' : turnos >= maxTurnos ? 'máximo de turnos de IA' : !iaActiva_() ? 'IA apagada (límite de gasto general)' : 'límite diario de este número (LIMITE_IA_DIA / LIMITE_USD_CLIENTE_DIA; los del equipo van en SIN_LIMITE)';
     if (!reglas || !conoc || !cat[ID_TRAMITE]) alerta_('sin_config', 'La IA está apagada: falta configuración', motivo, 21600);
     // Es una falla técnica (topes, IA apagada, configuración), no algo del trámite: el aviso va a Soporte (MAIL_SOPORTE o NOTIFY_EMAIL), no a Natalia o Pablo
-    derivar_(ctx, motivo, txt_('ia_falla'), 'Soporte');
+    // 1.9.492: a mitad de un pedido, "Pablo le responde de lunes a viernes..." no explicaba nada y el paciente seguía contestando ("¿Terminamos?" sin respuesta).
+    // Con un pedido en curso se le dice que lo contestado queda guardado y que el equipo sigue.
+    derivar_(ctx, motivo, c.tramite ? txt_('ia_tope_tramite') : txt_('ia_falla'), 'Soporte');
     return;
   }
   const msgs = iaHistorial_(c.wa_id, Number(c.sesion_ts) || 0);
@@ -3839,6 +3868,8 @@ function pasoIA_(ctx) {
     }
   } catch (e) { console.error('trámite sin pedido: ' + e); }
   try { omeRemedio_(c, d, cat, r, msgs); } catch (e) { console.error('OME de un remedio: ' + e); }
+  try { compartidoSinPedido_(c, r, msgs); } catch (e) { console.error('compartido sin pedido: ' + e); }
+  try { especialidadSinPedir_(c, r, msgs); } catch (e) { console.error('especialidad sin pedir: ' + e); }
   try { recetaSinPedido_(c, d, r, msgs); } catch (e) { console.error('receta sin pedido: ' + e); }
   try { colaPedidos_(c, d, cat, r); } catch (e) { console.error('cola de pedidos: ' + e); }
   // Cambio de trámite: el anterior queda guardado como pendiente si quedó a medias
@@ -3900,8 +3931,17 @@ function pasoIA_(ctx) {
   // a Pablo, con la etiqueta "Presencial 2027", y se le pide que escriba más adelante. Si la ficha sigue a medias, sigue la ficha y se cierra al terminarla.
   if (presencialPausa_() && esTurno_(c.tramite) && !r.derivar && /presencial|consultorio|en persona/i.test(String((d[c.tramite] || {}).modalidad || '')) &&
       !faltantes_(cat, d, c.tramite).some(function (x) { return x.tramite === c.tramite && !/turno/i.test(x.f.tramo || ''); })) {
-    turnoPresencialEspera_(ctx, c.tramite);
-    return;
+    // 1.9.491: si lo último que escribió es una pregunta ("¿Antes no hay?"), se contesta en una frase y no se cierra todavía (una vez por charla).
+    // Antes salía "Perfecto. Escríbanos la última semana..." como si hubiera confirmado algo.
+    const uP = (msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop() || {}).content || '';
+    if (presencialPreguntaAntes_(uP) && d._antesQ !== String(c.sesion_ts || 1)) {
+      d._antesQ = String(c.sesion_ts || 1); c.datos = JSON.stringify(d); delete c._datos;
+      logError_(c.wa_id, 'presencial_pregunta', c.tramite, short_(uP, 150));
+      r.respuesta = txt_('turnos_pausa_antes');
+    } else {
+      turnoPresencialEspera_(ctx, c.tramite);
+      return;
+    }
   }
   notasFichaGuardar_(d, r.notas_ficha);
   try { const nomNuevo = String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim(); if (nomPrev_ && nomNuevo && nomNuevo !== nomPrev_) d._nomPrevio = nomPrev_; } catch (e) {} // para corregir la ficha que el bot creó con el nombre anterior
@@ -4154,6 +4194,7 @@ function pasoIA_(ctx) {
   try { // la IA promete mandar el pedido con la ficha a medias (1.9.488): no sale nada hasta terminarla, se le dice la verdad
     if (respuesta && !r.listo && !r.derivar && FICHA_PROMETE_RE.test(respuesta)) { const tPr = fichaRequisitoTxt_(c, cat, datos_(c)); if (tPr && !/\?/.test(respuesta)) { logError_(c.wa_id, 'ficha_promesa_quitada', String(datos_(c)._espera || ''), short_(respuesta, 200)); respuesta = tPr; } }
   } catch (e) { console.error('ficha promesa: ' + e); }
+  try { const sv = respuesta ? sinDisculpaVacia_(respuesta, c.ultimo_in_ts ? (Date.now() - Number(c.ultimo_in_ts)) / 1000 : null) : respuesta; if (sv !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', 'vacia', short_(respuesta, 200)); respuesta = sv; } } catch (e) { console.error('sinDisculpaVacia_: ' + e); }
   try { const sd = respuesta ? sinDisculpaYa_(respuesta) : respuesta; if (sd !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', '', short_(respuesta, 200)); respuesta = sd; } } catch (e) { console.error('disculpa: ' + e); }
   // Red de seguridad: la respuesta pide un dato que ya está cargado (nombre completo, número de afiliado) o que el bot nunca pide (DNI). Se rehace una vez con el modelo mayor; si sigue igual, se le saca esa parte.
   try {
@@ -4169,7 +4210,7 @@ function pasoIA_(ctx) {
         respuesta = String(rN.respuesta).trim(); r.pregunta_campo = rN.pregunta_campo || ''; if (rN.listo && !faltN.length) r.listo = true;
       } else {
         const ora = respuesta.split(/(?<=[.?!])\s+/).filter(function (x) { return !pideDatoCargado_(x, dN, cat, c) && !preguntaMedica_(x); }).join(' ').trim();
-        respuesta = /\?/.test(ora) ? ora : (ora ? ora + ' ' : '') + (c.tramite ? '¿Me cuenta un poco más de lo que necesita?' : '¿En qué le puedo ayudar?');
+        respuesta = /\?/.test(ora) ? ora : (ora ? ora + ' ' : '') + (c.tramite ? siguePregunta_(c, dN, faltN) : '¿En qué le puedo ayudar?');
         r.pregunta_campo = '';
       }
       // A23 (1.9.480): lo que queda no empalma dos preguntas ni repite "vamos de a poco" (caso real, 14/12 12:37: la respuesta rehecha juntaba la
@@ -4455,6 +4496,15 @@ function sinDisculpaYa_(texto) {
     return resto === o ? o : resto.replace(/^([¿¡]?)(\S)/, function (m, x, y) { return x + y.toUpperCase(); });
   }).filter(String).join(' ').trim();
   return out || t;
+}
+/** 1.9.490: "Disculpe la demora" sin demora real (el paciente escribió hace menos de 5 minutos) y "Lo siento, con gusto lo anoto" (lamentar y "con gusto" en la misma frase) se sacan. Una disculpa que no corresponde suena a robot. seg = segundos desde el último mensaje del paciente. */
+function sinDisculpaVacia_(texto, seg) {
+  let t = String(texto || '');
+  if (seg != null && seg < 300) t = t.replace(/(^|[.!?]\s+)(?:disculp\w+|perd[oó]n\w*)(?: (?:por|la|por la|por su))* (?:demora|tardanza|espera)\b[^.!?,]*[.!,]?\s*/gi, '$1');
+  t = t.replace(/(^|[.!?]\s+)(?:lo siento|lamento (?:mucho )?(?:eso|escuchar eso|lo que le pas[oó]))(?: mucho)?,\s*(con gusto)/gi, function (m, a, g) { return a + 'C' + g.slice(1); });
+  if (t === String(texto || '')) return t; // sin cambios: tal cual (antes ponía mayúscula igual)
+  t = t.replace(/^\s+/, '').replace(/^([¿¡]?)([a-zñáéíóú])/, function (m, x, y) { return x + y.toUpperCase(); });
+  return t.trim() ? t : String(texto || '');
 }
 function pideDatoCargado_(texto, d, cat, c) {
   const id = (d && d[ID_TRAMITE]) || {};
@@ -4912,6 +4962,40 @@ function omeRemedio_(c, d, cat, r, msgs) {
  *  medicación y la IA arrancó una receta; dijo "no necesito recetas" y se lo volvió a ofrecer. Con otro pedido en curso, la receta se abre solo si lo que
  *  escribió después del último mensaje del bot habla de recetas o remedios (sin "no necesito"), o contesta que sí a una pregunta del bot sobre recetas. */
 const RC_NO_PIDE_RE = /\bno\s+(?:\w+\s+)?(?:necesit|quier|precis|pid)\w*\s+(?:\w+\s+)?recetas?|\bno,?\s+(?:por ahora|gracias|ninguna)\b/i;
+/** 1.9.495: un contacto o una ubicación compartidos no son un pedido. Caso real (15/12): compartió el contacto "Clínica X - Cardiología" y la IA lo tomó
+ *  como segundo pedido (derivación a cardiología) y preguntó para qué necesitaba cada derivación. Si lo que escribió desde el último mensaje del bot es
+ *  solo eso, no se abre ni se encola un trámite nuevo, y se sacan las frases de la respuesta que nombran al contacto. */
+const COMPARTIDO_RE = /^\s*\[compartió (?:un contacto|una ubicación)\][^\n]*$/gm;
+function compartidoSinPedido_(c, r, msgs) {
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const u = us.join('\n'); COMPARTIDO_RE.lastIndex = 0;
+  if (!/\[compartió (?:un contacto|una ubicación)\]/.test(u) || u.replace(COMPARTIDO_RE, '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim().split(' ').filter(String).length > 1) return false;
+  const nuevo = r.tramite && String(r.tramite) !== String(c.tramite || ''), ped = Array.isArray(r.pedidos) ? r.pedidos.map(String) : [], ya = pendientesList_(c);
+  const pedN = ped.filter(function (x) { return x !== c.tramite && ya.indexOf(x) < 0; });
+  if (!nuevo && !pedN.length) return false;
+  if (nuevo) r.tramite = c.tramite || '';
+  if (pedN.length) r.pedidos = ped.filter(function (x) { return pedN.indexOf(x) < 0; });
+  const pal = norm_(u.replace(/\[[^\]]*\]/g, ' ')).split(' ').filter(function (w) { return w.length >= 5 && !/^\d+$/.test(w); });
+  const fr = String(r.respuesta || '').split(/(?<!\b(?:[Dd]ra?|[Ss]ra?)\.)(?<=[.!?])\s+/), sin = fr.filter(function (x) { const n = ' ' + norm_(x) + ' '; return !pal.some(function (w) { return n.indexOf(w) >= 0; }) && !/cada derivaci/i.test(x); });
+  r.respuesta = !c.tramite ? txt_('compartido_ok') : sin.join(' ').trim() || 'Gracias, lo recibí.'; // sin pedido en curso, todo lo que dijo era del trámite que no se abre
+  logError_(c.wa_id, 'compartido_no_pedido', String(nuevo ? r.tramite || '' : '') + (pedN.length ? ' ' + pedN.join(',') : ''), short_(u, 150));
+  return true;
+}
+/** 1.9.498: la IA explicó sin que nadie preguntara que la Dra. atiende por PAMI como médica de cabecera y que la cardiología es particular (caso real,
+ *  15/12: lo disparó un contacto compartido de una clínica de cardiología). Ese dato está en Conocimiento y en la regla MÉDICA DE CABECERA, pero solo se dice
+ *  si el paciente habla de cardiología, de la cardióloga o de una consulta particular. Si no, se sacan esas frases. */
+const ESPECIALIDAD_DRA_RE = /cardi[oó]log[ao]s?|m[eé]dica de cabecera|particular/i;
+function especialidadSinPedir_(c, r, msgs) {
+  const resp = String(r.respuesta || ''); if (!/cardi[oó]log/i.test(resp) || !/cabecera|particular/i.test(resp)) return false;
+  const us = (msgs || []).filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).map(function (x) { return x.content.replace(/\[compartió (?:un contacto|una ubicación)\][^\n]*/g, ' '); });
+  if (us.some(function (u) { return /cardi[oó]|particular|especialista|cabecera/i.test(u); })) return false;
+  const fr = resp.split(/(?<!\b(?:[Dd]ra?|[Ss]ra?)\.)(?<=[.!?])\s+/), sin = fr.filter(function (x) { return !ESPECIALIDAD_DRA_RE.test(x); }); // "la Dra. Angel" no corta la frase
+  if (sin.length === fr.length) return false;
+  r.respuesta = sin.join(' ').trim() || (c.tramite ? 'Gracias, lo recibí.' : txt_('compartido_ok'));
+  logError_(c.wa_id, 'especialidad_quitada', c.tramite || '', short_(resp, 200));
+  return true;
+}
 function recetaSinPedido_(c, d, r, msgs) {
   const ped = Array.isArray(r.pedidos) ? r.pedidos.map(String) : [];
   if (!(r.tramite === 'receta' || ped.indexOf('receta') >= 0) || !c.tramite || c.tramite === 'receta' || d._espera === 'receta' || pendientesList_(c).indexOf('receta') >= 0) return;
@@ -6270,9 +6354,13 @@ function rcNumSuelto_(v, texto) {
 }
 /** La parte del mensaje que habla de este remedio: desde la línea que lo nombra hasta la que nombra a otro de la lista. Si no lo nombra, todo el mensaje.
  *  "Ezetimibe 10mg / medico anterior / vitamina D3 / 10.000 unidades": el 10 suelto es del Ezetimibe, no de la vitamina. */
+/** 1.9.496: "D.b.I." es DBI: las siglas con puntos se juntan antes de comparar (con los puntos, norm_ las partía en letras sueltas). */
+function rcSigla_(s) { return String(s || '').replace(/\b(?:[A-Za-z]\.\s?){2,}[A-Za-z]?\.?/g, function (m) { return m.replace(/[.\s]/g, '') + ' '; }); }
 function rcTramoDe_(texto, it, cola) {
-  const lin = String(texto || '').split(/\n+|(?<=[.;])\s+/);
-  const nombra = function (l, x) { const w = norm_(String(x.droga || '').replace(/\([^)]*\)/g, ' ')).split(' ').filter(function (p) { return p.length >= 4 && !/^\d/.test(p); }); const n = norm_(l); return w.some(function (p) { return n.indexOf(p) >= 0; }); };
+  const lin = rcSigla_(texto).split(/\n+|(?<=[.;])\s+/);
+  // 1.9.496: una marca corta (DBI, AAS) también nombra al remedio, como palabra entera. Antes solo contaban las palabras de 4 letras o más: "D.b.I. 2 por dia"
+  // no se reconocía como la línea del DBI y su "2 por día" se perdía (caso real, 15/12).
+  const nombra = function (l, x) { const ws = norm_(rcSigla_(String(x.droga || '').replace(/\([^)]*\)/g, ' '))).split(' ').filter(String), w = ws.filter(function (p) { return p.length >= 4 && !/^\d/.test(p); }); const n = norm_(l), nb = ' ' + n + ' '; return w.some(function (p) { return n.indexOf(p) >= 0; }) || (ws[0] && ws[0].length >= 2 && ws[0].length < 4 && !/^\d/.test(ws[0]) && nb.indexOf(' ' + ws[0] + ' ') >= 0); };
   const i = lin.findIndex(function (l) { return nombra(l, it); });
   if (i < 0) return String(texto || '');
   const out = [lin[i]];
@@ -6289,7 +6377,7 @@ function rcAplicarCorto_(st, r, texto) {
   items.forEach(function (x0, i) {
     const x = rcLimpio_(x0);
     if (!x.droga) return;
-    let it = cola.filter(function (y) { return usados.indexOf(y) < 0 && (rcMismo_(x, y) || norm_(x.droga).split(' ')[0] === norm_(y.droga).split(' ')[0]); })[0];
+    let it = cola.filter(function (y) { return usados.indexOf(y) < 0 && (rcMismo_(x, y) || norm_(rcSigla_(x.droga)).split(' ')[0] === norm_(rcSigla_(y.droga)).split(' ')[0]); })[0];
     if (!it && porIndice && cola[i] && usados.indexOf(cola[i]) < 0) it = cola[i]; // la IA le cambió el nombre: mismo lugar en la lista
     if (!it) { // la marca mal transcripta de un audio ("Lafax" por Elafax): es ese, si hay uno solo parecido (1.9.474)
       const par = cola.filter(function (y) { return usados.indexOf(y) < 0 && rcNombreParecido_(x, y); });
@@ -6617,12 +6705,20 @@ function rcCambioForma_(ctx, st, texto) {
   rcResumen_(ctx, st, pre);
   return true;
 }
+/** 1.9.496: lo que le falta a un remedio de la lista final para saber cuánto pedir: sin cajas, sin "a demanda" y sin cuántas toma por día. */
+function rcFaltaTxt_(it) {
+  const t = rcTexto_(it);
+  if (/por mes|por receta|a demanda|\(/.test(t)) return '';
+  return ' (falta cuántas ' + (RC_PASTILLA.test(it.forma || '') || !it.forma ? 'toma por día' : 'usa por mes') + ')';
+}
 function rcResumen_(ctx, st, prefijo) {
   st.paso = 'final';
   st.resN = (Number(st.resN) || 0) + 1; // cuántas veces salió la lista: con cambios que no se pueden hacer, es la señal de que se trabó
   const vistos = {}; st.lista = st.lista.filter(function (it) { const k = norm_(rcTexto_(it)); if (vistos[k]) return false; vistos[k] = 1; return true; }); // dos iguales: uno solo
   try { rcUnirMismaDroga_(st.lista); } catch (e) { console.error('unir: ' + e); } // la misma droga con otro nombre (marca y droga) que llegó al corregir la lista
-  const lista = st.lista.map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it); }).join('\n');
+  // 1.9.496: un remedio sin la cantidad no sale como si estuviera completo: la lista dice qué falta y Natalia lo ve en el mail (caso real, 15/12: confirmó
+  // "Sí, enviar" con un remedio sin "2 por día" ni cajas, que había dicho antes)
+  const lista = st.lista.map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it) + rcFaltaTxt_(it); }).join('\n');
   if (st.lista.length > 5 && !rcAtendido_(ctx.c) && (Number(st.cincoN) || 0) < 2) { // sin atención con la Dra.: hasta 5, que elija cuáles (dos veces; después pasa igual y Natalia lo ve)
     st.cincoN = (Number(st.cincoN) || 0) + 1; st.paso = 'corregir_lista';
     rcGuardar_(ctx.c, st);
@@ -7193,6 +7289,11 @@ function esTurno_(t) { return t === 'primera_vez' || t === 'control'; }
 function presencialPausa_() { return /^no/i.test(String(prop_('TURNOS_PRESENCIALES') || '').trim()); }
 /** Eligió presencial con los presenciales en pausa: se guarda lo que dio (en primera vez, la ficha), no le llega nada a Pablo, el chat queda con la
  *  etiqueta "Presencial 2027" para ubicarlo después, y se le pide que escriba más adelante (un solo mensaje). */
+/** 1.9.491: "¿Antes no hay?", "¿no hay nada antes?", "¿y para enero?": pregunta por un turno presencial más cercano. */
+function presencialPreguntaAntes_(t) {
+  const s = String(t || '').trim(); if (!s) return false;
+  return /\?\s*$/.test(s) || /^¿/.test(s) || /^(?:y )?(?:antes|no hay|hay (?:algo|alg[uú]n)|para cu[aá]ndo|cu[aá]ndo)\b/i.test(s);
+}
 function turnoPresencialEspera_(ctx, t) {
   const c = ctx.c;
   logError_(c.wa_id, 'presencial_pausa', t, String(((datos_(c)[t]) || {}).modalidad || ''));
@@ -8103,15 +8204,34 @@ function pausaChat_(c, row, sh, now, soloMirar) {
   return true;
 }
 
-/** Chat en manos del equipo con un mensaje del paciente sin leer hace más de 3 h (SIN_RESPUESTA_HS): un mail, una vez por mensaje. */
+/** 1.9.493: "me quedo sin medicación", "se me terminan las pastillas", "estoy sin insulina". */
+const SIN_MED_RE = /\b(?:me (?:quedo|estoy quedando|qued[eé]|voy a quedar)|estoy|qued[eé]|quedarme)\s+sin\s+(?:la |los |las |mis |el |mi )?(?:medicaci[oó]n|medicamentos?|remedios?|pastillas?|comprimidos|insulina)\b|\bse me (?:est[aá]n? )?(?:termin|acab)\w*\s+(?:la |los |las |mis |el |mi )?(?:medicaci[oó]n|medicamentos?|remedios?|pastillas?|comprimidos|insulina)\b/i;
+/** 1.9.493: el paciente avisa que se queda sin medicación. Caso real (15/12): lo escribió con una foto, el chat estaba en manos del equipo,
+ *  el bot no contesta en ese estado y el aviso de "sin respuesta" salía recién a las 3 h. Ahora le llega un mail a Natalia en el momento, con la frase
+ *  tal cual (aunque la foto no se lea), una vez cada 6 h por chat. Con el chat en humano el paciente recibe una frase corta (sin_medicacion);
+ *  con el bot, sin pedido en curso, sigue la charla (la IA abre la receta). Con una receta ya en curso no avisa: Natalia la recibe igual. */
+function sinMedicacion_(ctx, p) {
+  const c = ctx.c, t = String((p && p.texto) || '');
+  if (!t || !SIN_MED_RE.test(t) || c.baja === 'si' || !c.consentimiento) return false;
+  if (c.estado !== 'humano' && c.tramite === 'receta') return false;
+  const cache = CacheService.getScriptCache(), k = 'sinmed_' + c.wa_id;
+  try { if (cache.get(k)) return false; } catch (e) {}
+  if (typeof EX_SIN_ESCRIBIR === 'undefined' || !EX_SIN_ESCRIBIR) { try { cache.put(k, '1', 21600); } catch (e) {} }
+  logError_(c.wa_id, 'sin_medicacion', c.estado, short_(t, 200));
+  notify_(ctx, 'Urgente: se queda sin medicación', 'Natalia', 'Escribió: "' + short_(t, 400) + '".' + (c.estado === 'humano' ? ' El chat lo tiene el equipo: el bot no sigue solo.' : ' El bot sigue con el pedido de receta.'));
+  if (c.estado === 'humano') botText_(ctx, txt_('sin_medicacion'));
+  return true;
+}
+/** Chat en manos del equipo con un mensaje del paciente sin leer hace más de 3 h (SIN_RESPUESTA_HS): un mail, una vez por mensaje.
+ *  1.9.493: si el mensaje dice que se queda sin medicación, a los 30 minutos (SIN_RESPUESTA_URG_MIN). */
 function sinRespuesta_(c, row, sh, now, soloMirar) {
-  const inTs = Number(c.ultimo_in_ts) || 0, hs = Number(prop_('SIN_RESPUESTA_HS') || 3) || 3;
+  const inTs = Number(c.ultimo_in_ts) || 0, urg = SIN_MED_RE.test(String(c.ultimo_texto || '')), hs = urg ? (Number(prop_('SIN_RESPUESTA_URG_MIN') || 30) || 30) / 60 : Number(prop_('SIN_RESPUESTA_HS') || 3) || 3;
   if (c.estado !== 'humano' || c.baja === 'si' || !(Number(c.no_leidos) > 0) || !inTs) return false;
   if (now - inTs < hs * 3600000 || now - inTs > 48 * 3600000 || (Number(c.ultima_notif_ts) || 0) >= inTs) return false;
   if (soloMirar) return true;
   TEST_CHAT = testActivo_(c);
   const ctx = { c: c, row: row, sh: sh };
-  notify_(ctx, 'Sin respuesta hace ' + Math.floor((now - inTs) / 3600000) + ' h', destinoActual_(c), 'El paciente escribió y nadie lo leyó todavía. Último mensaje: ' + short_(String(c.ultimo_texto || ''), 200));
+  notify_(ctx, (urg ? 'Urgente, se queda sin medicación: sin respuesta hace ' + Math.floor((now - inTs) / 60000) + ' min' : 'Sin respuesta hace ' + Math.floor((now - inTs) / 3600000) + ' h'), destinoActual_(c), 'El paciente escribió y nadie lo leyó todavía. Último mensaje: ' + short_(String(c.ultimo_texto || ''), 200));
   writeChat_(sh, row, c);
   TEST_CHAT = false;
   return true;
@@ -8306,8 +8426,20 @@ function botText_(ctx, texto) {
   return r.ok;
 }
 
+/** 1.9.490: si el texto ya trae las opciones de los botones ("¿Cuál es su sexo? [Femenino Masculino Otro]", una lista con guiones al final), se sacan: el paciente las ve dos veces. Solo un tramo al final donde TODAS las palabras son títulos de botones. */
+function sinOpcionesBotones_(texto, botones) {
+  const t = String(texto || ''); if (!botones || !botones.length) return t;
+  const tit = {}; botones.forEach(function (b) { norm_(b.title).split(' ').forEach(function (w) { if (w) tit[w] = 1; }); });
+  const soloTitulos = function (frag) { const ws = norm_(frag).split(' ').filter(function (w) { return w && ['o', 'u', 'y', 'opciones'].indexOf(w) < 0; }); return ws.length >= 2 && ws.every(function (w) { return tit[w]; }); };
+  let m = t.match(/\s*[\[(]([^\[\]()]{3,120})[\])]\s*$/);
+  if (m && soloTitulos(m[1])) return t.slice(0, m.index).replace(/\s+$/, '');
+  m = t.match(/(\n\s*(?:[-•*]|\d+[.)])\s*[^\n]+){2,}\s*$/);
+  if (m && soloTitulos(m[0].replace(/[-•*]|\d+[.)]/g, ' '))) return t.slice(0, m.index).replace(/\s+$/, '');
+  return t;
+}
 function botButtons_(ctx, texto, botones) {
   if (ctx && ctx._previo) texto = previoJuntar_(ctx, texto);
+  { const t0 = sinOpcionesBotones_(texto, botones); if (t0 && t0 !== texto) texto = t0; }
   const r = api_({
     messaging_product: 'whatsapp', to: ctx.c.wa_id, type: 'interactive',
     interactive: { type: 'button', body: { text: String(texto || '').slice(0, 1024) }, action: { buttons: botones.map(function (b) { return { type: 'reply', reply: { id: b.id, title: short_(b.title, 20) } }; }) } }
@@ -10242,7 +10374,7 @@ const PROMESA_RE = /\b(le|se (lo|la|los|las)) (paso|pasamos|hago llegar|hacemos 
  *  dejarla para después y que le manden lo pedido, o si la IA promete mandarlo ("le envío las órdenes a Natalia"), se le dice la verdad con
  *  ficha_requisito. Caso real (15/12): "me gustaría completar la ficha en otro momento y que me envíen las órdenes", la IA contestó "Le envío las
  *  órdenes que ya pidió a Natalia" y no salió nada. Devuelve el texto o ''. */
-const FICHA_POSTERGA_RE = /(?:^|[^a-záéíóúñ])(en otro momento|m[aá]s tarde|m[aá]s adelante|despu[eé]s(?! de)|otro d[ií]a|ma[ñn]ana|ahora no|no tengo tiempo|en otra ocasi[oó]n)(?![a-záéíóúñ])/i;
+const FICHA_POSTERGA_RE = /(?:^|[^a-záéíóúñ])(en otro momento|m[aá]s tarde|m[aá]s adelante|despu[eé]s(?! de)|luego|otro d[ií]a|ma[ñn]ana|ahora no|no tengo tiempo|en otra ocasi[oó]n)(?![a-záéíóúñ])/i;
 const FICHA_PIDE_ENVIO_RE = /\b(env[ií](e|en|ar|ame|enme)|mand(e|en|ar|ame|enme)|pas(e|en|ar)|gestion(e|en|ar)|hag(a|an))\b[^.!?\n]{0,40}\b(ordene?s?|recetas?|pedidos?|solicitud|derivaci[oó]n|derivaciones|estudios?|lo que (ped[ií]|solicit[eé]))\b/i;
 const FICHA_PROMETE_RE = /\b(le|se (las?|los?)) (env[ií]o|mando|paso|hago llegar|reenv[ií]o)\b[^.!?|]{0,60}\b(natalia|pablo|ordene?s?|recetas?|pedidos?|solicitud|derivaci[oó]n)|\b(ya )?le (aviso|paso) a (natalia|pablo)\b/i;
 function fichaRequisitoTxt_(c, cat, d) {
@@ -10252,8 +10384,11 @@ function fichaRequisitoTxt_(c, cat, d) {
   const pedido = esp === 'receta' ? 'sus recetas' : esp === 'otra_orden' || esp === 'estudios' ? 'sus órdenes' : 'su solicitud de ' + etiquetaTramite_(esp);
   return txt_('ficha_requisito').replace('{PEDIDO}', pedido).replace('{QUIEN}', quien);
 }
+// 1.9.497: "Solo la derivación, gracias" a mitad de la ficha: quiere el pedido sin la ficha (caso real, 15/12: el bot siguió con la ficha y recién lo aceptó a la segunda)
+const FICHA_SOLO_PEDIDO_RE = /^\s*(?:no,?\s*)?(?:solo|s[oó]lo|solamente|[uú]nicamente)\s+(?:(?:quiero|necesito|quer[ií]a|pido|quisiera)\s+)?(?:(?:la|las|el|los|una|mis)\s+)?(?:derivaci[oó]n(?:es)?|[oó]rden(?:es)?|recetas?|estudios?|pedido|solicitud)\b[^?]{0,40}$/i;
 function fichaPostergaPide_(t) { // la postergación tiene que hablar de la ficha (cerca) o venir con el pedido de que le manden lo pedido
-  t = String(t || ''); if (!FICHA_POSTERGA_RE.test(t)) return false;
+  t = String(t || ''); if (FICHA_SOLO_PEDIDO_RE.test(t.replace(/\n+/g, ' '))) return true;
+  if (!FICHA_POSTERGA_RE.test(t)) return false;
   return FICHA_PIDE_ENVIO_RE.test(t) || t.split(/[.!?\n]+/).some(function (f) { return /\bficha\b/i.test(f) && FICHA_POSTERGA_RE.test(f); });
 }
 function algoMasOPromesa_(ctx, cat, msgs, respuesta) {
