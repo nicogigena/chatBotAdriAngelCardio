@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.499';
+const BOT_VERSION = '1.9.500';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2509,6 +2509,21 @@ function nombresParecidos_(a, b) {
 }
 
 /** Valida el afiliado y completa DNI y fecha de nacimiento desde el padrón. Devuelve 'ok' | 'invalido'. Nunca le muestra al paciente datos del padrón. */
+/** 1.9.500: el parentesco (00, 01) que anota la IA y el paciente no escribió no cuenta como escrito. Caso real (16/12): la hija escribió los 12 números de
+ *  la mamá, sin parentesco, y quedó 00: validarAfiliado_ toma el parentesco del número anotado como "lo que escribió" (_parDicho, 1.9.469) y le gana
+ *  al padrón. Si ninguno de sus mensajes trae esos 12 números seguidos de ese parentesco, se deja solo el número y decide el padrón. Registro par_inventado. */
+function parInventado_(c, id, msgs) {
+  const D = String(id.nro_afiliado || '').replace(/\D/g, '');
+  if (D.length !== 14) return false;
+  const a = D.slice(0, 12), p = D.slice(12);
+  const dicho = (msgs || []).some(function (x) { return x.role === 'user' && typeof x.content === 'string' && x.content.replace(/\D/g, '').indexOf(a + p) >= 0; });
+  if (dicho) return false;
+  id.nro_afiliado = a;
+  if (id._parDicho && id._parDicho.a === a && id._parDicho.p === p) delete id._parDicho;
+  if (id.par === p && !(padron_()[a] || []).some(function (f) { return f.par === p; })) delete id.par;
+  logError_(c.wa_id, 'par_inventado', a, 'la IA anotó ' + p + ' y no lo escribió');
+  return true;
+}
 function validarAfiliado_(id) {
   const a = normAfiliado_(id.nro_afiliado);
   if (!a.ok) { delete id.nro_afiliado; return 'invalido'; }
@@ -3972,6 +3987,7 @@ function pasoIA_(ctx) {
     else if ((c.tramite === 'primera_vez' || /^no/i.test(pcR)) && !/^(si|no)/.test(String(idA.atendido_dra || ''))) idA.atendido_dra = 'no (' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy') + ')';
   } catch (e) { console.error('atendido: ' + e); }
   const id = d[ID_TRAMITE] || {};
+  try { parInventado_(c, id, msgs); } catch (e) { console.error('par inventado: ' + e); }
   if (r.datos && r.datos.nro_afiliado) {
     if (String(id.nro_afiliado).replace(/\D/g, '').length === 0) {
       const uAf = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop();
