@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.509';
+const BOT_VERSION = '1.9.510';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -215,6 +215,7 @@ const TXT = {
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
   receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
+  consulta_dra: 'Listo, se lo paso a la Dra. Angel para que lo vea. Le escribimos por este chat.',
   receta_pregunta_nota: 'Lo que me preguntó se lo paso a Natalia junto con la solicitud, para que lo vea.',
   receta_primera_lista: 'Como es la primera vez que pide recetas por este chat, necesito que me diga cuáles son: el nombre de cada remedio con los miligramos, o una foto de cada caja. El equipo atiende a muchos pacientes y no puede buscar las recetas anteriores de cada uno, por eso le pido que las mande usted. Desde la próxima vez ya las tengo anotadas y alcanza con decirme si son las mismas.',
   receta_plazo: 'No se preocupe: durante los primeros tres meses le hacemos las recetas aunque todavía no se haya atendido con la doctora. Pasado ese plazo hace falta el turno de primera vez, así que conviene sacarlo.',
@@ -1736,6 +1737,7 @@ function derivar_(ctx, motivo, texto, destino) {
   const dest = ['Pablo', 'Natalia', 'Adriana', 'Soporte'].indexOf(destino) >= 0 ? destino : destinoActual_(c);
   if (c.tramite) guardarSolicitud_(c, c.tramite, 'derivada', motivo);
   notify_(ctx, 'Te derivan un chat (' + dest + ')', dest, 'Motivo: ' + motivo);
+  if (dest === 'Adriana') { try { etiquetaBot_(c.wa_id, 'Revisar Dra.'); } catch (e) { console.error('etiqueta dra: ' + e); } } // 1.9.510: lo que va a la Dra. queda a la vista en el hub (Nico, 16/12)
   pruebaAviso_(ctx);
 }
 
@@ -3730,6 +3732,13 @@ function pasoIA_(ctx) {
   // y el bot no contestaba más (caso real, 14/12: "No, espero hablar con la doctora" en la ficha del turno; derivó con "Le aviso a la Dra. ... Mientras tanto, ¿toma alguna
   // otra medicación?" y la paciente contestó tres veces sin respuesta). Ahora el aviso le llega igual al equipo por mail y el bot sigue. Soporte (fallas técnicas) no entra.
   try {
+    // 1.9.510: la segunda vez en la charla que la IA quiere pasarlo a la Dra. (insiste con lo mismo para ella), se deriva entero: el chat pasa al equipo,
+    // con la etiqueta "Revisar Dra." y un mensaje sin pregunta (Nico, 16/12). La primera vez sigue como antes: mail a la Dra. y el bot sigue.
+    if (r.derivar && r.derivar_a === 'Adriana' && /\?/.test(String(r.respuesta || ''))) {
+      const dDra = datos_(c), sesDra = String(c.sesion_ts || '1');
+      if (dDra._draPide === sesDra) { r.respuesta = txt_('consulta_dra'); logError_(c.wa_id, 'consulta_dra', 'segunda vez: se deriva', short_(String(r.motivo || ''), 200)); }
+      else { dDra._draPide = sesDra; c.datos = JSON.stringify(dDra); delete c._datos; }
+    }
     if (r.derivar && r.derivar_a !== 'Soporte' && /\?/.test(String(r.respuesta || ''))) {
       const destP = ['Pablo', 'Natalia', 'Adriana'].indexOf(r.derivar_a) >= 0 ? r.derivar_a : destinoActual_(c);
       notify_(ctx, 'Pide hablar con alguien del equipo (' + destP + ')', destP, 'Motivo: ' + (r.motivo || 'la IA lo quería derivar') + '. El bot sigue con la charla: no se pasó el chat al equipo.');

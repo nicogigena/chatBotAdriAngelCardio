@@ -42,6 +42,7 @@ turnos_pausa_modalidad,"Le cuento que en este momento la agenda de la Dra. está
 turno_presencial_espera,Perfecto. Escríbanos la última semana de diciembre y le damos el turno presencial con la agenda 2027.
 turno_presencial_espera_ficha,"Su ficha ya quedó guardada, así que no hace falta hacerla de nuevo."
 receta_demora,Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.
+consulta_dra,"Listo, se lo paso a la Dra. Angel para que lo vea. Le escribimos por este chat."
 receta_pregunta_nota,"Lo que me preguntó se lo paso a Natalia junto con la solicitud, para que lo vea."
 receta_primera_lista,"Como es la primera vez que pide recetas por este chat, necesito que me diga cuáles son: el nombre de cada remedio con los miligramos, o una foto de cada caja. El equipo atiende a muchos pacientes y no puede buscar las recetas anteriores de cada uno, por eso le pido que las mande usted. Desde la próxima vez ya las tengo anotadas y alcanza con decirme si son las mismas."
 ficha_requisito,"La ficha es un requisito del consultorio para gestionar {PEDIDO}, así que {QUIEN} recibe la solicitud cuando la terminemos. Lo que ya me contó queda guardado: cuando quiera me escribe y seguimos desde donde quedamos."
