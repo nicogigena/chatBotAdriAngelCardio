@@ -35,9 +35,9 @@ function rnEscenarios_() {
       { u: 'una de cada una por día, me quedan 10 días', no: /foto de la caja|si tiene a mano la caja|indicaci[oó]n del m[eé]dico/i, ok: /solicitud de recetas|an[aá]lisis/i }
     ] },
     { id: 'N2', desc: 'La foto de la caja se pide una sola vez y sin exigir', pasos: [
-      { u: 'enalapril de 10 mg, pastillas, la caja trae 30', ok: /anotado/i },
+      { u: 'enalapril de 10 mg, pastillas', ok: /anotado/i }, // 1.9.499: sin las unidades por caja (escrito con la presentación completa, la foto ya no se pide)
       Object.assign({ ok: /por d[ií]a/i }, LISTO),
-      { u: 'una por día, me la indicó la doctora Angel, me quedan 20 días', ok: /si tiene a mano la caja/i, no: /necesita una foto/i },
+      { u: 'una por día, me la indicó la doctora Angel, la caja trae 30, me quedan 20 días', ok: /si tiene a mano la caja/i, no: /necesita una foto/i },
       { u: 'no sé dónde la dejé', no: /caja de enalapril|foto de la caja/i, ok: /solicitud de recetas|an[aá]lisis|d[ií]as/i,
         st: function (st) { return item(st, /enalapril/i).foto === 'no sabe' ? '' : 'no quedó la foto como "no sabe"'; } }
     ] },

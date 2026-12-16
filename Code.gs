@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.498';
+const BOT_VERSION = '1.9.499';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3871,6 +3871,7 @@ function pasoIA_(ctx) {
   try { compartidoSinPedido_(c, r, msgs); } catch (e) { console.error('compartido sin pedido: ' + e); }
   try { especialidadSinPedir_(c, r, msgs); } catch (e) { console.error('especialidad sin pedir: ' + e); }
   try { recetaSinPedido_(c, d, r, msgs); } catch (e) { console.error('receta sin pedido: ' + e); }
+  try { turnoSinCola_(c, d, cat, r, msgs); } catch (e) { console.error('turno sin cola: ' + e); }
   try { colaPedidos_(c, d, cat, r); } catch (e) { console.error('cola de pedidos: ' + e); }
   // Cambio de trámite: el anterior queda guardado como pendiente si quedó a medias
   const nuevoT = String(r.tramite || '').trim();
@@ -5726,7 +5727,7 @@ function rcLimpio_(x) { // un remedio que devolvió la IA o Gemini, con los camp
   const fs = []; (Array.isArray(x.formas) ? x.formas : []).forEach(function (f) { const v = rcValor_('forma', f, {}); if (v && fs.indexOf(v) < 0) fs.push(v); });
   if (fs.length) it.formas = fs.slice(0, 3); // las presentaciones en que se vende: la pregunta de la forma ofrece esas
   const real = String(x.nombre_real || '').trim();
-  if (real && it.droga && norm_(real) !== norm_(it.droga) && norm_(real).indexOf(norm_(it.droga)) < 0 && rcParecido_(it.droga, real)) it.sugerido = real; // "Basartan": se le pregunta si es Valsartán
+  if (real && it.droga && norm_(real) !== norm_(it.droga) && norm_(real).indexOf(norm_(it.droga)) < 0 && norm_(it.droga).indexOf(norm_(real)) < 0 && rcParecido_(it.droga, real)) it.sugerido = real; // 1.9.499: "Rosustatin (rosuvastatina)" ya trae la droga escrita: no se pregunta "¿Es Rosuvastatina?" (caso real, 16/12; además la respuesta borraba la marca) // "Basartan": se le pregunta si es Valsartán
   // (solo si se parecen: "Krytantek" no es un error de "Timolol", es una marca que la IA no conoce; antes le preguntaba "¿Es Timolol?")
   if (!it.sugerido) delete it.sugerido;
   return it;
@@ -6021,7 +6022,11 @@ function rcCompletar_(st, A) {
 /** Lo que falta de un remedio para el mensaje con todo junto (las fotos se piden aparte, al final). */
 function rcFaltasCorto_(it) { return rcFaltas_(it).filter(function (k) { return k !== 'foto' && k !== 'foto_ind' && k !== 'nombre'; }); }
 /** Remedios sin la foto de la caja que hay que pedir (con RECETA_FOTO_REPITE=no, solo los nuevos o con cambios). */
-function rcFaltaFoto_(st) { const rep = rcFotoRepite_(); return (st.lista || []).filter(function (it) { return !it.foto && (rep || it.nuevo !== false); }); }
+// 1.9.499: el remedio que llegó escrito ya con la presentación completa (mg, forma y unidades por caja, it.presDicha, rcPresDicha_ al juntar lo escrito)
+// no pide la foto de la caja: no agrega nada. Caso real (16/12): escribió cada remedio con droga, dosis, cajas y "20 mg comp.x 30", y el bot igual pidió
+// las fotos (un mensaje de más). Si los datos se completaron después, contestando el bloque, la foto se pide como siempre (una vez y sin exigir).
+function rcPresDicha_(it) { if (it && ['mg', 'forma', 'x_caja'].every(function (k) { const v = String(it[k] || '').trim(); return v && v !== 'no sabe'; })) it.presDicha = 1; return it; }
+function rcFaltaFoto_(st) { const rep = rcFotoRepite_(); return (st.lista || []).filter(function (it) { return !it.foto && (rep || it.nuevo !== false) && !it.presDicha; }); }
 /** Remedios nuevos indicados por otro médico sin la foto de esa indicación (la Dra. la necesita para aprobarlos). */
 /** A qué remedios nuevos se les pide la foto de la indicación. Lo que indicó el médico de cabecera anterior no: la Dra. lo ve en el sistema de PAMI.
  *  Lo de otro especialista sí, sin exigirla. Los psicofármacos siempre (salvo que los indicó la Dra.), aunque no sepa quién se los dio. */
@@ -6854,7 +6859,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     if (RC_SOLO_RE.test(cuerpo)) st.soloTxt = short_(cuerpo, 300); // nombra uno nuevo con "solo": al juntar se filtran las fotos de antes
     RC_SOLO_RE.lastIndex = 0;
     const r = rcIA_(c, 'item', cuerpo, null);
-    const its = (r.items || []).map(function (x) { return rcConGenerico_(rcLimpio_(x), x.generico, cuerpo); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
+    const its = (r.items || []).map(function (x) { return rcPresDicha_(rcConGenerico_(rcLimpio_(x), x.generico, cuerpo)); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
     if (!r.otra_cosa) rcExclAnotar_(st, r, its, cuerpo);
     if (r.termino || listoAl) {
       if (its.length && !r.otra_cosa) st.adjs = (st.adjs || []).concat([{ m: '', tipo: 'texto', medico: '', items: its }]); // lo que escribió junto con el "listo" también va
@@ -7346,6 +7351,26 @@ function otroAntesDeReceta_(c, d, cat, r) {
   const hoy = Date.now() - 12 * 3600000, hechos = (Array.isArray(d._pedidos) ? d._pedidos : []).filter(function (x) { return Number(x.ts) > hoy; }).map(function (x) { return x.t; });
   const ped = (Array.isArray(r.pedidos) ? r.pedidos : []).map(String);
   return ped.filter(function (x) { return x !== 'receta' && cat[x] && x !== ID_TRAMITE && !(cat[x] || {}).ficha && hechos.indexOf(x) < 0; })[0] || '';
+}
+/** 1.9.499: "necesito una receta" y "necesito un turno con la dra" en dos mensajes seguidos: la IA tomó la receta y el turno no quedó en ningún lado
+ *  (caso real, 16/12). Si lo que escribió desde el último mensaje del bot pide un turno (no con otra entidad) y no hay ningún turno en curso, en la cola,
+ *  esperando la ficha ni en lo que devolvió la IA, se suma a los pedidos: control si ya se sabe que se atendió con la Dra., si no primera vez (cuando se
+ *  sepa que sí, pasa a control). Registro turno_encolado_codigo. */
+function turnoSinCola_(c, d, cat, r, msgs) {
+  const ms = msgs || []; const us = [];
+  for (let i = ms.length - 1; i >= 0 && ms[i].role === 'user'; i--) if (typeof ms[i].content === 'string') us.unshift(ms[i].content);
+  const frase = us.map(function (u) { return norm_(u); }).filter(function (t) { return /\bturnos?\b/.test(t) && RE_PIDE_TURNO.test(t) && !turnoDeOtro_(t) && !/\b(cancelar|suspender|no puedo ir)\b/.test(t); })[0];
+  if (!frase) return false;
+  const ped = Array.isArray(r.pedidos) ? r.pedidos.map(String) : [];
+  const hay = [String(r.tramite || ''), String(c.tramite || ''), String(d._espera || '')].concat(ped, pendientesList_(c)).some(esTurno_);
+  if (hay) return false;
+  const at = String(((d[ID_TRAMITE] || {}).atendido_dra) || '');
+  const t = /^s/i.test(at) ? 'control' : 'primera_vez';
+  if (!cat[t]) return false;
+  const act = String(r.tramite || c.tramite || '');
+  r.pedidos = (act && ped.indexOf(act) < 0 ? [act] : []).concat(ped, [t]);
+  logError_(c.wa_id, 'turno_encolado_codigo', t, short_(frase, 120));
+  return true;
 }
 function colaPedidos_(c, d, cat, r) {
   const ped = (Array.isArray(r.pedidos) ? r.pedidos : []).map(String).filter(function (x, i, a) { return cat[x] && x !== ID_TRAMITE && !(cat[x] || {}).ficha && a.indexOf(x) === i; });

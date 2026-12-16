@@ -16,7 +16,7 @@ vm.runInContext(`
  iaLlamar_=function(wa,mod,sys,tools,msgs,rol){
    var u=String((msgs[msgs.length-1]||{}).content||'');
    if (rol==='receta_lista') { var t=u.replace(/^[\\s\\S]*Mensaje del paciente: /,'').toLowerCase(); var it=[];
-     if (/enalapril/.test(t)) it.push({droga:'Enalapril',mg:'10 mg',forma:'comprimidos',x_caja:'30'});
+     if (/enalapril/.test(t)) it.push(/trae 30/.test(t)?{droga:'Enalapril',mg:'10 mg',forma:'comprimidos',x_caja:'30'}:{droga:'Enalapril',mg:'10 mg',forma:'comprimidos'});
      if (/gotas del glaucoma/.test(t)) it.push({droga:'Gotas para el glaucoma',forma:'gotas'});
      if (/krytantek/.test(t)) it.push(/ofteno/.test(t)?{droga:'Krytantek',forma:'gotas',nombre_real:'Timolol'}:{droga:'Krytantek',nombre_real:'Timolol'});
      if (/losarcor/.test(t)) it.push({droga:'Losarcor',mg:'50 mg',nombre_real:'Losartán'});
