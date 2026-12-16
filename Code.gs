@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.507';
+const BOT_VERSION = '1.9.508';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -215,6 +215,7 @@ const TXT = {
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
   receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
+  receta_pregunta_nota: 'Lo que me preguntó se lo paso a Natalia junto con la solicitud, para que lo vea.',
   receta_primera_lista: 'Como es la primera vez que pide recetas por este chat, necesito que me diga cuáles son: el nombre de cada remedio con los miligramos, o una foto de cada caja. El equipo atiende a muchos pacientes y no puede buscar las recetas anteriores de cada uno, por eso le pido que las mande usted. Desde la próxima vez ya las tengo anotadas y alcanza con decirme si son las mismas.',
   receta_plazo: 'No se preocupe: durante los primeros tres meses le hacemos las recetas aunque todavía no se haya atendido con la doctora. Pasado ese plazo hace falta el turno de primera vez, así que conviene sacarlo.',
   audio_no: 'No llegué a escuchar bien su audio. ¿Me lo puede mandar de nuevo, o escribirlo si le resulta más cómodo?',
@@ -4931,6 +4932,9 @@ function recetaChatLista_(c, cat) {
 const RC_REPETIR_RE = /\b(las mismas|los mismos|lo mismo|repetir|repetirme|repita|de siempre|que ya me (emiti|recet|hizo|hicieron|dio|dieron|dej)|ya me (las |los )?(emiti|recet|hizo|hicieron)|ya (las|los) tienen|en el sistema|en la computadora|hace falta|hacen falta|necesita\w* (las |los )?fotos|tengo que mandar)/;
 /** Primera receta por el chat: no hay lista anterior para ofrecer ("La última vez pidió…"). */
 function rcPrimeraVez_(c, st) { const ant = (datos_(c)._receta_ant || {}).lista; return !(st && (st.ant || []).length) && !(Array.isArray(ant) && ant.length); }
+/** 1.9.508: el trato es de usted. Caso real (16/12): la pregunta de duda de la lista salió "¿Qué querés hacer…? ¿Cómo lo querés dejar?". */
+const VOSEO_ = { 'querés': 'quiere', 'tenés': 'tiene', 'podés': 'puede', 'sabés': 'sabe', 'decís': 'dice', 'mandás': 'manda', 'necesitás': 'necesita', 'tomás': 'toma', 'preferís': 'prefiere', 'contame': 'cuénteme', 'decime': 'dígame', 'pasame': 'páseme', 'mandame': 'mándeme', 'fijate': 'fíjese' };
+function sinVoseo_(t) { return String(t || '').replace(/(^|[^a-záéíóúñ])(querés|tenés|podés|sabés|decís|mandás|necesitás|tomás|preferís|contame|decime|pasame|mandame|fijate)(?=$|[^a-záéíóúñ])/gi, function (m0, a, w) { const r = VOSEO_[w.toLowerCase()]; return a + (w.charAt(0) === w.charAt(0).toUpperCase() ? r.charAt(0).toUpperCase() + r.slice(1) : r); }); }
 function rcEstado_(c) {
   const d = datos_(c), st = d._receta || null;
   if (st && st.id && d._receta_ant && d._receta_ant.id === st.id) { rcRevivida_(c, d); return null; } // 1.9.501: la lista ya se mandó, es una copia vieja
@@ -5280,6 +5284,8 @@ function rcConsolidar_(ctx, st) {
         if (p1(m) !== p1(x)) unidos.push(nm(x) + ' = ' + nm(m));
         if (a.tipo !== 'texto') { m.foto = 'si'; rcDrogaDeFoto_(m, x); }
         ['mg', 'forma', 'x_caja', 'por_dia', 'cajas'].forEach(function (k) { if (!m[k] && x[k]) m[k] = x[k]; });
+        // 1.9.508: "eso es una muestra, la caja es de 30": lo que escribió manda sobre las unidades de la foto (la muestra médica trae menos)
+        if (a.tipo === 'texto' && x.xMuestra && x.x_caja && String(m.x_caja || '').replace(/\D/g, '') !== String(x.x_caja).replace(/\D/g, '')) { m.x_caja = x.x_caja; delete m.presentacion; delete m._pxc; if (m.cajas_auto) delete m.cajas; try { logError_(ctx.c.wa_id, 'receta_muestra', rcNom_(m), 'la foto era una muestra: x' + x.x_caja); } catch (e) {} }
         return;
       }
       const y = JSON.parse(JSON.stringify(x)); if (a.tipo !== 'texto') { y.foto = 'si'; y.origen = 'foto'; }
@@ -5779,7 +5785,7 @@ function rcNo_(t) { return /^\s*(no\b|no,|corregir|est[aá] mal)/i.test(String(t
 function rcIA_(c, modo, texto, base) {
   const props = { droga: { type: 'string' }, generico: { type: 'string' }, nombre_real: { type: 'string' }, ej_mg: { type: 'string' }, formas: { type: 'array', items: { type: 'string' } }, mg: { type: 'string' }, forma: { type: 'string' }, x_caja: { type: 'string' }, por_dia: { type: 'string' }, cajas: { type: 'string' } };
   const herr = { name: 'remedios', description: 'Remedios.', input_schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: props } }, termino: { type: 'boolean' }, otra_cosa: { type: 'boolean' } }, required: ['items'] } };
-  if (modo === 'corto') { props.indico = { type: 'string' }; herr.input_schema.properties.dias = { type: 'string' }; }
+  if (modo === 'corto') { props.indico = { type: 'string' }; herr.input_schema.properties.dias = { type: 'string' }; herr.input_schema.properties.pregunta = { type: 'string' }; herr.input_schema.required = ['items', 'pregunta']; } // pregunta (1.9.508): lo que preguntó además de contestar
   if (modo === 'lista') herr.input_schema.properties.duda = { type: 'string' };
   // Los que nombró y quedaron afuera (los tomaba antes, ya tiene la receta, los compra, no los pide): el resumen se lo dice en una línea y Natalia los ve en el mail (1.9.458).
   // Obligatorio en el esquema: Haiku omite los campos opcionales
@@ -6038,7 +6044,7 @@ const RC_SIS_CORTO = 'Ayudás a armar un pedido de recetas. Te paso los remedios
   'indico (quién se lo indicó: "Dra. Angel" si dice la doctora, la Dra., Angel, ella o ustedes; "médico de cabecera anterior" si dice su médico de cabecera de antes; si nombra otro médico o una especialidad, ese nombre o especialidad, por ejemplo "cardiólogo"), ' +
   'mg, forma, x_caja (cuántas trae cada caja, o los ml del envase) y cajas (cuántas cajas, frascos, goteros, pomos o ampollas usa por mes, solo el número: "2 goteros por mes" o "2 frascos" es cajas=2). Si dice "todos", "los dos", "cada uno" o "los demás", aplicalo a los que correspondan. ' +
   'Si habla de "el primero", "el 2" o "el último", es por el orden de la lista. Si nombra un remedio que no está en la lista, agregalo al final, salvo que el nombre se parezca a uno de la lista (un audio mal transcripto: "Lafax" es Elafax, "de Lipifen" puede llegar como "Delipidfen"): ese es el de la lista. Si dice que uno no lo necesita o ya no lo toma, no lo incluyas. ' +
-  'Si algo se usa cada varios meses o semanas (por ejemplo "una aplicación cada 6 meses"), poné cajas="1": no es por mes. No inventes datos: lo que no dijo queda como estaba. dias: para cuántos días le quedan remedios, en sus palabras, solo si lo dice. otra_cosa=true si el mensaje no contesta nada de esto (una pregunta, otro tema). ' +
+  'Si algo se usa cada varios meses o semanas (por ejemplo "una aplicación cada 6 meses"), poné cajas="1": no es por mes. No inventes datos: lo que no dijo queda como estaba. dias: para cuántos días le quedan remedios, en sus palabras, solo si lo dice. otra_cosa=true SOLO si el mensaje no contesta nada de esto (una pregunta, otro tema). Si contesta algo y además pregunta o cuenta otra cosa, anotá lo que contesta con otra_cosa=false y poné esa pregunta, en pocas palabras, en pregunta; si no pregunta nada, pregunta vacío. ' +
   'EJEMPLOS (no los copies, son para ver cómo se reparte): ' +
   '1) Remedios: Losartán, Atorvastatina, Levotiroxina. "el 1 y el 2 uno por día, de la Dra.; el 3 dos por día, del cardiólogo. Me quedan 10 días" → Losartán por_dia="uno por día" indico="Dra. Angel"; Atorvastatina por_dia="uno por día" indico="Dra. Angel"; Levotiroxina por_dia="dos por día" indico="cardiólogo"; dias="10 días". ' +
   '2) Remedios: Colpotrophine, Coroval, Deblax. "De todos 1 caja y frasco o pomo por mes" → los tres con cajas="1" y nada más (no inventes por_dia). ' +
@@ -6808,6 +6814,9 @@ function rcFaltaTxt_(it) {
 }
 function rcResumen_(ctx, st, prefijo) {
   st.paso = 'final';
+  // 1.9.508: las cajas calculadas por el código se recalculan con la caja de ahora. Caso real (16/12): la foto era una muestra de 7, salió
+  // "5 cajas por mes"; corrigió a 30 comprimidos y la lista siguió con 5 cajas (150 comprimidos para uno por día)
+  try { (st.lista || []).forEach(function (it) { if (!it.cajas_auto) return; const cm = rcCajasMes_(it); if (cm && cm !== String(it.cajas)) { try { logError_(ctx.c.wa_id, 'receta_cajas_recalc', rcNom_(it), it.cajas + ' a ' + cm + ' (x' + it.x_caja + ')'); } catch (e) {} it.cajas = cm; } }); } catch (e) { console.error('cajas: ' + e); }
   st.resN = (Number(st.resN) || 0) + 1; // cuántas veces salió la lista: con cambios que no se pueden hacer, es la señal de que se trabó
   const vistos = {}; st.lista = st.lista.filter(function (it) { const k = norm_(rcTexto_(it)); if (vistos[k]) return false; vistos[k] = 1; return true; }); // dos iguales: uno solo
   try { rcUnirMismaDroga_(st.lista); } catch (e) { console.error('unir: ' + e); } // la misma droga con otro nombre (marca y droga) que llegó al corregir la lista
@@ -6959,7 +6968,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     if (RC_SOLO_RE.test(cuerpo)) st.soloTxt = short_(cuerpo, 300); // nombra uno nuevo con "solo": al juntar se filtran las fotos de antes
     RC_SOLO_RE.lastIndex = 0;
     const r = rcIA_(c, 'item', cuerpo, null);
-    const its = (r.items || []).map(function (x) { return rcPresDicha_(rcConGenerico_(rcLimpio_(x), x.generico, cuerpo)); }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
+    const its = (r.items || []).map(function (x) { const iM = rcPresDicha_(rcConGenerico_(rcLimpio_(x), x.generico, cuerpo)); if (iM.x_caja && /\bmuestras?\b/.test(norm_(cuerpo))) iM.xMuestra = 1; return iM; }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
     if (!r.otra_cosa) rcExclAnotar_(st, r, its, cuerpo);
     if (r.termino || listoAl) {
       if (its.length && !r.otra_cosa) st.adjs = (st.adjs || []).concat([{ m: '', tipo: 'texto', medico: '', items: its }]); // lo que escribió junto con el "listo" también va
@@ -7075,7 +7084,13 @@ function recetaChatPaso_(ctx, texto, foto) {
     antesIt.forEach(function (p) { if (rcFaltasCorto_(p[0]).length < p[1]) p[0]._toco = 1; }); // contestó algo de este remedio: lo que siga faltando de él no se repregunta
     // Si contestó algo (aunque sea de un solo remedio, como "Levotiroxina 1 por día" y después "Rivotril 1 por la noche"), se le sigue preguntando lo que falta.
     // Solo una respuesta que no completa nada gasta una de las dos vueltas.
-    rcSeguir_(ctx, st, '', nF() < antesF ? 'avance' : false);
+    // 1.9.508: contestó el bloque y además preguntó otra cosa (caso real, 16/12: "tomo uno por día, me lo cambió la Dra. Angel… ¿cómo hago
+    // para que PAMI me dé el 100%?"). Antes todo el audio contaba como "otra cosa": no se anotaba nada y el bloque salía otra vez. Ahora se anota lo
+    // contestado y la pregunta va como nota a Natalia, que es quien la puede contestar.
+    const pqC = String(r.pregunta || '').trim();
+    let preC = '';
+    if (pqC && nF() < antesF) { st.notas = (st.notas || []).concat(['Preguntó: ' + short_(pqC, 180)]).slice(-5); preC = txt_('receta_pregunta_nota'); logError_(c.wa_id, 'receta_pregunta_nota', short_(pqC, 150), short_(texto, 150)); }
+    rcSeguir_(ctx, st, preC, nF() < antesF ? 'avance' : false);
     return true;
   }
   if (paso === 'ind') {
@@ -7259,7 +7274,7 @@ function recetaChatPaso_(ctx, texto, foto) {
       if (!st.dudaN) {
         st.dudaN = 1; st.paso = 'corregir_lista'; rcGuardar_(c, st);
         const du = String(r.duda || '').trim();
-        botText_(ctx, du && /\?\s*$/.test(du) ? du : 'No entendí qué cambiar. Dígame el número del remedio en la lista y qué hay que hacer. Por ejemplo: "sacar el 1" o "del 3 son 2 cajas".');
+        botText_(ctx, du && /\?\s*$/.test(du) ? sinVoseo_(du) : 'No entendí qué cambiar. Dígame el número del remedio en la lista y qué hay que hacer. Por ejemplo: "sacar el 1" o "del 3 son 2 cajas".');
         return true;
       }
       const yaNota = (st.notas || []).length > 0 && st.notaCorta;
