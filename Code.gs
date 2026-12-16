@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.514';
+const BOT_VERSION = '1.9.515';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5900,11 +5900,11 @@ function rcValor_(k, t, it) {
     if (/pastill|compr|\bcomp\b|\bcomp\.|\bcpr?s?\b|tablet|gragea/i.test(t)) return 'comprimidos';
     if (/c[aá]psul|\bcaps?\b|\bc[aá]ps\./i.test(t)) return 'cápsulas';
     if (/gota|gotero|colirio/i.test(t)) return 'gotas';
+    if (/inyec|lapicera|pluma|cartucho|\bvial|ui\s*\/\s*ml/i.test(t)) return 'inyectable'; // 1.9.515: antes que "suspensión": "suspensión inyectable" de una insulina quedaba jarabe (caso real 16/12)
     if (/jarabe|suspensi/i.test(t)) return 'jarabe';
     if (/inhal|aerosol|puff|spray/i.test(t)) return 'inhalador';
     if (/crema|pomada|gel/i.test(t)) return 'crema';
     if (/parche/i.test(t)) return 'parches';
-    if (/inyec|lapicera/i.test(t)) return 'inyectable';
     if (/ampoll/i.test(t)) return 'ampollas';
     if (/otra cosa/i.test(t)) return '';
     if (rcNoSabe_(t)) return 'no sabe';
@@ -5959,6 +5959,7 @@ function rcLimpio_(x) { // un remedio que devolvió la IA o Gemini, con los camp
   if (it.mg && /^[1-9]\d{0,2}(?:[.,]\d{3})+$/.test(it.mg)) it.mg = it.mg.replace(/,/g, '.') + (/vitamina d|colecalciferol|\bd3\b/i.test(String(it.droga || '') + ' ' + String(it.principio || '')) ? ' UI' : ''); // "10.000" son diez mil (1.9.475), no "10,000 mg"
   else if (it.mg && /^\d+([.,]\d+)?$/.test(it.mg)) it.mg = it.mg.replace('.', ',') + ' mg';
   else if (it.mg && !/^[1-9]\d{0,2}\.\d{3}(?!\d)/.test(it.mg)) it.mg = it.mg.replace(/^(\d+)\.(\d+)(?=\s*(mg|mcg|g|ml|ui)?\b)/i, '$1,$2'); // "0.5 mg" -> "0,5 mg"; "100.000 UI" queda (es separador de miles)
+  if (/insulin/i.test(it.droga + ' ' + String(x.generico || '')) && /^(jarabe|gotas)$/.test(it.forma)) it.forma = 'inyectable'; // 1.9.515: una insulina nunca es jarabe
   const fx = String(x.forma || '').match(/\bx\s*(\d{1,3})\b/i); // receta electrónica: "comp. x 50" en la forma = comprimidos y 50 por caja
   if (fx) { if (!it.x_caja) it.x_caja = fx[1]; it.forma = rcValor_('forma', String(x.forma).replace(fx[0], '').trim(), {}) || it.forma; }
   if (String(x.ej_mg || '').trim()) it.ej_mg = String(x.ej_mg).trim().slice(0, 15);
@@ -7072,6 +7073,7 @@ function rcPedirDias_(ctx, st, pre) {
 }
 
 /** Un mensaje del paciente mientras se arma la lista. foto: media_id si mandó una foto. Devuelve false si el mensaje no es para la lista (lo contesta la IA). */
+const RC_INSUMO_RE = /\b(tiras?|lancetas?|agujas?|jeringas?|gluc[oó]metro|sensor(es)?|reactivos?|pa[ñn]ales?|ap[oó]sitos?)\b/i; // 1.9.515: lo que no es un remedio y va como nota
 function recetaChatPaso_(ctx, texto, foto) {
   const c = ctx.c;
   const st = rcEstado_(c);
@@ -7192,6 +7194,15 @@ function recetaChatPaso_(ctx, texto, foto) {
     RC_SOLO_RE.lastIndex = 0;
     const r = rcIA_(c, 'item', cuerpo, null);
     const its = (r.items || []).map(function (x) { const iM = rcPresDicha_(rcConGenerico_(rcLimpio_(x), x.generico, cuerpo)); if (iM.x_caja && /\bmuestras?\b/.test(norm_(cuerpo))) iM.xMuestra = 1; return iM; }).filter(function (it) { return it.droga && !/^recetas?$|^remedios?$|^medicamentos?$/i.test(it.droga) && !rcYaNoToma_(it, cuerpo); });
+    // 1.9.515: una lista escrita con algo que no es un remedio ("… - ASPIRINETA - TIRAS PARA MEDIR LA GLUCOSA - INSULINA") volvía con otra_cosa y se
+    // tiraba entera: no quedó anotado ninguno de los 7 y la lista salió solo con la foto de la insulina (caso real, 16/12). Con dos remedios o más (o uno
+    // con su dosis) son remedios: se anotan, y los insumos que nombra (tiras, lancetas, agujas) van como nota a Natalia.
+    if (r.otra_cosa && its.length && (its.length >= 2 || its.some(function (x) { return String(x.mg || '').trim(); }))) {
+      r.otra_cosa = false;
+      const insR = String(cuerpo).split(/\s+-\s+|[,;\n]+/).map(function (x) { return x.trim(); }).filter(function (x) { return RC_INSUMO_RE.test(x); });
+      if (insR.length) st.notas = (st.notas || []).concat(['También pidió: ' + short_(insR.join(', '), 150)]).slice(-5);
+      logError_(c.wa_id, 'receta_lista_otra_cosa', its.map(rcNom_).join(', '), short_(cuerpo, 200));
+    }
     if (!r.otra_cosa) rcExclAnotar_(st, r, its, cuerpo);
     if (r.termino || listoAl) {
       if (its.length && !r.otra_cosa) st.adjs = (st.adjs || []).concat([{ m: '', tipo: 'texto', medico: '', items: its }]); // lo que escribió junto con el "listo" también va
