@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.503';
+const BOT_VERSION = '1.9.504';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4552,6 +4552,11 @@ function pideDatoCargado_(texto, d, cat, c) {
     if (ll('alergias') && /\balergi/i.test(t)) return 'alergias';
     if (ll('medicacion') && /\b(toma|tomar|usa)\b[^?]*\b(medicaci[oó]n|medicamentos?|remedios?)\b/i.test(t) && !/otr[oa]|algo m[aá]s|adem[aá]s/i.test(t)) return 'medicacion';
     if (['fam_cardiovascular', 'fam_diabetes', 'fam_cancer', 'fam_demencia'].every(ll) && /familia directa|padres, hermanos|enfermedad(es)? de la familia/i.test(t)) return 'antecedentes familiares';
+    // 1.9.504: estado civil, estudios y sexo ya contestados. Caso real (16/12): "¿Cuál es su estado civil? Ya tengo anotado que es separada, así que
+    // ¿puedo confirmar su nivel de estudios?": la IA preguntaba el dato cargado y el que faltaba en el mismo mensaje
+    if (ll('estado_civil') && /estado civil|\b(casad|solter|viud|divorciad|separad)[oa]s?\b[^?]*\?/i.test(t.split(/(?<=[.?!])\s+/).filter(function (o) { return /\?/.test(o); }).join(' '))) return 'estado_civil';
+    if (ll('escolaridad') && /nivel de estudios|hasta qu[eé] (grado|a[nñ]o) (estudi|lleg)|escolaridad|estudios (alcanz|termin|complet)/i.test(t.split(/(?<=[.?!])\s+/).filter(function (o) { return /\?/.test(o); }).join(' '))) return 'escolaridad';
+    if (ll('sexo') && /\bsu sexo\b|cu[aá]l es (su|el) sexo|\bes (usted )?(hombre|mujer)\b/i.test(t)) return 'sexo';
   }
   if (String(id.nro_afiliado || '').replace(/\D/g, '').length >= 12 && /n[uú]mero de afiliad|nro\.? de afiliad/i.test(t) && !(id.ficha_preg && !id.ficha_chk) && !/NOMBRE_DISTINTO|FUERA_PADRON/.test(String(id.verif_afiliado || ''))) return 'nro_afiliado';
   return false;
