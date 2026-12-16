@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.508';
+const BOT_VERSION = '1.9.509';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3627,7 +3627,7 @@ function pasoIA_(ctx) {
       if (!pideOtra && !faltantes_(cat, datos_(c), FICHA_T).length) { cerrarFicha_(ctx, ''); return; }
     }
   } catch (e) { console.error('ficha previa: ' + e); }
-  let fAntes = null;
+  let fAntes = null; const trIni = String(c.tramite || ''); // trIni (1.9.509): el trámite con el que empezó el turno
   try { if (c.tramite && cat[c.tramite]) fAntes = faltantes_(cat, datos_(c), c.tramite)[0] || null; } catch (e) {}
   // Sexo: antes de que la IA de la conversación lo pregunte, se intenta cargar solo. Primero por el vínculo dicho ("es para mi tía"); si no alcanza,
   // una consulta corta a la IA. Solo si de verdad no se puede saber, queda en los datos a pedir y se pregunta.
@@ -4046,7 +4046,7 @@ function pasoIA_(ctx) {
   if (r.aviso_urgencia) avisoUrgencia_(ctx, false); // el aviso sale primero y la respuesta sigue su camino normal, así la pregunta queda última y conserva sus botones
   // El aviso de la ficha va en el MISMO mensaje que la primera pregunta (antes eran dos seguidos: "Antes de empezar: para pedir recetas necesitamos su
   // ficha…" y "Bien, Natalia le va a preparar las recetas. ¿Ya se atendió…?"). Queda en ctx._previo y se pega adelante del próximo mensaje que salga
-  if (avisoFicha) ctx._previo = ctx._previo ? ctx._previo + '\n\n' + avisoFicha : avisoFicha; // con el "releí la charla" de un "ya le dije", los dos
+  if (avisoFicha && !r.derivar) ctx._previo = ctx._previo ? ctx._previo + '\n\n' + avisoFicha : avisoFicha; // 1.9.509: si deriva (CONSULTAS PARA LA DRA.), sin el aviso de la ficha ni la demora // con el "releí la charla" de un "ya le dije", los dos
   if (fichaSinc && !r.derivar && (fichaSinc.aviso || (fichaSinc.nuevos.length && fichaSinc.nuevos.indexOf(String(r.pregunta_campo || '')) >= 0))) { // se encontró su ficha: se le avisa (primera vez) y la próxima pregunta es la primera que falte (la que armó la IA puede ser un dato que ya estaba)
     if (fichaSinc.aviso) botText_(ctx, fichaSinc.aviso);
     const faltF = faltantes_(cat, datos_(c), c.tramite);
@@ -4142,6 +4142,10 @@ function pasoIA_(ctx) {
   } catch (e) { console.error('receta sin ficha: ' + e); }
 
   if (r.derivar) {
+    // 1.9.509: una consulta para la Dra. (regla CONSULTAS PARA LA DRA.) no es una receta: si la IA abrió la receta en este mismo turno, no queda abierta ni
+    // sale como solicitud de receta derivada a Natalia. Caso real (16/12): "el antihistamínico que le dio la Dra. y no recordamos el nombre" y "algo para el
+    // dolor lumbar, lo que ella considere" abrió la receta, la ficha y la demora, cuando lo tenía que ver la Dra.
+    try { if (r.derivar_a === 'Adriana' && c.tramite === 'receta' && !rcEstado_(c) && trIni !== 'receta') { logError_(c.wa_id, 'consulta_dra', 'receta no abierta', short_(String(r.motivo || ''), 200)); c.tramite = ''; const dD = datos_(c); delete dD._espera; c.datos = JSON.stringify(dD); delete c._datos; } } catch (e) { console.error('consulta dra: ' + e); }
     derivar_(ctx, r.motivo || 'la IA lo deriva', respuesta || txt_('pablo_toma'), r.derivar_a);
     return;
   }
