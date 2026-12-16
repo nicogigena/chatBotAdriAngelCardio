@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.504';
+const BOT_VERSION = '1.9.505';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2130,6 +2130,22 @@ function normAfiliado_(s, sinPadron) { // sinPadron: true para no consultarlo, o
 
 /** Contestó "¿Cuánto pesa y cuánto mide?" y la IA no lo anotó: lo anota el código (1.9.462). Caso real (11/12): "57 kilos y 1,70 metros", cuatro
  *  veces, y el peso seguía vacío. Solo lo que falta, solo si la pregunta anterior del bot era esa y solo lo que se entiende sin dudas. */
+/** 1.9.505: "Lo único que sé es que…" al contestar los antecedentes familiares: lo que no nombró queda "No recuerdo" y no se pregunta otra vez.
+ *  Caso real (16/12): contó por audio que los padres murieron del corazón y un hermano tuvo un ACV, "lo único que sé", y la segunda pregunta
+ *  volvió a pedir diabetes, cáncer y demencia. Solo si la IA ya anotó alguno de los cuatro (leyó la respuesta) y el bot preguntaba por la familia. */
+const FAM_LO_UNICO_RE = /\b(lo [uú]nico (que s[eé]|que recuerdo|que hubo)|s[oó]lo s[eé]|solamente s[eé]|nada m[aá]s|eso es todo|no s[eé] (de )?(otr|nada m[aá]s|m[aá]s))/i;
+function famLoUnico_(c, d, cat, msgs) {
+  const t = c.tramite, dt = d[t];
+  if (!dt || !cat[t]) return;
+  const fam = ['fam_cardiovascular', 'fam_diabetes', 'fam_cancer', 'fam_demencia'].filter(function (k) { return cat[t].campos.some(function (f) { return f.campo === k; }); });
+  const ll = function (k) { return !!String(dt[k] || '').trim(); }, falta = fam.filter(function (k) { return !ll(k); });
+  if (!falta.length || falta.length === fam.length) return;
+  const ms = msgs || [], u = ms[ms.length - 1], a = ms.slice(0, -1).filter(function (x) { return x.role === 'assistant'; }).pop();
+  if (!u || u.role !== 'user' || typeof u.content !== 'string' || !a || !/familia directa|padres, hermanos|antecedentes familiares/i.test(typeof a.content === 'string' ? a.content : '')) return;
+  if (!FAM_LO_UNICO_RE.test(u.content)) return;
+  falta.forEach(function (k) { dt[k] = 'No recuerdo'; (c._anotoCodigo = c._anotoCodigo || {})[k] = 1; });
+  logError_(c.wa_id, 'fam_lo_unico', falta.join(','), short_(u.content, 120));
+}
 function pesoAlturaDeTexto_(c, d, cat, msgs) {
   const t = c.tramite, dt = d[t];
   if (!dt || !cat[t] || !cat[t].campos.some(function (f) { return f.campo === 'peso'; })) return;
@@ -3939,6 +3955,7 @@ function pasoIA_(ctx) {
   try { if (alimVegetariano_(cat, d, c.tramite, r, msgs)) logError_(c.wa_id, 'alim_vegetariano', '', ''); } catch (e) { console.error('vegetariano: ' + e); }
   mergeDatos_(cat, d, c.tramite, r.datos || {});
   try { pesoAlturaDeTexto_(c, d, cat, msgs); } catch (e) { console.error('peso y altura: ' + e); }
+  try { famLoUnico_(c, d, cat, msgs); } catch (e) { console.error('antecedentes lo unico: ' + e); }
   try { sintomasTurno_(c, d, msgs, fAntes); } catch (e) { console.error('sintomas del turno: ' + e); }
   try { estadoCivilDeTexto_(c, d, cat, msgs); } catch (e) { console.error('estado civil: ' + e); }
   try { disponibilidadDeTexto_(c, d, cat, msgs); } catch (e) { console.error('disponibilidad: ' + e); }
