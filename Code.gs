@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.506';
+const BOT_VERSION = '1.9.507';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5121,7 +5121,7 @@ function rcFotosDeLaCharla_(c, st) {
       if (!(r.items || []).length) return;
       st.adjs.push({ m: mid, tipo: r.tipo || 'caja', medico: r.medico || '', items: r.items });
       st.fotos = (st.fotos || []).concat([mid]);
-      st.nuevas = (st.nuevas || []).concat([rcLeidoTxt_(r)]);
+      rcNuevaLinea_(st, r);
     });
   } catch (e) { console.error('fotos de la charla: ' + e); }
 }
@@ -5211,10 +5211,28 @@ function rcLeidoTxt_(r) {
  *  Si ya escribió sus remedios no se le pide que la reenvíe: de una foto que no se leyó no se sabe qué remedio era, así que no se puede comparar
  *  con lo escrito (la foto igual le llega a Natalia). Con todas ilegibles y nada escrito, sigue como antes: se le pide de nuevo. */
 const RC_ILEGIBLE_RE = /^Recibí (la indicación|la foto), pero no pude leer bien los remedios\./;
+/** 1.9.507: la línea de lo leído en una foto, y de qué caja es (st.nuevasK), para juntar dos fotos de la misma caja leídas un poco distinto. */
+function rcNuevaLinea_(st, r) {
+  const l = rcLeidoTxt_(r);
+  st.nuevas = (st.nuevas || []).concat([l]);
+  const its = (r.items || []).filter(function (x) { return !x.suspender; });
+  if (r.tipo !== 'indicacion' && r.tipo !== 'receta' && its.length === 1) {
+    st.nuevasK = st.nuevasK || {}; st.nuevasK[l] = { droga: its[0].droga, mg: its[0].mg || '', x_caja: its[0].x_caja || '', forma: its[0].forma || '' };
+    const ks = Object.keys(st.nuevasK); if (ks.length > 30) delete st.nuevasK[ks[0]];
+  }
+}
 function rcFotosTxt_(st) {
   const cuenta = {}, orden = [];
   let malas = 0;
-  (st.nuevas || []).forEach(function (l) { if (RC_ILEGIBLE_RE.test(l)) { malas++; return; } if (!cuenta[l]) orden.push(l); cuenta[l] = (cuenta[l] || 0) + 1; });
+  // Dos fotos de la misma caja leídas un poco distinto ("Racorval A 160/5 (valsartán + amlodipina)" y "Racorval A (valsartán + amlodipina)"):
+  // van en una línea, la más completa, con "me llegó 2 veces". Caso real (16/12): salían las dos y parecían dos remedios. Solo cajas de un remedio,
+  // con la misma dosis y las mismas unidades por caja (o una sin leer).
+  const K = st.nuevasK || {}, mismaCaja = function (a, b) { const x = K[a], y = K[b]; if (!x || !y) return false; const xc = String(x.x_caja).replace(/\D/g, ''), yc = String(y.x_caja).replace(/\D/g, ''); return (!xc || !yc || xc === yc) && rcMismo_(x, y) && rcSePuedenJuntar_(x, y); };
+  (st.nuevas || []).forEach(function (l) {
+    if (RC_ILEGIBLE_RE.test(l)) { malas++; return; }
+    if (!cuenta[l]) { const j = orden.findIndex(function (o) { return mismaCaja(o, l); }); if (j >= 0) { const o = orden[j]; if (l.length > o.length) { orden[j] = l; cuenta[l] = cuenta[o]; delete cuenta[o]; } cuenta[orden[j]]++; return; } }
+    if (!cuenta[l]) orden.push(l); cuenta[l] = (cuenta[l] || 0) + 1;
+  });
   const leidas = orden.map(function (l) { return l + (cuenta[l] > 1 ? ' (me llegó ' + cuenta[l] + ' veces)' : ''); });
   if (!malas) return leidas.join('\n');
   const frase = malas === 1 ? 'Una foto no la pude leer bien' : malas + ' fotos no las pude leer bien';
@@ -6838,7 +6856,7 @@ function recetaChatPaso_(ctx, texto, foto) {
       st.adjs = (st.adjs || []).concat([{ m: foto, tipo: r.tipo || 'caja', medico: r.medico || '', items: r.items || [] }]);
       st.fotos = (st.fotos || []).concat([foto]).slice(-20);
       nomFoto((r.tipo === 'indicacion' ? 'Indicación ' : r.tipo === 'receta' ? 'Receta ' : 'Caja ') + (r.items || []).filter(function (x) { return !x.suspender; }).map(rcNom_).join(', '));
-      st.nuevas = (st.nuevas || []).concat([rcLeidoTxt_(r)]);
+      rcNuevaLinea_(st, r);
     }
     rcGuardar_(c, st);
     // Las fotos llegan de a varias: se contesta una sola vez, cuando deja de mandar (cada foto nueva reinicia la espera). Ahorra mensajes y se lee mejor.
