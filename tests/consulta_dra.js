@@ -57,4 +57,7 @@ const reg=fs.readFileSync(path.join(__dirname,'..','config','reglas.csv'),'utf8'
 eq(/CONSULTAS PARA LA DRA\.: hay consultas/.test(reg),true,'regla nueva en Reglas');
 eq(/traslados, CONSULTAS PARA LA DRA\.\)/.test(reg),true,'DERIVAR la nombra');
 eq(/Cambios de medicación, síntomas nuevos o problemas de salud se ven en una consulta:/.test(reg),false,'MÉDICA DE CABECERA ya no manda todo a un turno');
+eq(/\(4\) pide una receta, una orden o una derivación que la Dra\. le dijo en la consulta/.test(reg),true,'lo prometido en la consulta va a la Dra.');
+eq(/ORDEN IMPRESA: .*derivar_a=Natalia/.test(reg),true,'la orden impresa va a Natalia');
+eq(/Órdenes y recetas de la consulta,.*Mi PAMI/.test(fs.readFileSync(path.join(__dirname,'..','config','conocimiento.csv'),'utf8')),true,'Conocimiento: lo de la consulta está en Mi PAMI');
 console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;
