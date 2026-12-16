@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.513';
+const BOT_VERSION = '1.9.514';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -184,6 +184,12 @@ const TXT = {
   turno_presencial_espera: 'Perfecto. Escríbanos la última semana de diciembre y le damos el turno presencial con la agenda 2027.',
   sin_medicacion: 'Gracias por avisar. Ya le pasé su mensaje a Natalia para que lo vea cuanto antes.',
   compartido_ok: 'Gracias, lo recibí. ¿En qué le puedo ayudar?',
+  sintoma_anotado: 'Lo anoto para la Dra.', // 1.9.514
+  ficha_avance: 'Listo con {HECHO}. Quedan {N} temas: {TEMAS}.', // 1.9.514
+  ficha_avance_mitad: 'Listo con {HECHO}, vamos por la mitad. Quedan {N} temas: {TEMAS}.',
+  ficha_avance_ultimo: 'Listo con {HECHO}. Falta un último tema: {TEMA}.',
+  afiliado_corregido: 'Anoté el número {NUM}.', // 1.9.514
+  pedido_previo_turno: 'Bien, Pablo le va a asignar el turno. ¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?', // 1.9.514
   ia_tope_tramite: 'Disculpe, por ahora no puedo seguir con la charla. Lo que me contestó quedó guardado y alguien del equipo sigue con su pedido por este chat, de lunes a viernes de 9 a 13 y de 16 a 18.',
   turnos_pausa_antes: 'Para presencial no hay antes: esos turnos se dan con la agenda 2027, la última semana de diciembre. En diciembre sí hay turnos virtuales, si le sirve.',
   turno_presencial_espera_ficha: 'Su ficha ya quedó guardada, así que no hace falta hacerla de nuevo.',
@@ -3058,7 +3064,13 @@ function ctxCharla_(c, cat, msgs) {
 function pedidoSinCamino_(c, cat, msgs) {
   const vacio = { textos: [], antes: false };
   const txt = function (x) { return x && typeof x.content === 'string' ? x.content : ''; };
-  if (c.tramite || /^cerrado:/.test(String(c.nota || '')) || pendientesList_(c).length || faltantes_(cat, datos_(c), '').length) return vacio;
+  // 1.9.514: solo el número de afiliado frena el camino (regla IDENTIFICACIÓN: con el número, si ya dijo qué necesita, va el camino). Antes cualquier
+  // dato de identificación faltante (el nombre, por ejemplo) lo frenaba: con el afiliado confirmado la IA preguntaba "¿En qué le puedo ayudar?"
+  // aunque ya había pedido el turno, y la paciente tenía que repetir "Un turno" (casos reales 15/12 y 16/12).
+  const idP = datos_(c)[ID_TRAMITE] || {};
+  const faltI = faltantes_(cat, datos_(c), '').filter(function (x) { return x && x.f && x.f.campo === 'nro_afiliado'; });
+  if (/NOMBRE_DISTINTO|FUERA_PADRON/.test(String(idP.verif_afiliado || '')) && !idP.verif_preguntado) return vacio; // el número está en duda: primero eso
+  if (c.tramite || /^cerrado:/.test(String(c.nota || '')) || pendientesList_(c).length || faltI.length) return vacio;
   const reP = /\b(turno|receta|derivaci|especialista|cardi[oó]log|traumat|pa[ñn]al|estudio|an[aá]lisis|orden|traslado|ambulancia|insumo)/i;
   const m = msgs || [];
   let iP = -1; m.forEach(function (x, k) { if (x.role === 'user' && reP.test(txt(x))) iP = k; });
@@ -3078,7 +3090,10 @@ function afiliadoEscrito_(ctx, c, msgs) {
   if (!u || u.role !== 'user' || typeof u.content !== 'string') return false;
   const aB = (msgs || []).filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).pop();
   const tU = String(u.content), ultB = aB ? String(aB.content) : '';
-  if (!/afiliad|n[uú]mero de abajo|figura en nuestro padr/i.test(ultB) && !/afilia/i.test(tU)) return false;
+  // 1.9.514: con el número de la foto mostrado (afilesp_) el último mensaje del bot es solo el número: un número escrito ahí es la corrección.
+  let afEsp = false; try { const cc = CacheService.getScriptCache(); afEsp = !!(cc.get('afilesp_' + c.wa_id) || cc.get('afilfoto_' + c.wa_id)); } catch (e) {}
+  const soloNum = /^\s*\d[\d\s./-]{9,}\s*$/.test(ultB);
+  if (!/afiliad|n[uú]mero de abajo|figura en nuestro padr/i.test(ultB) && !/afilia/i.test(tU) && !afEsp && !soloNum) return false;
   const d = datos_(c), id = d[ID_TRAMITE] = d[ID_TRAMITE] || {};
   const guardar = function () { c.datos = JSON.stringify(d); };
   const n = normAfiliado_(tU);
@@ -3099,6 +3114,11 @@ function afiliadoEscrito_(ctx, c, msgs) {
     id.nro_afiliado = nuevo; delete id.par; delete id._parDicho; delete id.verif_afiliado; delete id.en_padron;
     if (viejo.ok) { logError_(c.wa_id, 'afiliado_reemplazado', viejo.afiliado, nuevo); try { if (moverFicha_(viejo.afiliado, n.afiliado)) { delete d._frow; delete d._ftel; } } catch (e) {} }
     validarAfiliado_(id); guardar(); c._afEscrito = true;
+    if ((afEsp || soloNum) && viejo.ok) { // corrigió el número que se leyó de la foto: se repite el nuevo, en el mismo mensaje que la pregunta siguiente, sin volver a explicar dónde está
+      ctx._previo = (ctx._previo ? ctx._previo + '\n\n' : '') + txt_('afiliado_corregido').replace('{NUM}', nuevo);
+      c._ctxExtra.push('- Corrigió el número de afiliado que se leyó de la foto y ya quedó cargado el nuevo (el sistema se lo repite). No le expliques dónde está el número, no lo pidas de nuevo ni lo comentes: seguí con la próxima pregunta.');
+      logError_(c.wa_id, 'afiliado_corregido', viejo.afiliado, nuevo);
+    }
     return false;
   }
   if (/figura en nuestro padr|no coincid/i.test(ultB) && /\b(in ?correct|no es (ese|el|correcto)|est[aá] mal|me equivoqu|equivocad|lo (vuelvo|mando|paso) (a|de nuevo)|se lo (mando|paso) de nuevo|err[oó]ne)/i.test(tU)) {
@@ -3325,6 +3345,26 @@ function sintomasTurno_(c, d, msgs, fAntes) {
   if (!nuevo.length) return;
   d[t]._sintomas = short_((ant ? ant + ' / ' : '') + nuevo.join(' / '), 300);
   logError_(c.wa_id, 'sintomas_turno', t, short_(nuevo.join(' / '), 150));
+}
+/** 1.9.514: lo mismo en los demás pedidos (receta, derivación, estudios, otra orden, insumos): un síntoma o una preocupación por un remedio que cuenta
+ *  mientras pide ("tiene mucho dolor lumbar", "me preocupa el tramadol") queda en datos[t]._sintomas y va al mail como "contó: …", y el bot dice en
+ *  una frase "Lo anoto para la Dra." (sin consejo médico ni derivar). Más estricto que en el turno: "la de la presión" o "para el dolor" nombran un
+ *  remedio y no cuentan; tiene que hablar de lo que le pasa. Devuelve true si hay algo nuevo. Caso real (16/12): el dolor lumbar y el tramadol. */
+const SINTOMA_PEDIDO_RE = /\b(me duele|le duele|tengo (mucho |un )?dolor|tiene (mucho |un )?dolor|(muy |toda )?dolorid[oa]|est(oy|[aá]) (con (mucho|dolor|mareo|fiebre|n[aá]usea)|muy (mal|dolorid|cansad|d[eé]bil)|brotad)|me siento (mal|muy)|se siente (mal|muy)|me preocupa|le preocupa|nos preocupa|me cae mal|me hace mal|le hace mal|le cae mal|me da miedo|empeor[oóa]|no me hace (nada|efecto)|no le hace (nada|efecto)|efectos? (secundario|adverso)|me mare|se marea|mareos|no (puedo|puede) dormir)/i;
+function sintomasPedido_(c, d, msgs) {
+  const t = c.tramite;
+  if (FICHA_PARA.indexOf(t) < 0) return false;
+  const ms = msgs || []; let i = ms.length - 1; const us = [];
+  while (i >= 0 && ms[i].role === 'user') { if (typeof ms[i].content === 'string') us.unshift(ms[i].content); i--; }
+  const fr = us.join('\n').replace(/\[[^\]]*\]\s*/g, ' ').replace(/^🎤\s*/gm, '').split(/(?<=[.;!?])\s+|\n+/).map(function (x) { return x.trim(); })
+    .filter(function (x) { return x.split(/\s+/).length >= 3 && SINTOMA_PEDIDO_RE.test(x); });
+  if (!fr.length) return false;
+  d[t] = d[t] || {};
+  const ant = String(d[t]._sintomas || ''), nuevo = fr.filter(function (x) { return norm_(ant).indexOf(norm_(x)) < 0; });
+  if (!nuevo.length) return false;
+  d[t]._sintomas = short_((ant ? ant + ' / ' : '') + nuevo.join(' / '), 400);
+  logError_(c.wa_id, 'sintomas_pedido', t, short_(nuevo.join(' / '), 150));
+  return true;
 }
 function turnoDicho_(c, msgs) {
   const u = (msgs || [])[(msgs || []).length - 1];
@@ -3617,8 +3657,10 @@ function pasoIA_(ctx) {
   // Modo test, recetas por chat: con la lista empezada, cada mensaje lo maneja el código. Si no es para la lista (una pregunta, otra cosa), contesta la IA y después se repite la pregunta pendiente
   c._rcRepreguntar = false;
   try {
+    if (c.tramite === 'receta' && rcEstado_(c) && rcFueraDePaso_(c)) { const dF = datos_(c); rcRevivida_(c, dF); } // 1.9.514
     if (c.tramite === 'receta' && rcEstado_(c)) { // con la lista empezada, cada mensaje lo maneja el código
       const uR = msgs[msgs.length - 1];
+      try { const dS = datos_(c); if (sintomasPedido_(c, dS, msgs)) { c.datos = JSON.stringify(dS); delete c._datos; ctx._previo = (ctx._previo ? ctx._previo + '\n\n' : '') + txt_('sintoma_anotado'); } } catch (e) { console.error('sintomas receta: ' + e); } // 1.9.514
       if (recetaChatPaso_(ctx, typeof uR.content === 'string' ? uR.content : '', '')) return;
       { const stP = rcEstado_(c); if (stP && stP.paso === 'juntar' && !(stP.adjs || []).length && rcPrimeraVez_(c, stP)) c._ctxExtra.push('- Es la primera receta por este chat y todavía no mandó ningún remedio: sin los nombres o las fotos de las cajas no se puede pedir nada. No digas que no hacen falta, ni que Natalia le escribe o le prepara las recetas: la solicitud todavía no existe.'); }
       c._ctxExtra.push('- Se está armando la lista de recetas y eso lo maneja el sistema. Contestá en una o dos oraciones lo que dijo o preguntó, sin cerrar el pedido (listo=false), sin mandar el link del formulario y sin preguntar por los remedios: el sistema repite después la pregunta que quedó pendiente.');
@@ -3974,6 +4016,7 @@ function pasoIA_(ctx) {
   try { pesoAlturaDeTexto_(c, d, cat, msgs); } catch (e) { console.error('peso y altura: ' + e); }
   try { famLoUnico_(c, d, cat, msgs); } catch (e) { console.error('antecedentes lo unico: ' + e); }
   try { sintomasTurno_(c, d, msgs, fAntes); } catch (e) { console.error('sintomas del turno: ' + e); }
+  try { if (!r.derivar && sintomasPedido_(c, d, msgs)) c._sintAviso = true; } catch (e) { console.error('sintomas del pedido: ' + e); }
   try { estadoCivilDeTexto_(c, d, cat, msgs); } catch (e) { console.error('estado civil: ' + e); }
   try { disponibilidadDeTexto_(c, d, cat, msgs); } catch (e) { console.error('disponibilidad: ' + e); }
   try { motivoDeTexto_(c, d, cat, msgs); } catch (e) { console.error('motivo: ' + e); }
@@ -4062,9 +4105,11 @@ function pasoIA_(ctx) {
   if (r.aviso_urgencia) avisoUrgencia_(ctx, false); // el aviso sale primero y la respuesta sigue su camino normal, así la pregunta queda última y conserva sus botones
   // El aviso de la ficha va en el MISMO mensaje que la primera pregunta (antes eran dos seguidos: "Antes de empezar: para pedir recetas necesitamos su
   // ficha…" y "Bien, Natalia le va a preparar las recetas. ¿Ya se atendió…?"). Queda en ctx._previo y se pega adelante del próximo mensaje que salga
+  if (avisoFicha && !r.derivar && respuesta) { const sF = sinFichaIA_(respuesta); if (sF !== respuesta) { logError_(c.wa_id, 'aviso_ficha_doble', 'ia', short_(respuesta, 200)); respuesta = sF; } } // 1.9.514
   if (avisoFicha && !r.derivar) ctx._previo = ctx._previo ? ctx._previo + '\n\n' + avisoFicha : avisoFicha; // 1.9.509: si deriva (CONSULTAS PARA LA DRA.), sin el aviso de la ficha ni la demora // con el "releí la charla" de un "ya le dije", los dos
   if (fichaSinc && !r.derivar && (fichaSinc.aviso || (fichaSinc.nuevos.length && fichaSinc.nuevos.indexOf(String(r.pregunta_campo || '')) >= 0))) { // se encontró su ficha: se le avisa (primera vez) y la próxima pregunta es la primera que falte (la que armó la IA puede ser un dato que ya estaba)
-    if (fichaSinc.aviso) botText_(ctx, fichaSinc.aviso);
+    if (fichaSinc.aviso && !avisoFicha) botText_(ctx, fichaSinc.aviso); // 1.9.514: con el aviso de la ficha ya en el mensaje, el de "encontré su ficha" no va (eran dos avisos de ficha juntos)
+    else if (fichaSinc.aviso) logError_(c.wa_id, 'aviso_ficha_doble', 'ficha encontrada', short_(fichaSinc.aviso, 120));
     const faltF = faltantes_(cat, datos_(c), c.tramite);
     const sysF = sysMas_(systemIA_(c, cat), 'IMPORTANTE: se cargaron sus datos anteriores de la ficha (si ya se le avisó, no lo repitas): no preguntes nada de lo ya cargado. ' + (faltF.length ? 'Hacé solo la pregunta del próximo dato que falte (' + faltF[0].f.campo + '), con palabras simples, siguiendo su guía del catálogo.' : 'No falta ningún dato: cerrá con listo=true.'));
     let rF = null;
@@ -4113,6 +4158,27 @@ function pasoIA_(ctx) {
       }
     }
   } catch (e) { console.error('ficha desvío: ' + e); }
+
+  try { // 1.9.514: ya dijo qué necesita (en un mensaje anterior, por ejemplo mientras se confirmaba el afiliado) y la IA igual pregunta "¿En qué le puedo
+    // ayudar?": se rehace una vez con lo que pidió. Si sigue igual y lo que pidió es un turno con la Dra., va el camino del turno fijo. Casos reales 15/12 y 16/12.
+    if (!r.tramite && !c.tramite && !r.derivar && respuesta && /en qu[eé] (m[aá]s )?(le |la |lo )?(puedo|podemos) ayudar/i.test(respuesta)) {
+      const ppR = pedidoSinCamino_(c, cat, msgs);
+      if (ppR.textos.length) {
+        const dP = datos_(c); dP._pedidoPrevio = { t: ppR.textos.join(' / ').slice(0, 300), ts: Date.now() }; c.datos = JSON.stringify(dP); delete c._datos;
+        const rP = iaLlamar_(c.wa_id, modTurno, sysMas_(systemIA_(c, cat), 'IMPORTANTE: el paciente ya dijo qué necesita: "' + ppR.textos.join('" / "') + '". No preguntes en qué lo podés ayudar: empezá ese trámite ahora, con el aviso del camino de CAMINO A LA SOLUCIÓN y su primera pregunta.'), tools, msgs, rolTurno);
+        let rehecho = false;
+        if (rP && String(rP.respuesta || '').trim() && !/en qu[eé] (m[aá]s )?(le |la |lo )?(puedo|podemos) ayudar/i.test(rP.respuesta)) {
+          respuesta = String(rP.respuesta).trim(); r.pregunta_campo = rP.pregunta_campo || '';
+          if (rP.tramite && cat[rP.tramite]) r.tramite = rP.tramite;
+          if (Array.isArray(rP.pedidos)) r.pedidos = rP.pedidos;
+          rehecho = true;
+        } else if (ppR.textos.some(function (x) { const n = norm_(x); return /\bturnos?\b/.test(n) && RE_PIDE_TURNO.test(n) && !turnoDeOtro_(n); })) {
+          respuesta = txt_('pedido_previo_turno'); r.pregunta_campo = ''; rehecho = true;
+        }
+        logError_(c.wa_id, 'pedido_previo', rehecho ? 'retomado' : 'sin rehacer', short_(ppR.textos.join(' / '), 200));
+      }
+    }
+  } catch (e) { console.error('pedido previo: ' + e); }
 
   try { // Virtual: se acepta sin comentarios. La IA agregaba "por ser virtual la doctora le pide que la consulta siguiente sea en el consultorio": eso lo habla la Dra. en la consulta
     if (/^(primera_vez|control)$/.test(String(c.tramite || r.tramite || '')) && /(consulta|vez) siguiente|pr[oó]xima (consulta|vez)|siguiente consulta/i.test(respuesta)) {
@@ -4261,6 +4327,12 @@ function pasoIA_(ctx) {
   } catch (e) { console.error('ficha promesa: ' + e); }
   try { const sv = respuesta ? sinDisculpaVacia_(respuesta, c.ultimo_in_ts ? (Date.now() - Number(c.ultimo_in_ts)) / 1000 : null) : respuesta; if (sv !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', 'vacia', short_(respuesta, 200)); respuesta = sv; } } catch (e) { console.error('sinDisculpaVacia_: ' + e); }
   try { const sd = respuesta ? sinDisculpaYa_(respuesta) : respuesta; if (sd !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', '', short_(respuesta, 200)); respuesta = sd; } } catch (e) { console.error('disculpa: ' + e); }
+  try { // 1.9.514: "Disculpe" al empezar sin error del bot, y "no le entendí" cuando sí entendió
+    const uD = (msgs || []).filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop();
+    const anotoD = !!(r.datos && Object.keys(r.datos).some(function (k) { const v = r.datos[k]; return v && (typeof v !== 'object' || Object.keys(v).some(function (q) { return String(v[q] || '').trim(); })); }));
+    const sm = respuesta ? sinDisculpaSinMotivo_(respuesta, uD ? uD.content : '', anotoD) : respuesta;
+    if (sm !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', 'sin_motivo', short_(respuesta, 200)); respuesta = sm; }
+  } catch (e) { console.error('disculpa sin motivo: ' + e); }
   // Red de seguridad: la respuesta pide un dato que ya está cargado (nombre completo, número de afiliado) o que el bot nunca pide (DNI). Se rehace una vez con el modelo mayor; si sigue igual, se le saca esa parte.
   try {
     if (respuesta && !r.listo && !r.derivar && !pv && respuesta !== txt_('ficha_verif') && respuesta !== txt_('afiliado_invalido') && (pideDatoCargado_(respuesta, datos_(c), cat, c) || preguntaMedica_(respuesta))) {
@@ -4471,7 +4543,8 @@ function pasoIA_(ctx) {
   try { // queda anotado que en esta charla ya se le preguntó quién escribe (con cualquier redacción): no se repite
     if (respuesta && QE_PREG_RE.test(respuesta)) { const dQ = datos_(c); if (!String((dQ[ID_TRAMITE] || {}).quien_escribe || '').trim() && dQ._qeQ !== String(c.sesion_ts || '1')) { dQ._qeQ = String(c.sesion_ts || '1'); c.datos = JSON.stringify(dQ); delete c._datos; } }
   } catch (e) { console.error('quien escribe, marca: ' + e); }
-  try { if (respuesta && !r.listo && !r.derivar) { const av = avanceFicha_(c, cat); if (av) respuesta = av + '\n\n' + respuesta; } } catch (e) { console.error('avance ficha: ' + e); }
+  try { if (respuesta && !r.listo && !r.derivar) { const av = avanceFicha_(c, cat, r.pregunta_campo, respuesta); if (av) respuesta = av + '\n\n' + respuesta; } } catch (e) { console.error('avance ficha: ' + e); }
+  if (c._sintAviso && respuesta && !/anot|para la dra|se lo (paso|digo|cuento) a la dra/i.test(respuesta)) { respuesta = txt_('sintoma_anotado') + ' ' + respuesta; } delete c._sintAviso; // 1.9.514
   if (ctx._previo) { respuesta = ctx._previo + (respuesta ? ' || ' + respuesta : ''); ctx._previo = ''; } // el aviso de la ficha: una parte más, que se junta con la pregunta si entra
   const partesR = juntarPartes_(String(respuesta || '').split(/\s*\|\|?\s*/).map(function (x) { return x.trim(); }).filter(Boolean));
   // Lo que va antes de la pregunta entra en el mismo mensaje si todo junto no pasa de 1000 letras (el texto de un mensaje con botones admite 1024): un mensaje menos que pagar
@@ -4503,13 +4576,18 @@ function temaFicha_(tramo) {
   return !n || n <= 2 ? 0 : n <= 6 ? 1 : n <= 8 ? 2 : 3;
 }
 /** La línea de avance para este mensaje ('' si no toca). Guarda en datos._av lo ya avisado. */
-function avanceFicha_(c, cat) {
+function avanceFicha_(c, cat, campo, texto) {
   const t = c.tramite;
   if ((t !== FICHA_T && t !== 'primera_vez') || !cat[t]) return '';
   const d = datos_(c);
   const falt = faltantes_(cat, d, t).filter(function (x) { return x.tramite === t; });
   if (!falt.length) return '';
   const tema = temaFicha_(falt[0].f.tramo);
+  // 1.9.514: si la pregunta de este mensaje es de un tema anterior (las vacunas, que no son obligatorias, se preguntan después de los antecedentes),
+  // todavía no se dice "Listo con salud y antecedentes": el aviso sale con la primera pregunta del tema nuevo. Caso real (10/12 y 16/12).
+  const fC = campo ? (cat[t].campos || []).filter(function (x) { return x.campo === String(campo); })[0] : null;
+  const temaPreg = fC ? temaFicha_(fC.tramo) : /vacun/i.test(String(texto || '')) ? 1 : -1;
+  if (temaPreg >= 0 && temaPreg < tema) return '';
   const av = d._av && d._av.t === t ? d._av : { t: t, tema: tema, mitad: tema >= 2 }; // al empezar (o en otro trámite) no se avisa nada: el primer mensaje ya dice los temas. Si ya arranca pasada la mitad (ficha con datos de antes, o el turno después de la ficha), la mitad no se avisa
   const out = [];
   if (tema > av.tema) {
@@ -4517,7 +4595,11 @@ function avanceFicha_(c, cat) {
     const y = function (xs) { return xs.length <= 1 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1]; };
     const mitad = !av.mitad && av.tema <= 1 && tema >= 2;
     if (mitad) av.mitad = true;
-    out.push('Listo con ' + FICHA_TEMAS[av.tema] + (mitad ? ', vamos por la mitad' : '') + '. ' + (resto.length === 1 ? 'Último tema: ' + FICHA_TEMAS[resto[0]] + '.' : 'Quedan ' + resto.length + ' temas: ' + y(resto.map(function (k) { return FICHA_TEMAS[k]; })) + '.'));
+    // 1.9.514: "vamos por la mitad" y "Último tema" juntos se contradecían ("Listo con salud y antecedentes, vamos por la mitad. Último tema: alimentación"):
+    // con un solo tema por delante va solo "Falta un último tema"; la mitad, solo si quedan dos o más. Textos editables en la hoja Textos.
+    const hecho = FICHA_TEMAS[av.tema], temas = y(resto.map(function (k) { return FICHA_TEMAS[k]; }));
+    out.push(resto.length === 1 ? txt_('ficha_avance_ultimo').replace('{HECHO}', hecho).replace('{TEMA}', temas)
+      : txt_(mitad ? 'ficha_avance_mitad' : 'ficha_avance').replace('{HECHO}', hecho).replace('{N}', String(resto.length)).replace('{TEMAS}', temas));
     // Lo que pidió además queda a la vista, en el mismo mensaje: una familiar escribió tres pedidos y no supo si se habían anotado
     const cola = (t === FICHA_T && d._espera ? [d._espera] : []).concat(pendientesList_(c)).filter(function (x, i, v) { return x && x !== t && x !== FICHA_T && v.indexOf(x) === i; });
     if (cola.length) out.push('Después seguimos con ' + y(recetaAlFinal_(cola).map(function (x) { return PEDIDO_CORTO[x] || etiquetaPedido_(x); })) + '.');
@@ -4563,6 +4645,20 @@ function sinDisculpaYa_(texto) {
   return out || t;
 }
 /** 1.9.490: "Disculpe la demora" sin demora real (el paciente escribió hace menos de 5 minutos) y "Lo siento, con gusto lo anoto" (lamentar y "con gusto" en la misma frase) se sacan. Una disculpa que no corresponde suena a robot. seg = segundos desde el último mensaje del paciente. */
+/** 1.9.514: "Disculpe, Mónica. No tengo el horario de Natalia para darle." y "Disculpe, no le entendí bien" con un mensaje claro (casos reales 16/12).
+ *  - "Disculpe" (con el nombre o sin él) al empezar se saca si el paciente no se quejó de un error del bot ("ya le dije", "está mal", "no es así"…).
+ *  - "No le entendí" se saca si la IA anotó algún dato de lo que dijo o si la respuesta no le pide que lo repita o lo aclare: entonces sí entendió. */
+const QUEJA_BOT_RE = /ya (le|te) (dije|cont[eé]|mand[eé]|escrib[ií])|est[aá] mal|no es as[ií]|no es eso|se equivoc|equivocad|otra vez|de nuevo|no (me )?entiende|no le dije|le dije que|no (era|es) (eso|lo que)|no pregunt[eé]|cu[aá]ntas veces|no (me )?escucha|confund/i;
+function sinDisculpaSinMotivo_(texto, ult, anoto) {
+  const t0 = String(texto || '');
+  let t = t0;
+  const pideRepetir = /repet|de nuevo|otra vez|me lo (vuelve a |puede )?(decir|escribir|aclarar|explicar)|me (aclara|explica|lo aclara)|puede aclarar|a qu[eé] se refiere|qu[eé] quiso decir/i.test(t);
+  if (anoto || !pideRepetir) t = t.replace(/(^|[.!?]\s+)(?:disculp\w*,?\s*)?no (?:le |lo |la )?(?:entend[ií]|comprend[ií])(?: (?:bien|muy bien|del todo))?(?: (?:lo que|su mensaje)[^.!?]*)?[.!,]\s*/i, '$1');
+  if (!QUEJA_BOT_RE.test(String(ult || ''))) t = t.replace(/^\s*(?:disculp(?:e|en|á)|perd[oó]n(?:e|eme)?)(?:,\s*[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?)?\s*[.,!]\s*(?!\s*(?:tiene raz[oó]n|no me qued[oó]|no (?:le |lo |la )?(?:entend|comprend)))/i, '');
+  if (t === t0) return t0;
+  t = t.replace(/^\s+/, '').replace(/^([¿¡]?)([a-zñáéíóú])/, function (m, x, y) { return x + y.toUpperCase(); });
+  return t.trim() ? t : t0;
+}
 function sinDisculpaVacia_(texto, seg) {
   let t = String(texto || '');
   if (seg != null && seg < 300) t = t.replace(/(^|[.!?]\s+)(?:disculp\w+|perd[oó]n\w*)(?: (?:por|la|por la|por su))* (?:demora|tardanza|espera)\b[^.!?,]*[.!,]?\s*/gi, '$1');
@@ -4964,6 +5060,20 @@ function rcEstado_(c) {
 // una ejecución que había leído el chat antes del envío (la mezcla de saveChat_ conserva lo que esa ejecución cambió). Caso real (16/12): mandó la
 // receta, el bot siguió con el control ("¿Para qué es el control?") y "de rutina, el anual" se leyó como corrección de la receta: "No entendí qué
 // cambiar", la lista otra vez y un segundo "Sí, enviar". Se descarta la copia y, si el trámite volvió a receta, se sigue con el próximo pedido.
+// 1.9.514: la lista está en la confirmación final o en "¿Qué quiere cambiar?", pero el último mensaje del bot no era de la receta (era la pregunta
+// de otro pedido, como "¿Para qué es el control?") y la receta ya se mandó hace poco: es una copia vieja aunque no tenga id (listas de antes de
+// la 1.9.501 o un id perdido). La respuesta es para la otra pregunta, nunca una corrección de la lista ya mandada.
+function rcFueraDePaso_(c) {
+  try {
+    const st = datos_(c)._receta || {};
+    if (st.paso !== 'final' && st.paso !== 'corregir_lista') return false;
+    if (!rcRecienEnviada_(c)) return false;
+    const ms = ultimosMsgs_(c.wa_id, 8).filter(function (m) { return m.dir === 'out' && m.autor === 'bot'; });
+    if (!ms.length) return false;
+    const t = String(ms[ms.length - 1].texto || '');
+    return /\?/.test(t) && !/receta|remedio|lista|cambiar|enviar|corregir|caja|comprimido|pastilla/i.test(t);
+  } catch (e) { return false; }
+}
 function rcRevivida_(c, d) {
   delete d._receta;
   const antes = String(c.tramite || '');
@@ -4975,6 +5085,11 @@ function rcRevivida_(c, d) {
   }
   c.datos = JSON.stringify(d); delete c._datos;
   try { logError_(c.wa_id, 'receta_revivida', antes + ' > ' + (c.tramite || '(ninguno)'), 'la lista ya mandada volvió a aparecer (copia vieja del chat): se descartó'); } catch (e) {}
+}
+/** 1.9.514: dos listas con los mismos remedios (por nombre, sin importar el orden). */
+function rcMismaLista_(a, b) {
+  const k = function (l) { return (l || []).map(function (it) { return norm_(rcNom_(it)); }).sort().join('|'); };
+  return !!(a && a.length) && k(a) === k(b);
 }
 function rcGuardar_(c, st) { const d = datos_(c); if (st) { if (!st.id) st.id = Date.now().toString(36) + Math.floor(Math.random() * 1679616).toString(36); d._receta = st; } else delete d._receta; c.datos = JSON.stringify(d); delete c._datos; }
 
@@ -6497,9 +6612,37 @@ function rcTramoDe_(texto, it, cola) {
   for (let j = i + 1; j < lin.length; j++) { if ((cola || []).some(function (y) { return y !== it && nombra(lin[j], y); })) break; out.push(lin[j]); }
   return out.join('\n');
 }
+/** 1.9.514: "1 Urólogo, 2 la médica clínica, 3 cardiólogo": quién lo indicó por número de la lista. Devuelve { 1: 'Urólogo', 2: 'la médica clínica', … }
+ *  o null si la respuesta no trae números de la lista seguidos de un médico. Los números de dosis ("2 por día", "50 mg") no cuentan. */
+const RC_IND_MED_RE = /\b(dra|doctora|dr|doctor|angel|adriana|m[eé]dic[oa]s?|cl[ií]nic[oa]|cabecera|cardi[oó]log[oa]|ur[oó]log[oa]|neur[oó]log[oa]|psiqui[aá]tra|reumat[oó]log[oa]|traumat[oó]log[oa]|gastroenter[oó]log[oa]|endocrin[oó]log[oa]|oftalm[oó]log[oa]|dermat[oó]log[oa]|ginec[oó]log[oa]|diabet[oó]log[oa]|onc[oó]log[oa]|nefr[oó]log[oa]|neum[oó]log[oa]|hemat[oó]log[oa]|especialista|ciruj[aá]n[oa]?)\b/i;
+function rcIndicoNumerado_(texto, n) {
+  const t = String(texto || ''), grupos = [];
+  const re = /(^|[\s,;:\n(])(?:el |la |del |los )?(\d{1,2})((?:\s*(?:y|e|,)\s*(?:el |la )?\d{1,2}(?!\d))*)(?!\d)/gi;
+  let m;
+  while ((m = re.exec(t))) {
+    const fin = m.index + m[0].length, sig = t.slice(fin, fin + 14);
+    if (/^\s*([.,]\d|mg|ml|ui|u\b|mcg|gr?\b|por\b|al\b|a la|comp|pastill|c[aá]psul|caja|cada|veces|vez|gota|x\b|unid|de \d|\/|hs?\b|horas|d[ií]as?|sobre|ampoll|frasco|puff|semana|mes)/i.test(sig)) continue;
+    const nums = [Number(m[2])].concat((m[3].match(/\d{1,2}/g) || []).map(Number));
+    if (nums.some(function (x) { return x < 1 || x > n; })) continue;
+    grupos.push({ nums: nums, ini: fin, desde: m.index });
+  }
+  if (!grupos.length) return null;
+  const mapa = {}; let alguno = false;
+  grupos.forEach(function (g, i) {
+    const seg = t.slice(g.ini, i + 1 < grupos.length ? grupos[i + 1].desde : t.length);
+    const mm = seg.match(RC_IND_MED_RE);
+    if (!mm) return;
+    const art = seg.slice(0, mm.index).match(/(?:\b(?:de |del |por )?(?:la |el |mi |su |un |una )?)$/i);
+    let frase = seg.slice(mm.index - (art ? art[0].length : 0)).split(/[,;.\n]/)[0].replace(/^(de |del |por )/i, '').trim();
+    if (!frase) frase = mm[0];
+    g.nums.forEach(function (x) { mapa[x] = frase.slice(0, 60); }); alguno = true;
+  });
+  return alguno ? mapa : null;
+}
 function rcAplicarCorto_(st, r, texto) {
   const tn = norm_(texto), tnum = String(texto || '').replace(/,/g, '.'), formaDicha = RC_FORMA_RE.test(String(texto || ''));
   const cola = st.cola || [], items = (r.items || []).filter(Boolean), porIndice = items.length === cola.length;
+  const colaIni = cola.slice(), indAntes = cola.map(function (y) { return y.indico; }); // 1.9.514: para revisar lo que la IA puso en "quién lo indicó"
   rcFrecuencia_(cola, texto);
   rcNotaPaciente_(st, texto);
   const demandaAlFinal = function () { rcDemandaTexto_(st.cola || cola, texto); };
@@ -6535,6 +6678,25 @@ function rcAplicarCorto_(st, r, texto) {
     const ind = String(x0.indico || '').trim();
     if (ind) it.indico = rcValor_('indico', ind, it) || ind.slice(0, 60);
   });
+  // 1.9.514: con una respuesta por número ("1 Urólogo, 2 la médica clínica, 3 cardiólogo"), quién lo indicó sale de la respuesta y no de la IA: a cada
+  // número, el médico que lo sigue; a los remedios que no nombró (ni por número ni por nombre) no se les pone ninguno, salvo que diga "todos" o "los
+  // demás". Caso real (16/12): 10 remedios, la IA le puso casi todos al cardiólogo y ninguno a la médica clínica. Lo que queda vacío se vuelve a preguntar.
+  try {
+    const mapa = rcIndicoNumerado_(texto, colaIni.length);
+    if (mapa && !/\b(todos|todas|los dem[aá]s|las dem[aá]s|el resto|cada uno|los otros|las otras)\b/i.test(String(texto || ''))) {
+      const cambios = [];
+      colaIni.forEach(function (it, i) {
+        const p = i + 1, antes = indAntes[i];
+        if (mapa[p]) { const v = rcValor_('indico', mapa[p], it) || mapa[p]; if (v !== it.indico) cambios.push(rcNom_(it) + ': ' + (it.indico || '-') + ' > ' + v); it.indico = v; return; }
+        if (it.indico === antes) return;
+        const tramo = rcTramoDe_(texto, it, colaIni);
+        if (tramo !== String(texto || '') && RC_IND_MED_RE.test(tramo)) return; // lo nombró por su nombre, con el médico
+        cambios.push(rcNom_(it) + ': ' + (it.indico || '-') + ' > (no lo dijo)');
+        if (antes === undefined || antes === '') delete it.indico; else it.indico = antes;
+      });
+      if (cambios.length) st._indNum = cambios.join('; ').slice(0, 300);
+    }
+  } catch (e) { console.error('indicó numerado: ' + e); }
   // Los que la IA no devolvió quedan, salvo que haya dicho que no los necesita ("el clonazepam ya no lo tomo")
   // "Calcimax y Letrozol han sido eliminados", "me lo suspendieron", "lo dejé": también cuenta (antes solo "saqué", "ya no"... y se los volvía a preguntar)
   const saca = /\b(sac[aáe]|no (lo |la |los |las )?(necesito|tomo|uso|quiero)|ya no|dej[eéoó]|no va|borr|elimin|suspend|discontinu|cort[eéoó]|retir[eéoó]|no (lo |la |los |las )?tomo m[aá]s)/i.test(String(texto || ''));
@@ -7142,6 +7304,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     const antesF = nF(), antesIt = (st.cola || []).map(function (it) { return [it, rcFaltasCorto_(it).length]; });
     rcAplicarCorto_(st, r, texto);
     if ((st._parecidos || []).length) { logError_(c.wa_id, 'receta_parecido', st._parecidos.join('; '), short_(texto, 200)); delete st._parecidos; }
+    if (st._indNum) { logError_(c.wa_id, 'receta_indico_numerado', st._indNum, short_(texto, 200)); delete st._indNum; } // 1.9.514
     try { rcNombradoFaltante_(c, st, texto); } catch (e) { console.error('nombrado faltante: ' + e); }
     antesIt.forEach(function (p) { if (rcFaltasCorto_(p[0]).length < p[1]) p[0]._toco = 1; }); // contestó algo de este remedio: lo que siga faltando de él no se repregunta
     // Si contestó algo (aunque sea de un solo remedio, como "Levotiroxina 1 por día" y después "Rivotril 1 por la noche"), se le sigue preguntando lo que falta.
@@ -7372,6 +7535,9 @@ function rcEnviar_(ctx, st, pre) {
   const aprobar = nuevos.length > 0 || quitados.length > 0;
   if (aprobar) d.receta.aprobacion_dra = 'pendiente: ' + nuevos.map(rcNom_).concat(quitados.map(function (q) { return 'dejó ' + q; })).join(', ');
   // Primera receta por el chat: todos cuentan como nuevos, pero no hay que decirle "remedios nuevos o cambios" (una paciente con la medicación de siempre contestó "no hay ningún remedio nuevo")
+  const antPrev = d._receta_ant || null; // 1.9.514: la misma lista mandada de nuevo en pocas horas (caso real 16/12, segundo "Sí, enviar" con la lista ya enviada)
+  const dobleMin = antPrev && Date.now() - (Number(antPrev.ts) || 0) < 6 * 3600 * 1000 && rcMismaLista_(antPrev.lista || [], st.lista) ? Math.round((Date.now() - Number(antPrev.ts)) / 60000) : -1;
+  if (dobleMin >= 0) { try { logError_(c.wa_id, 'receta_doble_envio', 'hace ' + dobleMin + ' min', st.lista.map(rcNom_).join(', ')); } catch (e) {} }
   d._receta_ant = { ts: Date.now(), id: st.id || '', primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif', 'xOpc', 'noCont'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
   if (st.masDe5) { try { etiquetaBot_(c.wa_id, 'Revisar Dra.'); } catch (e) { console.error('etiqueta 5: ' + e); } } // 1.9.513: más de 5 sin atención
   delete d._receta; delete d._receta_pedida; // la receta se manda: lo que había nombrado al pedirla ya no hace falta
@@ -7382,6 +7548,7 @@ function rcEnviar_(ctx, st, pre) {
   if (exM.length) alertas.push('Nombró y no se pidió: ' + exM.map(function (e) { return e.droga + ' (' + (RC_EXCL_MAIL[e.motivo] || RC_EXCL_MAIL.no_pide) + ')'; }).join(', ') + '. Se le avisó en la lista.');
   if (prioridad === 'sin medicación') alertas.push('Sin medicación: dijo "' + st.diasTxt + '".');
   else if (prioridad === 'alta') alertas.push('Le quedan menos de 7 días: dijo "' + st.diasTxt + '".');
+  if (dobleMin >= 0) alertas.unshift('Posible solicitud repetida: la misma lista ya se mandó hace ' + dobleMin + ' minutos. Revisar que no se hagan dos veces.');
   if (st.masDe5) alertas.unshift('Pidió más de 5 remedios sin haberse atendido con la Dra. y no tiene indicación de todos: lo revisa la Dra. antes de hacer las recetas (etiqueta Revisar Dra.).');
   else if (st.lista.length > 5 && !rcAtendido_(c)) alertas.push('Más de 5 remedios y todavía no se atendió con la Dra.: no eligió cuáles 5. Revisar con el paciente.');
   if (st.analisis === 'no') alertas.push('Diabetes: no mandó análisis de este año. Revisar el padrón de diabetes.');
@@ -7653,7 +7820,7 @@ function mailSolicitud_(ctx, t, destino) { // destino: Natalia (por defecto), Ad
     const turno = turnoDatos_(c, t, d, id, val); // primera vez y control: todo lo que Pablo carga para dar el turno, sin escribirle al paciente
     const enTurno = turno ? { modalidad: 1, disponibilidad: 1 } : {};
     const lineas = camposPedido_(cat, t).filter(function (f) { return String(val[f.campo] || '').trim() && !enTurno[f.campo]; }).map(function (f) { return '- ' + (TITULO_MAIL[f.campo] || f.campo.replace(/_/g, ' ')).toLowerCase() + ': ' + val[f.campo]; });
-    if (esTurno_(t) && String(val._sintomas || '').trim()) lineas.push('- contó: ' + val._sintomas); // síntomas que contó al pedir el turno (sintomasTurno_)
+    if (String(val._sintomas || '').trim()) lineas.push('- contó: ' + val._sintomas); // síntomas que contó al pedir el turno (sintomasTurno_) o cualquier otro pedido (sintomasPedido_, 1.9.514)
     if (t === 'primera_vez') lineas.push('- ficha clínica: ' + (/^si/i.test(String(id.ficha_clinica || '')) ? 'completa (en la hoja Fichas)' : 'incompleta'));
     const extrasR = c._soloArmar && t !== 'primera_vez' ? Object.keys(val).filter(function (k) { return !/^(solicitud|fecha_limite)$/.test(k) && k.charAt(0) !== '_' && String(val[k] || '').trim() && !cat[t].campos.some(function (f) { return f.campo === k; }); }) : []; // reenvío armado con la fila: también las columnas que no están en la hoja Trámites
     extrasR.forEach(function (k) { lineas.push('- ' + k.replace(/_/g, ' ') + ': ' + val[k]); });
@@ -9021,6 +9188,18 @@ function fichaSinObservaciones_(c, cat) {
   } catch (e) { return cat; }
 }
 /** Aviso previo al empezar un pedido que necesita ficha (orden, receta, insumos): sin ficha completa no se manda nada. Una sola vez por charla; '' si la ficha ya está completa. */
+/** 1.9.514: con el aviso fijo de la ficha en el mismo mensaje, se sacan las frases de la IA que hablan de la ficha sin preguntar nada (caso real 16/12:
+ *  "Antes de empezar: … Ya tenemos parte…" y, pegado, "Como ya la completó antes, le pido solo unos pocos datos que faltan…"). Las preguntas quedan. */
+const FICHA_IA_RE = /\bficha\b|complet[oó] (antes|anteriormente)|ya la (complet|hizo|llen)|(unos )?pocos datos|datos que faltan|lo que falta|le voy a (preguntar|pedir) (algunos|unos)|algunos datos (m[aá]s|por partes)/i;
+function sinFichaIA_(t) {
+  const partes = String(t || '').split(/\s*\|\|\s*/), out = [];
+  partes.forEach(function (p) {
+    const fr = p.split(/(?<=[.!])\s+/).filter(function (f) { return /\?/.test(f) || !FICHA_IA_RE.test(f); });
+    const x = fr.join(' ').trim(); if (x) out.push(x);
+  });
+  const r = out.join(' || ');
+  return /\?/.test(r) || !/\?/.test(t) ? r || String(t || '') : String(t || '');
+}
 function fichaAvisoPrevio_(c, cat, d, id) {
   const t = c.tramite;
   if (FICHA_PARA.indexOf(t) < 0 || !cat[FICHA_T] || id.ficha_conflicto) return '';

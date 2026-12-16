@@ -17,9 +17,9 @@ eq(av(),'','al empezar, nada');
 R('llenar(2)'); eq(av(),'Listo con los datos básicos. Quedan 3 temas: salud y antecedentes, alimentación y hábitos y el día a día.','datos básicos: sin la mitad');
 R('llenar(6)'); eq(av(),'Listo con salud y antecedentes, vamos por la mitad. Quedan 2 temas: alimentación y hábitos y el día a día. Si necesita cortar, seguimos cuando me escriba.','salud y antecedentes: acá va la mitad, en el mismo mensaje');
 R('llenar(7)'); eq(av(),'','en el medio de alimentación, nada');
-R('llenar(8)'); eq(av(),'Listo con alimentación y hábitos. Último tema: el día a día.','la mitad se avisa una sola vez');
+R('llenar(8)'); eq(av(),'Listo con alimentación y hábitos. Falta un último tema: el día a día.','la mitad se avisa una sola vez');
 // una ficha que ya arranca en alimentación (datos de antes): no se avisa la mitad
 R(`C.c.datos=JSON.stringify({identificacion:{quien_escribe:'paciente'},ficha_clinica:{}}); delete C.c._datos; llenar(6);`);
 eq(av(),'','arranca pasada la mitad: nada');
-R('llenar(8)'); eq(av(),'Listo con alimentación y hábitos. Último tema: el día a día.','y después, sin la mitad');
+R('llenar(8)'); eq(av(),'Listo con alimentación y hábitos. Falta un último tema: el día a día.','y después, sin la mitad');
 console.log(ok+' ok, '+f+' fallas');
