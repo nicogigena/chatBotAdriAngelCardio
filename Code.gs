@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.500';
+const BOT_VERSION = '1.9.501';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4895,8 +4895,28 @@ function recetaChatLista_(c, cat) {
   try { if (cat[FICHA_T] && fichaPendiente_(c, cat)) return false; } catch (e) {}
   return true;
 }
-function rcEstado_(c) { const d = datos_(c); return d._receta || null; }
-function rcGuardar_(c, st) { const d = datos_(c); if (st) d._receta = st; else delete d._receta; c.datos = JSON.stringify(d); delete c._datos; }
+function rcEstado_(c) {
+  const d = datos_(c), st = d._receta || null;
+  if (st && st.id && d._receta_ant && d._receta_ant.id === st.id) { rcRevivida_(c, d); return null; } // 1.9.501: la lista ya se mandó, es una copia vieja
+  return st;
+}
+// 1.9.501: cada lista lleva un id (st.id) y rcEnviar_ lo deja en _receta_ant.id. Si después aparece otra vez la misma lista, la volvió a escribir
+// una ejecución que había leído el chat antes del envío (la mezcla de saveChat_ conserva lo que esa ejecución cambió). Caso real (16/12): mandó la
+// receta, el bot siguió con el control ("¿Para qué es el control?") y "de rutina, el anual" se leyó como corrección de la receta: "No entendí qué
+// cambiar", la lista otra vez y un segundo "Sí, enviar". Se descarta la copia y, si el trámite volvió a receta, se sigue con el próximo pedido.
+function rcRevivida_(c, d) {
+  delete d._receta;
+  const antes = String(c.tramite || '');
+  if (antes === 'receta') {
+    const pend = pendientesList_(c).filter(function (x) { return x !== 'receta'; });
+    c.tramite = pend.length ? pend.shift() : '';
+    c.pendientes = pend.length ? JSON.stringify(pend) : '';
+    c.nota = c.tramite ? '' : 'cerrado:receta';
+  }
+  c.datos = JSON.stringify(d); delete c._datos;
+  try { logError_(c.wa_id, 'receta_revivida', antes + ' > ' + (c.tramite || '(ninguno)'), 'la lista ya mandada volvió a aparecer (copia vieja del chat): se descartó'); } catch (e) {}
+}
+function rcGuardar_(c, st) { const d = datos_(c); if (st) { if (!st.id) st.id = Date.now().toString(36) + Math.floor(Math.random() * 1679616).toString(36); d._receta = st; } else delete d._receta; c.datos = JSON.stringify(d); delete c._datos; }
 
 /** Los remedios que el paciente nombró al pedir la receta, guardados para cuando arranque la lista: datos._receta_pedida = { ts, items }.
  *  Caso real: escribió sus 3 remedios en el primer mensaje, la receta pasó por la ficha (unos 20 mensajes) y al terminar el bot le mandó
@@ -7211,7 +7231,7 @@ function rcEnviar_(ctx, st, pre) {
   const aprobar = nuevos.length > 0 || quitados.length > 0;
   if (aprobar) d.receta.aprobacion_dra = 'pendiente: ' + nuevos.map(rcNom_).concat(quitados.map(function (q) { return 'dejó ' + q; })).join(', ');
   // Primera receta por el chat: todos cuentan como nuevos, pero no hay que decirle "remedios nuevos o cambios" (una paciente con la medicación de siempre contestó "no hay ningún remedio nuevo")
-  d._receta_ant = { ts: Date.now(), primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif', 'xOpc', 'noCont'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
+  d._receta_ant = { ts: Date.now(), id: st.id || '', primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif', 'xOpc', 'noCont'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
   delete d._receta; delete d._receta_pedida; // la receta se manda: lo que había nombrado al pedirla ya no hace falta
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];

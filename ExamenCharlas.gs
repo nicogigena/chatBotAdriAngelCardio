@@ -187,7 +187,7 @@ function exChCorrer_(e, vuelta, modelo) {
   let error = '';
   try {
     const ctx0 = upsertChat_(wa, 'Examen Charlas'), c0 = ctx0.c;
-    c0.estado = 'bot'; c0.consentimiento = 'si'; c0.tramite = ini.tramite || ''; c0.nota = ini.nota || ''; c0.ia_turnos = 0; c0.sesion_ts = Date.now() - 120000;
+    c0.estado = 'bot'; c0.consentimiento = 'si'; c0.tramite = ini.tramite || ''; c0.nota = ini.nota || ''; c0.pendientes = ini.pendientes ? JSON.stringify(ini.pendientes) : ''; c0.ia_turnos = 0; c0.sesion_ts = Date.now() - 120000;
     c0.datos = JSON.stringify(ini.datos || {}); delete c0._datos;
     saveChat_(ctx0);
     (ini.previo || []).forEach(function (t, i) {
@@ -197,6 +197,7 @@ function exChCorrer_(e, vuelta, modelo) {
     const pid = prop_('PHONE_ID');
     e.pasos.forEach(function (p, k) {
       cap.paso = k + 1;
+      if (typeof p.antes === 'function') p.antes(wa); // 1.9.501: para simular otra ejecución que pisó el chat entre dos mensajes
       const mid = 'wamid.exch' + wa + '_' + (k + 1), desde = { sal: cap.sal.length, errs: cap.errs.length, mails: cap.mails.length };
       let m = { from: wa, id: mid, timestamp: String(Math.floor(Date.now() / 1000)) };
       if (p.foto) {
