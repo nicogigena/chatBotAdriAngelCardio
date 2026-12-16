@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.501';
+const BOT_VERSION = '1.9.502';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -215,6 +215,7 @@ const TXT = {
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
   receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
+  receta_primera_lista: 'Como es la primera vez que pide recetas por este chat, necesito que me diga cuáles son: el nombre de cada remedio con los miligramos, o una foto de cada caja. El equipo atiende a muchos pacientes y no puede buscar las recetas anteriores de cada uno, por eso le pido que las mande usted. Desde la próxima vez ya las tengo anotadas y alcanza con decirme si son las mismas.',
   receta_plazo: 'No se preocupe: durante los primeros tres meses le hacemos las recetas aunque todavía no se haya atendido con la doctora. Pasado ese plazo hace falta el turno de primera vez, así que conviene sacarlo.',
   audio_no: 'No llegué a escuchar bien su audio. ¿Me lo puede mandar de nuevo, o escribirlo si le resulta más cómodo?',
   audio_largo: 'Su audio es muy largo y no lo llego a escuchar entero. ¿Me lo puede mandar en audios más cortos, de pocos minutos cada uno, o escribirlo si le resulta más cómodo?',
@@ -3593,6 +3594,7 @@ function pasoIA_(ctx) {
     if (c.tramite === 'receta' && rcEstado_(c)) { // con la lista empezada, cada mensaje lo maneja el código
       const uR = msgs[msgs.length - 1];
       if (recetaChatPaso_(ctx, typeof uR.content === 'string' ? uR.content : '', '')) return;
+      { const stP = rcEstado_(c); if (stP && stP.paso === 'juntar' && !(stP.adjs || []).length && rcPrimeraVez_(c, stP)) c._ctxExtra.push('- Es la primera receta por este chat y todavía no mandó ningún remedio: sin los nombres o las fotos de las cajas no se puede pedir nada. No digas que no hacen falta, ni que Natalia le escribe o le prepara las recetas: la solicitud todavía no existe.'); }
       c._ctxExtra.push('- Se está armando la lista de recetas y eso lo maneja el sistema. Contestá en una o dos oraciones lo que dijo o preguntó, sin cerrar el pedido (listo=false), sin mandar el link del formulario y sin preguntar por los remedios: el sistema repite después la pregunta que quedó pendiente.');
       c._rcRepreguntar = true;
     }
@@ -4099,6 +4101,14 @@ function pasoIA_(ctx) {
     }
     if (!r.derivar && c.tramite === 'receta') {
       if (c._rcRepreguntar && rcEstado_(c)) { // contestó la IA: vuelve la pregunta de la lista (en la versión corta, en el mismo mensaje que la respuesta)
+        // 1.9.502: primera receta sin ningún remedio: la IA no puede decir que no hace falta mandar nada ni que Natalia le escribe (no hay solicitud)
+        { const stQ = rcEstado_(c);
+          if (stQ.paso === 'juntar' && !(stQ.adjs || []).length && rcPrimeraVez_(c, stQ) && /no (hace|hacen) falta|natalia[^.?!]{0,60}(escrib|avis|prepar|contact)|le (escribimos|avisamos)[^.?!]{0,40}cuando est/i.test(String(respuesta || ''))) {
+            logError_(c.wa_id, 'receta_promesa_quitada', short_(String(respuesta), 150), 'primera receta sin remedios: la IA daba el pedido por hecho');
+            const pq = !stQ.primQ; stQ.primQ = 1; rcGuardar_(c, stQ);
+            botText_(ctx, pq ? txt_('receta_primera_lista') : 'Para armar la solicitud necesito los nombres de sus remedios o las fotos de las cajas. Cuando los tenga, mándemelos por acá.');
+            return;
+          } }
         if (rcCorto_()) { rcTrasOtraCosa_(ctx, String(respuesta || '').replace(/\s*\|\|?\s*/g, '\n\n').trim()); return; }
         if (respuesta) botText_(ctx, respuesta); rcSeguir_(ctx, rcEstado_(c)); return;
       }
@@ -4895,6 +4905,10 @@ function recetaChatLista_(c, cat) {
   try { if (cat[FICHA_T] && fichaPendiente_(c, cat)) return false; } catch (e) {}
   return true;
 }
+// 1.9.502: "repetir las mismas", "las que ya me emitió la Dra.", "¿hace falta mandar fotos?": en la primera receta por el chat no hay lista anterior
+const RC_REPETIR_RE = /\b(las mismas|los mismos|lo mismo|repetir|repetirme|repita|de siempre|que ya me (emiti|recet|hizo|hicieron|dio|dieron|dej)|ya me (las |los )?(emiti|recet|hizo|hicieron)|ya (las|los) tienen|en el sistema|en la computadora|hace falta|hacen falta|necesita\w* (las |los )?fotos|tengo que mandar)/;
+/** Primera receta por el chat: no hay lista anterior para ofrecer ("La última vez pidió…"). */
+function rcPrimeraVez_(c, st) { const ant = (datos_(c)._receta_ant || {}).lista; return !(st && (st.ant || []).length) && !(Array.isArray(ant) && ant.length); }
 function rcEstado_(c) {
   const d = datos_(c), st = d._receta || null;
   if (st && st.id && d._receta_ant && d._receta_ant.id === st.id) { rcRevivida_(c, d); return null; } // 1.9.501: la lista ya se mandó, es una copia vieja
@@ -6867,6 +6881,16 @@ function recetaChatPaso_(ctx, texto, foto) {
     const listoAl = lin.length > 1 && ultL.length <= 30 && RC_LISTO_RE.test(ultL);
     if (!listoAl && RC_LISTO_RE.test(texto)) { st.nuevas = []; rcConsolidar_(ctx, st); return true; }
     const cuerpo = listoAl ? lin.slice(0, -1).join('\n') : texto;
+    // 1.9.502: primera receta por el chat y todavía nada en la lista: "es repetir las que ya me emitió la Dra., ¿hace falta mandar fotos?". La IA
+    // contestaba que no hacía falta y que Natalia le escribía, y no salía ninguna solicitud (caso real, 16/12). El código contesta que hace falta la lista.
+    if (!(st.adjs || []).length && rcPrimeraVez_(c, st)) {
+      if (st.primQ && soloCortesia_(texto, true)) { reaccionCortesia_(c); return true; } // "Ok gracias" después del aviso: ya se le pidió la lista, no hace falta otro mensaje
+      if (RC_REPETIR_RE.test(norm_(cuerpo)) && !st.primQ) {
+        st.primQ = 1; rcGuardar_(c, st);
+        logError_(c.wa_id, 'receta_primera_lista', short_(cuerpo, 150), 'primera receta por el chat: se le pidió la lista o las fotos');
+        botText_(ctx, txt_('receta_primera_lista')); return true;
+      }
+    }
     // "Ok" o "gracias" con la lista ya empezada: el mensaje anterior ya pidió las fotos o el *Listo*, con el botón. Antes iba a la charla y la IA
     // contestaba "Perfecto, sigo con lo que tengo…" (un mensaje cobrado que no agregaba nada). Se reacciona con 👍 (caso real, 4 de diciembre)
     if ((st.adjs || []).length && soloCortesia_(texto, true)) {
