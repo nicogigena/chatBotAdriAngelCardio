@@ -12,5 +12,6 @@ eq(/cuando est[eé] lista/.test(R('TXT.cierre_derivacion')),true,'y que le escri
 eq(/Demora de recetas y derivaciones,.*48 horas/.test(cfg('conocimiento.csv')),true,'Conocimiento tiene la demora');
 eq(/ni prometer plazos/.test(cfg('reglas.csv')),false,'la regla ya no prohíbe decir la demora');
 eq(/demora que figura en CONOCIMIENTO/.test(cfg('reglas.csv')),true,'la regla dice que use la de Conocimiento');
+eq(/no hace falta mandar nada|No prometer plazos/.test(cfg('reglas.csv')),false,'RECETAS POR CHAT ya no dice que no hace falta mandar nada ni prohíbe la demora');
 eq(/\u2014/.test(R('TXT.cierre_derivacion')),false,'sin la raya larga');
 console.log(ok+' ok, '+fail+' mal'); if(fail) process.exitCode=1;
