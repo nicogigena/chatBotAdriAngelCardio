@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.512';
+const BOT_VERSION = '1.9.513';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -218,7 +218,9 @@ const TXT = {
   consulta_dra: 'Listo, se lo paso a la Dra. Angel para que lo vea. Le escribimos por este chat.',
   receta_pregunta_nota: 'Lo que me preguntó se lo paso a Natalia junto con la solicitud, para que lo vea.',
   receta_primera_lista: 'Como es la primera vez que pide recetas por este chat, necesito que me diga cuáles son: el nombre de cada remedio con los miligramos, o una foto de cada caja. El equipo atiende a muchos pacientes y no puede buscar las recetas anteriores de cada uno, por eso le pido que las mande usted. Desde la próxima vez ya las tengo anotadas y alcanza con decirme si son las mismas.',
-  receta_plazo: 'No se preocupe: durante los primeros tres meses le hacemos las recetas aunque todavía no se haya atendido con la doctora. Pasado ese plazo hace falta el turno de primera vez, así que conviene sacarlo.',
+  receta_plazo: 'No se preocupe: durante los primeros tres meses le hacemos las recetas aunque todavía no se haya atendido con la doctora, hasta 5 remedios (más, solo si tiene un informe, una epicrisis o una indicación médica que los indique). Pasado ese plazo hace falta el turno de primera vez, así que conviene sacarlo.',
+  receta_cinco: 'Como todavía no se atendió con la Dra., por ahora puedo pedir hasta 5 remedios, salvo los que estén indicados en un informe, una epicrisis o una indicación médica: si la tiene, mándeme la foto o el PDF.',
+  receta_cinco_revisa: 'Como son más de 5 remedios y todavía no se atendió con la Dra., ella va a revisar la solicitud antes de que Natalia haga las recetas.',
   audio_no: 'No llegué a escuchar bien su audio. ¿Me lo puede mandar de nuevo, o escribirlo si le resulta más cómodo?',
   audio_largo: 'Su audio es muy largo y no lo llego a escuchar entero. ¿Me lo puede mandar en audios más cortos, de pocos minutos cada uno, o escribirlo si le resulta más cómodo?',
   ia_vacia: 'Disculpe, no llegué a entenderle bien. ¿Me lo puede repetir?',
@@ -6876,12 +6878,18 @@ function rcResumen_(ctx, st, prefijo) {
   // 1.9.496: un remedio sin la cantidad no sale como si estuviera completo: la lista dice qué falta y Natalia lo ve en el mail (caso real, 15/12: confirmó
   // "Sí, enviar" con un remedio sin "2 por día" ni cajas, que había dicho antes)
   const lista = st.lista.map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it) + rcFaltaTxt_(it); }).join('\n');
-  if (st.lista.length > 5 && !rcAtendido_(ctx.c) && (Number(st.cincoN) || 0) < 2) { // sin atención con la Dra.: hasta 5, que elija cuáles (dos veces; después pasa igual y Natalia lo ve)
-    st.cincoN = (Number(st.cincoN) || 0) + 1; st.paso = 'corregir_lista';
-    rcGuardar_(ctx.c, st);
-    botText_(ctx, (prefijo ? prefijo + '\n\n' : '') + 'Como todavía no se atendió con la Dra., por ahora puedo pedir hasta 5 remedios. Anoté estos ' + st.lista.length + ':\n' + lista + '\n\n¿Cuáles 5 necesita? Dígame cuáles saco.');
-    return;
-  }
+  // Sin atención con la Dra.: hasta 5 remedios (Nico, 16/12). Los que trae un informe, una epicrisis o una indicación (foto o PDF, foto_ind = si) no cuentan.
+  // Se le pide elegir una vez, diciéndole lo de los informes; si insiste con más de 5, la solicitud sale igual con la etiqueta "Revisar Dra." (st.masDe5)
+  const sinDoc5 = st.lista.filter(function (it) { return it.foto_ind !== 'si'; }).length;
+  if (sinDoc5 > 5 && !rcAtendido_(ctx.c)) {
+    if (!st.cincoN) {
+      st.cincoN = 1; st.paso = 'corregir_lista';
+      rcGuardar_(ctx.c, st);
+      botText_(ctx, (prefijo ? prefijo + '\n\n' : '') + txt_('receta_cinco') + '\n\nAnoté estos ' + st.lista.length + ':\n' + lista + '\n\n¿Cuáles 5 necesita? Dígame cuáles saco.');
+      return;
+    }
+    if (!st.masDe5) { st.masDe5 = 1; prefijo = (prefijo ? prefijo + '\n\n' : '') + txt_('receta_cinco_revisa'); try { logError_(ctx.c.wa_id, 'receta_mas_de_5', String(sinDoc5), 'insistió con más de 5 sin atención: lo revisa la Dra.'); } catch (e) {} }
+  } else delete st.masDe5;
   // Lo que nombró y quedó afuera, una sola vez y en este mismo mensaje (no es otro mensaje cobrado): si también necesita esa receta, lo dice al corregir
   const exV = st.exclDicho ? [] : rcExclVigentes_(st);
   if (exV.length) st.exclDicho = true;
@@ -7365,6 +7373,7 @@ function rcEnviar_(ctx, st, pre) {
   if (aprobar) d.receta.aprobacion_dra = 'pendiente: ' + nuevos.map(rcNom_).concat(quitados.map(function (q) { return 'dejó ' + q; })).join(', ');
   // Primera receta por el chat: todos cuentan como nuevos, pero no hay que decirle "remedios nuevos o cambios" (una paciente con la medicación de siempre contestó "no hay ningún remedio nuevo")
   d._receta_ant = { ts: Date.now(), id: st.id || '', primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif', 'xOpc', 'noCont'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
+  if (st.masDe5) { try { etiquetaBot_(c.wa_id, 'Revisar Dra.'); } catch (e) { console.error('etiqueta 5: ' + e); } } // 1.9.513: más de 5 sin atención
   delete d._receta; delete d._receta_pedida; // la receta se manda: lo que había nombrado al pedirla ya no hace falta
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];
@@ -7373,7 +7382,8 @@ function rcEnviar_(ctx, st, pre) {
   if (exM.length) alertas.push('Nombró y no se pidió: ' + exM.map(function (e) { return e.droga + ' (' + (RC_EXCL_MAIL[e.motivo] || RC_EXCL_MAIL.no_pide) + ')'; }).join(', ') + '. Se le avisó en la lista.');
   if (prioridad === 'sin medicación') alertas.push('Sin medicación: dijo "' + st.diasTxt + '".');
   else if (prioridad === 'alta') alertas.push('Le quedan menos de 7 días: dijo "' + st.diasTxt + '".');
-  if (st.lista.length > 5 && !rcAtendido_(c)) alertas.push('Más de 5 remedios y todavía no se atendió con la Dra.: no eligió cuáles 5. Revisar con el paciente.');
+  if (st.masDe5) alertas.unshift('Pidió más de 5 remedios sin haberse atendido con la Dra. y no tiene indicación de todos: lo revisa la Dra. antes de hacer las recetas (etiqueta Revisar Dra.).');
+  else if (st.lista.length > 5 && !rcAtendido_(c)) alertas.push('Más de 5 remedios y todavía no se atendió con la Dra.: no eligió cuáles 5. Revisar con el paciente.');
   if (st.analisis === 'no') alertas.push('Diabetes: no mandó análisis de este año. Revisar el padrón de diabetes.');
   if (st.analisis === 'si') alertas.push('Diabetes: mandó análisis (adjuntos).');
   if (aprobar) alertas.unshift(rcMotivoAprobacion_(nuevos, st.quitados || [], st.suspendidos || [], !!st.ant));
@@ -7394,7 +7404,7 @@ function rcEnviar_(ctx, st, pre) {
   });
   c._mailReceta = {
     adjuntos: (st.fotos || []).map(function (m) { return { m: m, n: (st.fotosNom || {})[m] || 'Foto' }; }),
-    prefijo: (st.frustrada ? 'Paciente confundida - ' : '') + (st.incompleta ? 'Receta incompleta - ' : '') + (aprobar ? 'Revisar cambios - ' : '') + (prioridad === 'sin medicación' ? 'Sin medicación - ' : prioridad === 'alta' ? 'Le quedan menos de 7 días - ' : ''),
+    prefijo: (st.masDe5 ? 'Revisar Dra. - ' : '') + (st.frustrada ? 'Paciente confundida - ' : '') + (st.incompleta ? 'Receta incompleta - ' : '') + (aprobar ? 'Revisar cambios - ' : '') + (prioridad === 'sin medicación' ? 'Sin medicación - ' : prioridad === 'alta' ? 'Le quedan menos de 7 días - ' : ''),
     aprobar: aprobar,
     urgente: prioridad === 'sin medicación',
     alertas: alertas,

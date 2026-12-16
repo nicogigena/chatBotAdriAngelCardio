@@ -198,7 +198,7 @@ eq(R("recetaPlazoTxt_(__C, datos_(__C.c))"),'','una vez por charla');
 const seis=[1,2,3,4,5,6].map(n=>({droga:'Remedio'+n,mg:n+' mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'1',foto:'si',nuevo:true,indico:'Dra. Angel'}));
 nuevoChat({receta:{primera_consulta:'No'}});
 R(`rcGuardar_(__C.c,{paso:'dias',modo:'junto',actual:null,cola:[],lista:${JSON.stringify(seis)},fotos:[],dias:''})`);
-x=P('un mes'); eq(/^Como todavía no se atendió con la Dra\., por ahora puedo pedir hasta 5 remedios\. Anoté estos 6:\n1\. Remedio1/.test(x.env[0]) && /¿Cuáles 5 necesita\? Dígame cuáles saco\.$/.test(x.env[0]),true,'sin atención y 6: pide que elija');
+x=P('un mes'); eq(/^Como todavía no se atendió con la Dra\., por ahora puedo pedir hasta 5 remedios, salvo los que estén indicados en un informe, una epicrisis o una indicación médica: si la tiene, mándeme la foto o el PDF\.\n\nAnoté estos 6:\n1\. Remedio1/.test(x.env[0]) && /¿Cuáles 5 necesita\? Dígame cuáles saco\.$/.test(x.env[0]),true,'sin atención y 6: pide que elija (1.9.513: con lo de los informes)');
 ctx.__ia.push({items:seis.slice(0,5)});
 x=P('saque el 6'); eq(/^Esta es su solicitud de recetas:\n1\. Remedio1.*\n5\. Remedio5 /s.test(x.env[0]) && !/Remedio6/.test(x.env[0]),true,'con 5: resumen');
 nuevoChat({receta:{primera_consulta:'Si'}});
