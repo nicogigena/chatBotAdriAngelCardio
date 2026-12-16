@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.511';
+const BOT_VERSION = '1.9.512';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5321,9 +5321,16 @@ function rcConsolidar_(ctx, st) {
     rcGuardar_(ctx.c, st); botText_(ctx, 'No encontré remedios en lo que mandó. Mándeme las fotos de las cajas o escríbame los nombres.'); return;
   }
   const n1 = meds.length, antes1 = meds.map(nm);
+  meds.forEach(function (x) { x._fA = String(x.forma || '').trim(); }); // 1.9.512: la forma que trajo lo escrito o la foto, antes del catálogo y de la IA
   if (typeof medResolver_ === 'function') { try { medResolver_(ctx.c, meds); } catch (e) { console.error('catálogo parecidos: ' + e); } } // nombres con errores: Haiku elige entre las marcas parecidas
   if (typeof medCompletar_ === 'function') meds.forEach(function (it) { try { medCompletar_(it); } catch (e) { console.error('catálogo: ' + e); } }); // 1) la hoja Medicamentos
   try { rcPresentaciones_(ctx.c, meds); } catch (e) { console.error('presentaciones: ' + e); } // 2) la IA, para lo que la hoja no tiene
+  // 1.9.512: una forma inyectable (ampollas, inyectable, vial) que no dijo nadie, la puso el catálogo o la IA de presentaciones: se saca y se pregunta.
+  // Caso real (16/12): la indicación decía "pantoprazol 40 mg, 1 por día", quedó "inyectable", se le preguntaron ampollas tres veces y el paciente decía cápsulas.
+  meds.forEach(function (x) {
+    if (!x._fA && RC_PARENTERAL.test(norm_(x.forma || ''))) { try { logError_(ctx.c.wa_id, 'receta_forma_inferida', rcNom_(x), 'forma ' + x.forma + ' sin que la diga nadie: se saca'); } catch (e) {} x.forma = ''; ['x_caja', 'presentacion', 'envase', 'xOpc'].forEach(function (k) { delete x[k]; }); if (x.cajas_auto) { delete x.cajas; delete x.cajas_auto; } }
+    delete x._fA;
+  });
   rcUnirMismaDroga_(meds);
   try { const u = rcSinRepetidos_(meds); meds.length = 0; u.forEach(function (x) { meds.push(x); }); } catch (e) { console.error('repetidos: ' + e); }
   try { if (rcMarcaYCaja_(meds)) logError_(ctx.c.wa_id, 'receta_repetido', meds.map(rcNom_).join(', '), 'la marca escrita y la caja de la misma marca: queda la caja'); } catch (e) { console.error('marca y caja: ' + e); }
@@ -6264,7 +6271,7 @@ function rcPreguntaCorta_(st, faltas, pedirDias) {
     if (k === 'indico') return 'quién se ' + (grupo.length > 1 ? 'los' : 'lo') + ' indicó (la Dra. Angel, su médico de cabecera anterior u otro médico)';
     if (k === 'mg') return 'los miligramos (el número que dice la caja al lado del nombre)';
     if (k === 'forma') { const fs = grupo.length === 1 ? (grupo[0].formas || []).filter(function (f) { return ET[f]; }) : []; return fs.length >= 2 ? 'si son ' + ET[fs[0]] + ' o ' + ET[fs[1]] : fs.length === 1 ? 'si son ' + ET[fs[0]] : 'si son pastillas, gotas, jarabe u otra cosa'; }
-    if (k === 'x_caja') return grupo.every(pas) ? 'cuántas pastillas trae la caja' : 'de cuántos ml es el frasco';
+    if (k === 'x_caja') return grupo.every(pas) ? 'cuántas pastillas trae la caja' : grupo.some(pas) ? 'cuántas pastillas trae la caja (o de cuántos ml es el frasco)' : 'de cuántos ml es el frasco';
     if (k === 'cajas') {
       const us = grupo.map(function (x) { return rcUnidad_(x, 2); }).filter(function (u, i, a) { return a.indexOf(u) === i; });
       if (us.indexOf('cajas') > 0) { us.splice(us.indexOf('cajas'), 1); us.unshift('cajas'); } // "cajas o frascos", no "frascos o cajas"
@@ -6277,7 +6284,9 @@ function rcPreguntaCorta_(st, faltas, pedirDias) {
   // Lo que les falta a todos (o, con 4 o más remedios, a la mayoría) va en una sola línea: con 14 remedios salían 14 renglones de "cuántas toma por día"
   const comunes = n > 1 ? ORDEN.filter(function (k) { const c = faltas.filter(function (f) { return f.indexOf(k) >= 0; }).length; return c === n || (n >= 4 && c >= Math.ceil(n * 0.6)); }) : [];
   const lineas = [];
-  if (comunes.length) lineas.push('De cada uno: ' + y(comunes.map(function (k) { return frase(k, its); })) + '.');
+  // 1.9.512: la frase de la línea común mira solo los remedios a los que les falta ese dato (caso real, 16/12: 9 pastillas y un pantoprazol inyectable,
+  // y salió "De cada uno: de cuántos ml es el frasco")
+  if (comunes.length) lineas.push('De cada uno: ' + y(comunes.map(function (k) { return frase(k, its.filter(function (x, i) { return faltas[i].indexOf(k) >= 0; })); })) + '.');
   its.forEach(function (it, i) {
     const resto = ORDEN.filter(function (k) { return faltas[i].indexOf(k) >= 0 && comunes.indexOf(k) < 0; });
     if (!resto.length) return;
@@ -6797,7 +6806,33 @@ function rcAtendido_(c) { const d = datos_(c); return /^s[ií]/i.test(String((d.
 /** "La vitamina en pastillas" al corregir la lista: cambia la forma de ese remedio, sin IA (1.9.475). Caso real (14/12): escribió "no la vitamina en
  *  pastillas. quiero", el bot dijo "Anoté el cambio" y la lista volvió igual (gotas), solo con otro orden. Tiene que nombrar a uno solo de la lista
  *  (o la lista tener uno solo). Lo que dependía de la forma vieja (unidades por caja, presentación, cajas calculadas) se borra y se vuelve a preguntar. */
-const RC_FORMAS = [[/pastill|comprimid|tableta/, 'comprimidos'], [/capsul/, 'cápsulas'], [/gotas/, 'gotas'], [/jarabe/, 'jarabe'], [/sobre/, 'sobres'], [/ampoll|inyecc/, 'ampollas'], [/crema|pomada/, 'crema'], [/inhalador|aerosol|spray/, 'aerosol']];
+const RC_FORMAS = [[/pastill|comprimid|tableta/, 'comprimidos'], [/capsul/, 'cápsulas'], [/gotas/, 'gotas'], [/jarabe/, 'jarabe'], [/sobre/, 'sobres'], [/ampoll|inyecc|inyect/, 'ampollas'], [/crema|pomada/, 'crema'], [/inhalador|aerosol|spray/, 'aerosol']];
+const RC_PARENTERAL = /ampoll|inyect|inyecc|vial|parenteral|endoven|intramusc/;
+/** 1.9.512: cambio de forma dicho al contestar el bloque (st.cola): "pantoprazol 40 mg por día en cápsula, no inyectable", o "comprimidos" solo cuando
+ *  hay un único remedio inyectable en la lista. Antes el bloque seguía preguntando "cuántas ampollas usa por mes" (caso real, 16/12, tres veces).
+ *  Cambia la forma, borra lo que dependía de la vieja y devuelve "Listo, cambié … a …." para el mensaje siguiente; '' si no hay nada claro. */
+function rcFormaBloque_(c, st, texto) {
+  const cola = st.cola || []; if (!cola.length) return '';
+  const hechos = [], parent = cola.filter(function (x) { return RC_PARENTERAL.test(norm_(x.forma || '')); });
+  const grupo = function (f) { const n = norm_(f || ''); return (RC_FORMAS.filter(function (g) { return g[0].test(n); })[0] || [null, n])[1]; };
+  String(texto || '').split(/\n+|[,;]|\by\b/).forEach(function (seg) {
+    const t = norm_(seg);
+    const ws = t.match(/\b(no\s+(?:uso\s+|es\s+|son\s+)?)?(pastillas?|comprimidos?|tabletas?|capsulas?|gotas|jarabe|sobres?|ampollas?|inyectables?|inyecciones|crema|pomada|inhalador|aerosol|spray)\b/g) || [];
+    const pos = ws.filter(function (w) { return !/^no\s/.test(w); }).map(function (w) { return (RC_FORMAS.filter(function (f) { return f[0].test(w); })[0] || [])[1]; }).filter(Boolean);
+    if (pos.length !== 1) return;
+    let cual = cola.filter(function (it) { return norm_(String(it.droga || '') + ' ' + String(it.principio || '')).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4 && !/^\d/.test(w); }).some(function (w) { return t.indexOf(w) >= 0; }); });
+    if (cual.length !== 1) { if (parent.length === 1 && pos[0] !== 'ampollas' && (ws.some(function (w) { return /^no\s/.test(w); }) || t.trim().split(/\s+/).length <= 2)) cual = parent; else return; }
+    const it = cual[0];
+    if (grupo(it.forma) === pos[0] || hechos.some(function (h) { return h.it === it; })) return;
+    it.forma = pos[0];
+    ['x_caja', 'presentacion', 'envase', 'xOpc', 'foto'].forEach(function (k) { delete it[k]; });
+    if (it.cajas_auto || RC_PARENTERAL.test(norm_(String(it.cajas || '')))) { delete it.cajas; delete it.cajas_auto; }
+    hechos.push({ it: it, f: pos[0] });
+  });
+  if (!hechos.length) return '';
+  try { logError_(c.wa_id, 'receta_forma', hechos.map(function (h) { return rcNom_(h.it) + ': ' + h.f; }).join(', '), short_(texto, 150)); } catch (e) {}
+  return 'Listo, cambié ' + hechos.map(function (h) { return rcNom_(h.it) + ' a ' + h.f; }).join(' y ') + '.';
+}
 function rcCambioForma_(ctx, st, texto) {
   const t = norm_(texto);
   const m = t.match(/\b(?:en|es en|son|es|las quiero en|la quiero en|lo quiero en)\s+(pastillas?|comprimidos?|tabletas?|capsulas?|gotas|jarabe|sobres?|ampollas?|inyecciones|crema|pomada|inhalador|aerosol|spray)\b/);
@@ -7068,6 +7103,7 @@ function recetaChatPaso_(ctx, texto, foto) {
       rcSeguir_(ctx, st, 'Bien, dejo solo ' + subK.map(rcNom_).join(' y ') + '. ' + (rcSoloMotivo_(texto) === 'tiene_receta' ? 'Los demás no los anoto, porque ya tiene las recetas.' : 'Los demás no los anoto.'), true, 'solo esos');
       return true;
     }
+    const preForma = rcFormaBloque_(c, st, texto); // 1.9.512: "pantoprazol en cápsulas, no inyectable" contestando el bloque
     let r = rcCortoLocal_(st.cola, texto);
     if (!r) {
       r = rcIA_(c, 'corto', texto, st.cola);
@@ -7106,8 +7142,8 @@ function recetaChatPaso_(ctx, texto, foto) {
     // para que PAMI me dé el 100%?"). Antes todo el audio contaba como "otra cosa": no se anotaba nada y el bloque salía otra vez. Ahora se anota lo
     // contestado y la pregunta va como nota a Natalia, que es quien la puede contestar.
     const pqC = String(r.pregunta || '').trim();
-    let preC = '';
-    if (pqC && nF() < antesF) { st.notas = (st.notas || []).concat(['Preguntó: ' + short_(pqC, 180)]).slice(-5); preC = txt_('receta_pregunta_nota'); logError_(c.wa_id, 'receta_pregunta_nota', short_(pqC, 150), short_(texto, 150)); }
+    let preC = preForma || '';
+    if (pqC && nF() < antesF) { st.notas = (st.notas || []).concat(['Preguntó: ' + short_(pqC, 180)]).slice(-5); preC = (preC ? preC + ' ' : '') + txt_('receta_pregunta_nota'); logError_(c.wa_id, 'receta_pregunta_nota', short_(pqC, 150), short_(texto, 150)); }
     rcSeguir_(ctx, st, preC, nF() < antesF ? 'avance' : false);
     return true;
   }
