@@ -92,7 +92,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.505';
+const BOT_VERSION = '1.9.506';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -168,7 +168,7 @@ const TXT = {
   ficha_completar: 'Gracias, ya tengo su solicitud. Para que la doctora pueda hacerle {PEDIDO} me faltan algunos datos de su ficha clínica. Son varias preguntas, pero se las hago de a una y de a poco.',
   ficha_intro: 'Gracias, ya tengo su solicitud. Para que la doctora pueda hacerle {PEDIDO} necesita su ficha clínica, y todavía no la tenemos. Se hace por única vez y así la doctora conoce su historia antes de atenderlo. Son 4 temas: datos básicos, salud y antecedentes, alimentación y hábitos, y el día a día. Si necesita cortar, seguimos cuando me escriba.',
   junto_insumos: 'Para ir más rápido, puede contarme todo junto en un solo mensaje, escrito o por audio:\n- Tipo y talle (por ejemplo, elastizado grande)\n- Dirección de entrega\n- Peso aproximado\n- Si lo necesita siempre o solo por un tiempo\n- Cuántos usa por día\n- Si tuvo alergia a algún pañal o insumo\n- Si se maneja por su cuenta o necesita ayuda\n- Si vive solo o al cuidado de alguien\n\nLo que falte se lo pregunto después.',
-  cierre_natalia: 'Muchas gracias, ya tengo todo. Natalia va a gestionar su solicitud y, si hace falta algo más, le escribe por este chat.',
+  cierre_natalia: 'Muchas gracias, ya tengo todo. Natalia va a gestionar su solicitud: hoy está tardando hasta 48 horas, y le escribimos por este chat cuando esté lista.', // 1.9.506: la demora (Nico, 16/12)
   cierre_derivacion: 'Listo, ya le pasé la solicitud de derivación a Natalia. Hoy está tardando hasta 48 horas: le escribimos por este chat cuando esté lista.', // 1.9.503: la demora (Nico, 16/12)
   cierre_pablo: 'Muchas gracias, ya tengo todo. Pablo le va a escribir por este chat para darle una respuesta.',
   cierre_adriana: 'Muchas gracias, ya tengo todo. Se lo paso a la Dra. Angel y le escribimos por este chat.',
