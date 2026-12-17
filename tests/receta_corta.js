@@ -73,7 +73,7 @@ x=P('dos semanas'); eq(/^Esta es su solicitud de recetas:\n1\. Amlodipina 5 mg c
 x=P('Sí, enviar'); eq(ctx.__cerrado.t,'receta','cerró');
 
 // ===== 3) repetir: "Sí, la misma" -> fotos -> días -> se manda directo, sin resumen =====
-const ANT={_receta_ant:{ts:Date.now(),lista:[{droga:'Amlodipina',mg:'10 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'1'},{droga:'Losartán',mg:'50 mg',forma:'comprimidos',x_caja:'28',por_dia:'una a la mañana',cajas:'2'}]}};
+const ANT={_receta_ant:{ts:Date.now()-30*86400000,lista:[{droga:'Amlodipina',mg:'10 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'1'},{droga:'Losartán',mg:'50 mg',forma:'comprimidos',x_caja:'28',por_dia:'una a la mañana',cajas:'2'}]}};
 nuevoChat(ANT); R("recetaChatInicio_(__C,'')"); total=ctx.__env.length;
 eq(/^La última vez \(27\/11\) pidió:\n1\. Amlodipina 10 mg comprimidos x30, 1 caja por mes \(1 por día\)\n2\. Losartán 50 mg comprimidos x28, 2 cajas por mes \(una a la mañana\)\n\n¿Sigue con la misma medicación\? \[Sí, la misma\|Hubo cambios\]$/.test(ctx.__env[0]),true,'muestra la anterior');
 x=cuenta(P('Sí, la misma')); eq(/^Bien, la misma medicación\.\n\nSi tiene a mano las cajas, mándeme una foto de cada una \(Amlodipina y Losartán\)/.test(x.env[0]),true,'pide las fotos');
@@ -184,7 +184,7 @@ ctx.__env.length=0; eq(R('rcFotosListas_(__C, rcEstado_(__C.c))'),true,'al termi
 eq(ctx.__env,['Recibí las fotos de Amlodipina y Losartán.\n\n¿Para cuántos días le quedan pastillas? Fíjese en el remedio que se le termina primero.'],'un solo mensaje por la tanda');
 
 // ===== 12) una lista anterior larga no rompe el mensaje con botones =====
-const larga={_receta_ant:{ts:Date.now(),lista:Array.from({length:16},(_, i)=>({droga:'Remedio número '+(i+1)+' con nombre largo',mg:'10 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'1'}))}};
+const larga={_receta_ant:{ts:Date.now()-30*86400000,lista:Array.from({length:16},(_, i)=>({droga:'Remedio número '+(i+1)+' con nombre largo',mg:'10 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'1'}))}};
 nuevoChat(larga); R("recetaChatInicio_(__C,'Muchas gracias, ya completamos su ficha.')");
 eq([ctx.__env.length, ctx.__env[1]],[2,'¿Sigue con la misma medicación? [Sí, la misma|Hubo cambios]'],'la lista va aparte y los botones con la pregunta');
 

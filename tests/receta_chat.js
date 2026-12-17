@@ -50,7 +50,7 @@ x=P('2'); x=P('La Dra. Angel'); eq(/^¿Me confirma si está bien\?\nEnalapril 10
 x=P('Sí'); eq(/¿Para cuántos días/.test(x.env[0]),true,'días');
 x=P('dos semanas'); x=P('Sí, enviar');
 // (para la próxima vez)
-ctx.__C.c.datos=JSON.stringify(Object.assign(JSON.parse(ctx.__C.c.datos),{_receta_ant:{ts:Date.now(),lista:[{droga:'Amlodipina',mg:'10 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'1'},{droga:'Losartán',forma:'comprimidos',x_caja:'28',por_dia:'una a la mañana',cajas:'3'}]}})); delete ctx.__C.c._datos;
+ctx.__C.c.datos=JSON.stringify(Object.assign(JSON.parse(ctx.__C.c.datos),{_receta_ant:{ts:Date.now()-30*86400000,lista:[{droga:'Amlodipina',mg:'10 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'1'},{droga:'Losartán',forma:'comprimidos',x_caja:'28',por_dia:'una a la mañana',cajas:'3'}]}})); delete ctx.__C.c._datos;
 // ===== la próxima vez: "¿Sigue con la misma medicación?" -> Sí =====
 const antes=ctx.__C.c.datos;
 ctx.__env.length=0; ctx.__cerrado=null; vm.runInContext("recetaChatInicio_(__C,'')",ctx);

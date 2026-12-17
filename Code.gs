@@ -52,6 +52,7 @@
  *   ESPERA_LARGA_SEG segundos que espera cuando el mensaje anuncia que sigue ("Tomo", "sí" a una pregunta abierta, "un momento", mensaje cortado); 20 por defecto, entre 10 y 30
  *   IA_ABIERTAS     siempre (por defecto) | dificiles | off: modelo mayor (IA_ABIERTAS_MODELO, sonnet) para las respuestas a preguntas sin botones
  *                   El rol lleva el motivo (abierta_varios, abierta_larga, abierta_lista, abierta_tarde, abierta_repregunta, abierta_corta): MODELO_ABIERTA_<MOTIVO> o MODELO_ABIERTA = haiku
+ *   RECETA_ANT_DIAS días desde la última receta para ofrecerle repetir la misma lista (20 por defecto; antes, o si era un antibiótico, se juntan de nuevo)
  *   RECETA_DEMORA "no" apaga el aviso de la demora de las recetas al empezar el pedido (texto receta_demora, recetaDemoraTxt_). Por defecto prendido
  *   RECETA_REVISION "no" apaga la revisión de repetidos al juntar la lista de recetas (rcRevisarRepetidos_, Opus; MODELO_RECETA_REVISION cambia el modelo). Por defecto prendida
  *   IA_BLOQUES      sonnet (por defecto, también si se borra) | off: modelo mayor para la respuesta a la pregunta abierta de cada bloque de la ficha, una vez por bloque
@@ -92,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.515';
+const BOT_VERSION = '1.9.516';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -142,6 +143,7 @@ const TXT = {
   receta_incompleta: 'Le paso lo que tengo a Natalia. Ella le va a escribir por este chat para completar lo que falta de la receta.',
   receta_no_remedio: 'Disculpe, tiene razón: ya lo saqué de la lista.',
   receta_no_remedio_sigue: 'Mándeme las fotos de las cajas o escríbame los nombres de los remedios que necesita. Cuando termine, toque *Listo*.',
+  receta_otra: 'Entendido, entonces no es la misma. ¿Qué remedio necesita? Escríbame el nombre y los miligramos, o mándeme una foto de la caja.', // 1.9.516
   receta_juntar: 'Para armar su solicitud, mándeme todo junto: fotos de las cajas de los remedios que necesita (que se lea el nombre y los miligramos) y, si alguno se lo indicó un especialista (por ejemplo el psiquiatra o el cardiólogo), la foto o el PDF de la indicación. Pueden ser varias fotos. Si prefiere, también puede escribirme los nombres.',
   no_soportado: 'No pude abrir lo que me mandó. ¿Me lo manda como foto común, o me escribe lo que necesita?',
   seguir_pedido: 'También me había pedido {tramite}. ¿Seguimos con eso ahora?',
@@ -494,7 +496,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA RECETA_ANT_DIAS';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -5294,6 +5296,16 @@ function recetaChatInicio_(ctx, previo, charla) {
   // "Fui a retirar y estaban todos menos el Aturen", "solo necesito el Aturen": de la lista anterior se ofrece solo lo que nombró (1.9.479).
   // Caso real (14/12): se le ofreció la lista entera, tocó "Sí, la misma" y a Natalia le llegaron los 5.
   try { const sub = st.ant && !st.cola.length ? rcSoloDeAnt_(st.ant, charla) : null; if (sub) { st.ant = sub; st.antSolo = true; logError_(c.wa_id, 'receta_ant_parcial', sub.map(function (x) { return x.nombre || x.droga || ''; }).join(', '), short_(String(charla || ''), 200)); } } catch (e) { console.error('ant parcial: ' + e); }
+  // 1.9.516: la lista anterior se ofrece para repetir solo si se mandó hace RECETA_ANT_DIAS días o más (20) y no era un tratamiento corto (antibióticos,
+  // antimicóticos). Caso real (17/12): pidió la ciprofloxacina el 15/12, a los 2 días escribió "para solicitar una receta", se le ofreció "¿Sigue con la
+  // misma medicación?", tocó "Sí, la misma" y la receta salió con la ciprofloxacina en vez del Iruxol que quería. "Me faltó el X" (lo nombró) sigue valiendo.
+  try {
+    if (st.ant && !st.antSolo) {
+      const diasA = st.antTs ? (Date.now() - Number(st.antTs)) / 86400000 : 999, minA = Number(prop_('RECETA_ANT_DIAS')) || 20;
+      const agudo = st.ant.every(function (x) { return RC_AGUDO.test(String(x.droga || '') + ' ' + String(x.generico || '')); });
+      if (diasA < minA || agudo) { logError_(c.wa_id, 'receta_ant_no_ofrecida', agudo ? 'tratamiento corto' : 'hace ' + Math.round(diasA) + ' días', st.ant.map(rcNom_).join(', ')); delete st.ant; delete st.antTs; }
+    }
+  } catch (e) { console.error('receta anterior: ' + e); }
   if (st.ant && !st.cola.length) {
     st.paso = 'repetir';
     rcGuardar_(c, st);
@@ -6238,6 +6250,8 @@ function rcSoloAplicar_(st, items, sub, texto) {
   st.excl = ex.slice(-8);
   return fuera;
 }
+/** 1.9.516: remedios de un tratamiento corto, que no se repiten como la medicación de siempre. */
+const RC_AGUDO = /ciprofloxac|levofloxac|amoxicil|ampicil|cefalex|cefadrox|cefuroxim|azitromic|claritromic|eritromic|doxicicl|minocicl|metronidazol|nitrofurant|trimetoprim|sulfametox|clindamic|fosfomic|norfloxac|fluconazol|itraconazol|aciclovir|valaciclovir|oseltamivir|ivermectin|mebendazol|albendazol/i;
 function rcPreguntaRepetir_(st) {
   const fecha = st.antTs ? ' (' + Utilities.formatDate(new Date(Number(st.antTs)), TZ, 'dd/MM') + ')' : '';
   if (st.antSolo) return 'De lo que pidió la última vez' + fecha + ', anoté solo:\n' + (st.ant || []).map(function (it, i) { return (i + 1) + '. ' + rcTexto_(it); }).join('\n') + '\n\n¿Sigue con la misma medicación?';
@@ -7074,6 +7088,7 @@ function rcPedirDias_(ctx, st, pre) {
 
 /** Un mensaje del paciente mientras se arma la lista. foto: media_id si mandó una foto. Devuelve false si el mensaje no es para la lista (lo contesta la IA). */
 const RC_INSUMO_RE = /\b(tiras?|lancetas?|agujas?|jeringas?|gluc[oó]metro|sensor(es)?|reactivos?|pa[ñn]ales?|ap[oó]sitos?)\b/i; // 1.9.515: lo que no es un remedio y va como nota
+const RC_OTRA_RECETA_RE = /\b(era|es) (para )?(solicitar |pedir )?otr[ao] (receta|remedio|medicamento)|\bno (es|era) (la misma|esa|ese)\b|\bno (es|era|son|eran) (esos?|esas?) (remedios?|medicamentos?|recetas?)|necesito otr[ao] (receta|remedio|medicamento)|quer[ií]a (pedir |solicitar )?otr[ao] (receta|remedio|medicamento)|\botra receta distinta/i; // 1.9.516
 function recetaChatPaso_(ctx, texto, foto) {
   const c = ctx.c;
   const st = rcEstado_(c);
@@ -7243,6 +7258,17 @@ function recetaChatPaso_(ctx, texto, foto) {
     return true;
   }
   const limpio = function (it) { const x = JSON.parse(JSON.stringify(it)); delete x.foto; delete x.foto_ind; delete x.nuevo; delete x.indico; delete x._pq; delete x._pxc; delete x._pmg; x.origen = 'anterior'; return x; };
+  // 1.9.516: "Era para solicitar otra receta" después de elegir (o mientras se ofrece) la lista anterior: no es la misma. Se descarta la lista
+  // anterior y se vuelve a juntar con lo que nombre ("Iruxol de 30 g para la escara del talón"). Antes la charla decía "le anoto también el Iruxol"
+  // y la solicitud salía con la lista vieja sola (caso real, 17/12).
+  if ((st.modo === 'repetir' || paso === 'repetir' || paso === 'cambios') && RC_OTRA_RECETA_RE.test(texto) && /^(repetir|cambios|fotos|ind|analisis|dias|final|corregir_lista)$/.test(paso)) {
+    logError_(c.wa_id, 'receta_otra_no_la_misma', (st.lista || []).concat(paso === 'repetir' ? st.ant || [] : []).map(rcNom_).join(', '), short_(texto, 200));
+    st.lista = []; st.cola = []; st.actual = null; st.modo = ''; st.adjs = []; st.nuevas = []; delete st.ant; delete st.antTs; delete st.antSolo; st.paso = 'juntar';
+    const restoO = texto.split(/\n+|(?<=[.!?])\s+/).filter(function (x) { return x.trim() && !RC_OTRA_RECETA_RE.test(x); }).join('\n').trim();
+    rcGuardar_(c, st);
+    if (restoO && /[a-záéíóúñ]{4,}/i.test(restoO)) return recetaChatPaso_(ctx, restoO, '') || (botText_(ctx, txt_('receta_otra')), true);
+    botText_(ctx, txt_('receta_otra')); return true;
+  }
   if (paso === 'repetir') {
     if (/^\s*(s[ií]|la misma|misma|igual|sigo igual|s[ií],? la misma)\b/i.test(texto) && !/cambi/i.test(texto)) {
       st.modo = 'repetir'; st.lista = (st.ant || []).map(function (it) { const x = limpio(it); x.nuevo = false; return x; });
