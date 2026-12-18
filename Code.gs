@@ -95,7 +95,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.533';
+const BOT_VERSION = '1.9.534';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4995,6 +4995,12 @@ function haceActividad_(v) { return /moderad|intens|gimnas|pilates|camin|yoga|na
 const PRES_CAMPOS = ['peso', 'altura', 'estado_civil', 'patologicos', 'quirurgicos', 'internaciones', 'alergias', 'medicacion', 'fam_cardiovascular', 'fam_diabetes', 'fam_cancer', 'fam_demencia', 'tabaquismo', 'alcohol', 'actividad_fisica', 'convivencia', 'tipo_domicilio', 'actividades_sociales', 'puede_dinero', 'puede_telefono_uso', 'puede_compras', 'puede_medicacion_sola', 'puede_transporte', 'puede_cocina', 'caida_ultimo_anio', 'baston_andador', 'mareos', 'alteraciones_visuales', 'usa_panales'];
 function presentacionActiva_() { return /^s/i.test(String(prop_('FICHA_PRESENTACION') || '')); }
 /** Después de la IA: si lo que sigue es la primera pregunta de la ficha y falta casi todo, va la presentación en lugar de esa pregunta. */
+/** 1.9.534: la ficha va a arrancar con la presentación (llave prendida, todavía no se pidió y faltan 6 o más datos de los que se cuentan). */
+function presentacionVendra_(cat, d) {
+  if (!presentacionActiva_() || d._presQ || !cat[FICHA_T]) return false;
+  const dt = d[FICHA_T] || {}, tiene = function (k) { return cat[FICHA_T].campos.some(function (f) { return f.campo === k; }); };
+  return PRES_CAMPOS.filter(function (k) { return tiene(k) && !String(dt[k] || '').trim(); }).length >= 6;
+}
 function presentacionPedir_(ctx, cat, respuesta) {
   const c = ctx.c, t = c.tramite;
   if (!presentacionActiva_() || (t !== FICHA_T && t !== 'primera_vez') || !cat[t]) return '';
@@ -9507,6 +9513,9 @@ function fichaAvisoPrevio_(c, cat, d, id) {
   const fp = fichaPendiente_(c, cat);
   if (!fp) return '';
   d._ficha_aviso = ses;
+  // 1.9.534 (Nico 18/12): si la ficha va a arrancar con la presentación, el pedido de presentarse ya dice que es requisito
+  // (ficha_presentacion_req): el aviso de antes sobraba y se repetía. Queda solo la demora de la receta.
+  if (!fp.planilla && presentacionVendra_(cat, d)) { logError_(c.wa_id, 'aviso_ficha_presentacion', t, 'el aviso de la ficha va con la presentación'); return t === 'receta' ? recetaDemoraTxt_(c, d) : ''; }
   const pedido = t === 'receta' ? 'su receta' : t === 'otra_orden' ? 'su solicitud' : 'su solicitud de ' + etiquetaTramite_(t);
   if (t === 'receta') { const dem = recetaDemoraTxt_(c, d); if (dem) return dem + '\n\n' + (fp.planilla ? txt_('ficha_previa_parcial').replace('{PEDIDO}', pedido) : txt_('ficha_previa_receta')); } // la demora antes de la ficha (1.9.487)
   if (t === 'receta' && !fp.planilla) return txt_('ficha_previa_receta'); // "primero tomo su pedido" hacía que la IA preguntara los remedios

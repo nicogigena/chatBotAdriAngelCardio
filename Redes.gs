@@ -16,6 +16,7 @@ const REDES_LISTA = [
   ['atendido_codigo', 'turnoDicho_'],
   ['audio', 'onInbound_, transcribirAudio_'],
   ['aviso_ficha_doble', 'pasoIA_'],
+  ['aviso_ficha_presentacion', 'fichaAvisoPrevio_'],
   ['aviso_turno', 'pasoIA_'],
   ['aviso_turno_limpio', 'pasoIA_'],
   ['bloque_global', 'bloqueGlobal_'],
