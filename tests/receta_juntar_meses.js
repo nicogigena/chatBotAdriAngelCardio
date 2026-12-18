@@ -16,7 +16,7 @@ eq(P('Necesito que me hagas las recetas como me hizo la Dra. Angel para varios m
 eq(/varios meses/.test(notas()),true,'el pedido de varios meses va como nota a Natalia');
 eq(P('Me las podés hacer por 3 meses?',FOTO,{items:[],otra_cosa:true}),[true,'ia','consolidar'],'por 3 meses: lo mismo');
 eq(P('Muchísimas gracias',FOTO,null,['📦 Losartán 50 mg.']),[true,'consolidar'],'gracias con fotos sin contestar: cierra la lista, no 👍');
-eq(P('Gracias',FOTO,null,[]),[true,'👍'],'gracias con todo contestado: 👍 como antes');
+eq(P('Gracias',FOTO,null,[]),[true,'consolidar'],'gracias con todo contestado: cierra la lista (1.9.520)'); eq(P('Ok',FOTO,null,[]),[true,'👍'],'un ok suelto con todo contestado: 👍 como antes');
 eq(P('Por varios meses',[],{items:[],otra_cosa:true})[1]==='consolidar',false,'sin nada mandado todavía: no cierra');
 eq(P('Tengo una consulta sobre el turno',FOTO,{items:[],otra_cosa:true}),[false,'ia'],'otro tema de verdad: a la charla');
 console.log(ok+' ok, '+fa+' fallas');

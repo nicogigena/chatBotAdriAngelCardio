@@ -11,7 +11,7 @@ let ok=0,fa=0; const eq=(a,b,m)=>{const A=JSON.stringify(a),B=JSON.stringify(b);
 const P=(t,adjs,ia)=>{ ctx.__a=[t,adjs===undefined?[{tipo:'texto',items:[{droga:'Furosemida'}]}]:adjs]; if(ia) vm.runInContext('__ia='+JSON.stringify(ia),ctx); else vm.runInContext('__ia={items:[]}',ctx); return vm.runInContext('__paso(__a[0],__a[1])',ctx); };
 eq(P('Necesito estás recetas.'),[true,'ia','consolidar'],'el caso real: es su Listo');
 eq(P('Ok'),[true,'👍'],'el ok: reacción, sin mensaje ni IA');
-eq(P('Gracias'),[true,'👍'],'gracias: igual');
+eq(P('Gracias'),[true,'consolidar'],'gracias con la lista armada: es su Listo (1.9.520, caso real del 18/12: quedó abierta sin mail a Natalia)');
 eq(P('Ok',[])[1]!=='👍',true,'sin lista todavía: no es cortesía');
 eq(P('Losartan 50',undefined,{items:[{droga:'Losartán',mg:'50 mg'}]}),[true,'ia','botones'],'camino de siempre: un remedio más se anota');
 eq(P('Necesito estas recetas',[])[1]==='consolidar',false,'sin remedios anotados no cierra');
