@@ -11,17 +11,23 @@
  *
  * Resultado en la hoja Analisis_chats (una fila por hallazgo, y una sola fila con "(sin problemas)" si el chat salió bien) y un resumen por día
  * en Analisis_resumen. Al paciente no se le manda nada, no se escribe en Chats ni en Mensajes, y a la IA no le va el nombre ni el teléfono.
+ * Cruce con Errores: cada hallazgo trae en "qué registró el bot en ese momento" los registros de la hoja Errores de ese chat (y los del sistema, como lock colgado) dentro de
+ * ANALISIS_VENTANA_MIN minutos (3 por defecto) de su hora, y "errores del chat en el día" cuenta los del chat por origen. Así no hay que copiar Errores a mano.
  * El modelo se cambia con MODELO_ANALISIS_CHAT (haiku | sonnet | opus). Por defecto, Sonnet. Cada llamada anota el gasto en la hoja IA con
  * wa_id "metricas_analisis" (no se suma al gasto del bot en los informes del día).
  */
 const AN_HOJA = 'Analisis_chats', AN_RESUMEN = 'Analisis_resumen';
-const AN_HEADERS = ['fecha', 'hora del chat', 'paciente', 'teléfono', 'veredicto', 'tipo', 'gravedad', 'hora', 'cita', 'qué pasó', 'cómo arreglarlo', 'de qué trataba el chat', 'mensajes', 'modelo', 'US$'];
+const AN_HEADERS = ['fecha', 'hora del chat', 'paciente', 'teléfono', 'veredicto', 'tipo', 'gravedad', 'hora', 'cita', 'qué pasó', 'cómo arreglarlo', 'de qué trataba el chat', 'mensajes', 'modelo', 'US$', 'qué registró el bot en ese momento', 'errores del chat en el día'];
 const AN_MIN_POR_LOTE = 4;      // minutos de trabajo por ejecución (el tope de Apps Script es 6)
 const AN_MAX_SALIDA = 6000; // tope de salida de cada llamada: con 2500 (el de la charla) un informe de 6 hallazgos largos podía llegar cortado y la herramienta vacía
 const AN_TRAMO = 60;            // mensajes por llamada: un chat más largo se parte en tramos (con 90 a 120 mensajes la respuesta de la IA llegaba cortada o vacía, 14/12)
 const AN_CONTEXTO = 6;          // mensajes del tramo anterior que se repiten como contexto
 const AN_MAX_TRAMOS = 5;        // 300 mensajes por chat; lo que sigue no se analiza
 const AN_FALLA_RE = /repregunt|repiti|repet|error|confus|confund|contradic|desordenad|inventa|inventó|mezcl|sin respuesta|no respond|ignor|falla|incorrect|equivoc|duplic|insist|volvi[óo] a (pedir|preguntar)|tuvo que (repetir|corregir|avisar|reclamar)|quedó sin|nunca contestó|trabad|cargó mal/i; // si el resumen dice esto y no hay hallazgos, el chat se marca "revisar"
+const AN_VENTANA_MIN = 3;       // minutos antes y después de la hora del hallazgo en que se buscan registros de Errores (ANALISIS_VENTANA_MIN en Config)
+const AN_ERR_LINEAS = 8, AN_ERR_LETRAS = 700, AN_ERR_DETALLE = 120; // registros por celda, letras por celda y letras del detalle de cada registro
+// Registros de Errores que son fallas técnicas (no del bot): se cuentan aparte en el resumen del día
+const AN_TECNICOS_RE = /^(lock|cola_espera|cola_mail|mail_cupo|brevo|webhook|mensaje|envío|audio|archivo_pesado|receta_ia_falla|ia_)/;
 const AN_MAX_TEXTO = 450;       // letras por mensaje que le llegan a la IA
 const AN_TIPOS = ['repregunta', 'ignora_respuesta', 'contradiccion', 'pedido_sin_atender', 'derivacion_omitida', 'mensaje_confuso', 'tono', 'dato_inventado', 'bucle', 'otro'];
 
@@ -149,19 +155,70 @@ function anUnir_(infs, fallaron) {
   return { resumen: short_(resumen, 600), hallazgos: hs };
 }
 
+/** Minutos antes y después de la hora del hallazgo en que se buscan registros de Errores: ANALISIS_VENTANA_MIN en Config (3 por defecto, hasta 30). */
+function anVentanaMin_() { const n = Number(prop_('ANALISIS_VENTANA_MIN')); return n > 0 ? Math.min(n, 30) : AN_VENTANA_MIN; }
+/** Los registros de Errores de un día como objetos {ts, wa, origen, codigo, detalle}. Una sola lectura por día y por lote (la hoja crece a diario). */
+function anErroresDelDia_(ss, fecha) {
+  const d = Utilities.parseDate(fecha + ' 00:00', TZ, 'yyyy-MM-dd HH:mm').getTime(), h = d + 86400000 - 1;
+  return metLeer_(ss, 'Errores', 5, function (r) { const t = tsDe_(r[0]); return t >= d && t <= h; }, d).map(function (r) {
+    return { ts: tsDe_(r[0]), wa: String(r[1] || '').replace(/\D/g, ''), origen: String(r[2] || ''), codigo: String(r[3] || ''), detalle: String(r[4] || '') };
+  });
+}
+/** Una línea por registro: "11:51 origen codigo | detalle". Antes había que copiar las filas de Errores a mano para saber por qué el bot hizo lo que hizo. */
+function anErrLinea_(e) {
+  const cod = short_(e.codigo, 40), det = short_(e.detalle, AN_ERR_DETALLE);
+  return anHora_(e.ts) + ' ' + e.origen + (cod ? ' ' + cod : '') + (det ? ' | ' + det : '');
+}
+/** Los más cercanos a tsRef (hasta AN_ERR_LINEAS), el más cercano primero, y la celda con tope de letras. */
+function anErrTexto_(lista, tsRef) {
+  const t = lista.slice().sort(function (a, b) { return Math.abs(a.ts - tsRef) - Math.abs(b.ts - tsRef); }).slice(0, AN_ERR_LINEAS).map(anErrLinea_).join('\n');
+  return t.length > AN_ERR_LETRAS ? t.slice(0, AN_ERR_LETRAS - 1) + '…' : t;
+}
+/** Registros cerca de un momento: los de este chat y los del sistema (sin teléfono: lock colgado, cola_espera, cupo de mails, que afectan a todos), dentro de la ventana. */
+function anErroresCerca_(errs, wa, tsRef, ventanaMin) {
+  const v = ventanaMin * 60000;
+  return anErrTexto_((errs || []).filter(function (e) { return Math.abs(e.ts - tsRef) <= v && (e.wa === wa || !e.wa); }), tsRef);
+}
+/** Los del chat en el día, sin ventana (para las filas "revisar" y "sin respuesta de la IA", que no tienen una hora). */
+function anErroresChat_(errs, wa, tsRef) { return anErrTexto_((errs || []).filter(function (e) { return e.wa === wa; }), tsRef); }
+/** "pide_dato_cargado x2, empalme_quitado x2": cuántos registros tuvo este chat en el día, por origen. */
+function anErroresCuenta_(errs, wa) {
+  const n = {};
+  (errs || []).filter(function (e) { return e.wa === wa; }).forEach(function (e) { n[e.origen] = (n[e.origen] || 0) + 1; });
+  const t = Object.keys(n).sort(function (a, b) { return n[b] - n[a] || (a < b ? -1 : 1); }).slice(0, 10).map(function (k) { return k + ' x' + n[k]; }).join(', ');
+  return t.length > 400 ? t.slice(0, 399) + '…' : t;
+}
+/** Fallas técnicas del día ("lock colgado x1, cola_espera x1, envío (interactive) 131009 x1"): lo que no es del bot y se pierde si solo se leen las charlas. */
+function anTecnicos_(errs) {
+  const n = {};
+  (errs || []).filter(function (e) { return AN_TECNICOS_RE.test(e.origen); }).forEach(function (e) {
+    const k = e.origen + (e.codigo && !/^cola_espera/.test(e.origen) ? ' ' + short_(e.codigo, 20) : '');
+    n[k] = (n[k] || 0) + 1;
+  });
+  return Object.keys(n).sort(function (a, b) { return n[b] - n[a] || (a < b ? -1 : 1); }).map(function (k) { return k + ' x' + n[k]; }).join(', ');
+}
+/** La hora "HH:mm" de un hallazgo en ese día como milisegundos; si no se entiende, defecto. */
+function anTsHora_(fecha, hora, defecto) {
+  const m = String(hora || '').match(/(\d{1,2}):(\d{2})/);
+  if (!m) return defecto;
+  try { const t = Utilities.parseDate(fecha + ' ' + (m[1].length < 2 ? '0' : '') + m[1] + ':' + m[2], TZ, 'yyyy-MM-dd HH:mm').getTime(); return isNaN(t) ? defecto : t; } catch (e) { return defecto; }
+}
+
 /** Las filas de la hoja para un chat y el informe que devolvió la IA. Lo que la IA mande mal (tipo fuera de lista, sin cita) se normaliza o se descarta:
  *  sin cita textual no se puede verificar, así que el hallazgo no entra. */
-function anFilas_(fecha, chat, nombre, inf, modelo, usd, falla) { // falla: por qué la IA no contestó (HTTP, stop), para no adivinar
+function anFilas_(fecha, chat, nombre, inf, modelo, usd, falla, errs) { // falla: por qué la IA no contestó (HTTP, stop), para no adivinar; errs: los registros de Errores de ese día (anErroresDelDia_)
   const base = [fecha, anHora_(chat.filas[0][0]), nombre || '', '+' + chat.wa];
+  const t0 = Number(chat.filas[0][0]), cuenta = anErroresCuenta_(errs, chat.wa);
   const fin = [chat.filas.length, modelo, Math.round((Number(usd) || 0) * 10000) / 10000];
+  const ext = function (cerca) { return [cerca, cuenta]; }; // columnas del cruce con Errores, al final
   const cola = function (inf2) { return [String(inf2.resumen || '')].concat(fin); };
-  if (!inf) return [base.concat(['sin respuesta de la IA', '', '', '', '', String(falla || ''), '', '']).concat(fin)];
+  if (!inf) return [base.concat(['sin respuesta de la IA', '', '', '', '', String(falla || ''), '', '']).concat(fin).concat(ext(anErroresChat_(errs, chat.wa, t0)))];
   const hs = (Array.isArray(inf.hallazgos) ? inf.hallazgos : []).filter(function (h) { return h && String(h.cita || '').trim().length >= 5 && String(h.que_paso || '').trim(); });
   hs.forEach(function (h) { if (AN_TIPOS.indexOf(h.tipo) < 0) h.tipo = 'otro'; if (['leve', 'media', 'grave'].indexOf(h.gravedad) < 0) h.gravedad = 'media'; });
-  if (!hs.length && anFalla_(inf.resumen)) return [base.concat(['revisar', '(revisar: el resumen menciona fallas y no hay hallazgos)', '', '', '', '', '']).concat(cola(inf))]; // la IA contó un problema y no lo listó: no se da por limpio
-  if (!hs.length) return [base.concat(['sin problemas', '(sin problemas)', '', '', '', '', '']).concat(cola(inf))];
+  if (!hs.length && anFalla_(inf.resumen)) return [base.concat(['revisar', '(revisar: el resumen menciona fallas y no hay hallazgos)', '', '', '', '', '']).concat(cola(inf)).concat(ext(anErroresChat_(errs, chat.wa, t0)))]; // la IA contó un problema y no lo listó: no se da por limpio
+  if (!hs.length) return [base.concat(['sin problemas', '(sin problemas)', '', '', '', '', '']).concat(cola(inf)).concat(ext(''))];
   const ver = hs.some(function (h) { return h.gravedad === 'grave'; }) ? 'grave' : 'con observaciones';
-  return hs.map(function (h) { return base.concat([ver, h.tipo, h.gravedad, String(h.hora || ''), short_(String(h.cita), 400), String(h.que_paso), String(h.arreglo || '')]).concat(cola(inf)); });
+  return hs.map(function (h) { return base.concat([ver, h.tipo, h.gravedad, String(h.hora || ''), short_(String(h.cita), 400), String(h.que_paso), String(h.arreglo || '')]).concat(cola(inf)).concat(ext(anErroresCerca_(errs, chat.wa, anTsHora_(fecha, h.hora, t0), anVentanaMin_()))); });
 }
 
 /** Lista fija de trabajos (fecha + chat) de los días pedidos. Es la misma en cada lote mientras no entren mensajes nuevos a esos días. */
@@ -206,7 +263,7 @@ function analisisChatsLote() {
   const sh = ss.getSheetByName(AN_HOJA);
   if (!sh) throw new Error('Corré analisisChats (no analisisChatsLote) para empezar.');
   const nombres = metNombresChats_(ss, trabajos.map(function (j) { return j.chat.wa; }));
-  const mod = modeloPara_('analisis_chat', IA_MODELOS.sonnet);
+  const mod = modeloPara_('analisis_chat', IA_MODELOS.sonnet), errPorDia = {};
   while (pos < trabajos.length) {
     if (Date.now() - inicio > AN_MIN_POR_LOTE * 60000) {
       p.setProperty('EX_ANALISIS_POS', String(pos));
@@ -226,7 +283,9 @@ function analisisChatsLote() {
       if (inf) infs.push(inf); else fallaron++;
     });
     const inf = infs.length ? anUnir_(infs, fallaron) : null;
-    const filas = anFilas_(j.fecha, j.chat, nombres[j.wa], inf, IA_ULT_MODELO && IA_ULT_MODELO.id || mod.id, IA_USD - usd0, falla);
+    let errs = errPorDia[j.fecha];
+    if (!errs) { try { errs = anErroresDelDia_(ss, j.fecha); } catch (e) { errs = []; } errPorDia[j.fecha] = errs; } // si Errores no responde, el análisis sale igual, sin el cruce
+    const filas = anFilas_(j.fecha, j.chat, nombres[j.wa], inf, IA_ULT_MODELO && IA_ULT_MODELO.id || mod.id, IA_USD - usd0, falla, errs);
     sh.getRange(sh.getLastRow() + 1, 1, filas.length, AN_HEADERS.length).setValues(filas.map(function (f) { return f.map(sinFormula_); })); // los teléfonos empiezan con + y las citas pueden empezar con =
     p.setProperty('EX_ANALISIS_POS', String(pos));
   }
@@ -240,7 +299,7 @@ function anResumen_(ss, fechas) {
   const sh = ss.getSheetByName(AN_HOJA), n = sh ? sh.getLastRow() - 1 : 0;
   const datos = n > 0 ? sh.getRange(2, 1, n, AN_HEADERS.length).getValues() : [];
   const filas = [['Análisis de chats con IA', 'armado ' + metFecha_(Date.now())], [],
-    ['Día', 'chats', 'sin problemas', 'con observaciones', 'graves', 'a revisar', 'falló la IA', 'hallazgos'].concat(AN_TIPOS).concat(['US$ (aprox.)'])];
+    ['Día', 'chats', 'sin problemas', 'con observaciones', 'graves', 'a revisar', 'falló la IA', 'hallazgos'].concat(AN_TIPOS).concat(['US$ (aprox.)', 'fallas técnicas del día (hoja Errores)'])];
   const tot = { c: 0, s: 0, o: 0, g: 0, r: 0, f: 0, h: 0, t: {}, u: 0 };
   fechas.forEach(function (f) {
     const d = datos.filter(function (r) { return metDia_(r[0]) === f; }), chats = {};
@@ -249,7 +308,8 @@ function anResumen_(ss, fechas) {
     const c = ks.length, s = cuenta('sin problemas'), g = cuenta('grave'), rv = cuenta('revisar'), fl = cuenta('sin respuesta de la IA'), o = c - s - g - rv - fl;
     const hs = d.filter(function (r) { return r[5] && String(r[5]).charAt(0) !== '('; }), usd = ks.reduce(function (a, k) { return a + chats[k].usd; }, 0);
     const porTipo = AN_TIPOS.map(function (t) { const x = hs.filter(function (r) { return r[5] === t; }).length; tot.t[t] = (tot.t[t] || 0) + x; return x; });
-    filas.push([f, c, s, o, g, rv, fl, hs.length].concat(porTipo).concat([Math.round(usd * 100) / 100]));
+    let tec = ''; try { tec = anTecnicos_(anErroresDelDia_(ss, f)); } catch (e) {}
+    filas.push([f, c, s, o, g, rv, fl, hs.length].concat(porTipo).concat([Math.round(usd * 100) / 100, tec]));
     tot.c += c; tot.s += s; tot.o += o; tot.g += g; tot.r += rv; tot.f += fl; tot.h += hs.length; tot.u += usd;
   });
   filas.push(['Total', tot.c, tot.s, tot.o, tot.g, tot.r, tot.f, tot.h].concat(AN_TIPOS.map(function (t) { return tot.t[t] || 0; })).concat([Math.round(tot.u * 100) / 100]));

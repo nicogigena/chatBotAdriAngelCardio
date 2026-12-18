@@ -18,6 +18,7 @@ METRICAS_DIAS,2,
 METRICAS_FECHA,2026-12-03,
 METRICAS_FECHAS,,
 ANALISIS_FECHAS,,
+ANALISIS_VENTANA_MIN,,
 METRICAS_FERIADOS,"2026-12-08, 2026-12-25",feriados para la proyección del mes (cuentan como un sábado)
 METRICAS_MEDIO_DIA,,"días que valen medio día hábil (ej.: 2026-12-24, 2026-12-31)"
 AFILIADO_ESPERA,si,"si = después de mostrar el número de afiliado leído de la foto, espera la confirmación del paciente antes de seguir; no = sigue sin esperar"

@@ -80,12 +80,12 @@ const inf = { resumen: 'Pide recetas', veredicto: 'con_observaciones', hallazgos
 const fa = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "Ana Prueba", ' + JSON.stringify(inf) + ', "claude-sonnet-5-5", 0.0234)');
 eq(fa.length, 2, 'un hallazgo sin cita textual no entra');
 eq([fa[0][5], fa[0][6], fa[1][5], fa[1][6]], ['repregunta', 'media', 'otro', 'media'], 'tipo y gravedad fuera de lista se normalizan');
-eq(fa[0].length, 15, 'las filas tienen las 15 columnas del encabezado');
+eq(fa[0].length, 17, 'las filas tienen las 17 columnas del encabezado');
 eq([fa[0][2], fa[0][3], fa[0][4], fa[0][12], fa[0][14]], ['Ana Prueba', '+5491100000001', 'con observaciones', 4, 0.0234], 'paciente, teléfono, veredicto, mensajes, costo');
 const fl = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", { resumen: "Todo bien", veredicto: "sin_problemas", hallazgos: [] }, "m", 0.01)');
-eq([fl.length, fl[0][4], fl[0][5], fl[0].length], [1, 'sin problemas', '(sin problemas)', 15], 'chat limpio: una sola fila');
+eq([fl.length, fl[0][4], fl[0][5], fl[0].length], [1, 'sin problemas', '(sin problemas)', 17], 'chat limpio: una sola fila');
 const fn = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", null, "m", 0)');
-eq([fn.length, fn[0][4], fn[0].length], [1, 'sin respuesta de la IA', 15], 'si la IA no contestó queda anotado');
+eq([fn.length, fn[0][4], fn[0].length], [1, 'sin respuesta de la IA', 17], 'si la IA no contestó queda anotado');
 const ff = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", null, "m", 0, "stop=max_tokens salida=2500")');
 eq([ff[0][4], ff[0][9]], ['sin respuesta de la IA', 'stop=max_tokens salida=2500'], 'si la IA no contestó queda el motivo (HTTP, stop)');
 eq(R('AN_MAX_SALIDA'), 6000, 'el análisis usa su propio tope de salida');
@@ -93,6 +93,34 @@ const fr = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", { resume
 eq([fr[0][4], fr[0][5]], ['revisar', '(revisar: el resumen menciona fallas y no hay hallazgos)'], 'si el resumen cuenta una falla y no hay hallazgos, el chat queda "revisar"');
 const fg = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", { resumen: "r", veredicto: "grave", hallazgos: [{ tipo: "derivacion_omitida", gravedad: "grave", hora: "10:00", cita: "texto del bot largo", que_paso: "x", arreglo: "y" }] }, "m", 0)');
 eq(fg[0][4], 'grave', 'un hallazgo grave hace grave al chat');
+
+// 3b) cruce con la hoja Errores (1.9.536): los registros cerca de cada hallazgo y los del sistema, sin copiar a mano
+const E = (hora, wa, origen, codigo, detalle) => ({ ts: t('09', hora), wa, origen, codigo, detalle });
+const errs = [E('10:03', '5491100000001', 'pide_dato_cargado', 'peso', '¿Cuánto pesa y cuánto mide?'), E('10:05', '5491100000001', 'empalme_quitado', '', 'Gracias. ¿En qué le puedo ayudar?'),
+  E('10:20', '5491100000001', 'turno_encolado_codigo', 'primera_vez', 'en cuanto tenga la orden pido el turno'), E('10:04', '', 'lock', 'colgado', 'Una ejecución lleva 138 s con el candado'),
+  E('10:04', '5491100000002', 'pide_dato_cargado', 'dni', 'de otro chat'), E('10:30', '', 'lock', 'colgado', 'sistema, pero fuera de la ventana')];
+const fe = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", ' + JSON.stringify(inf) + ', "m", 0.01, "", ' + JSON.stringify(errs) + ')');
+eq(fe[0][15].split('\n'), ['10:03 pide_dato_cargado peso | ¿Cuánto pesa y cuánto mide?', '10:04 lock colgado | Una ejecución lleva 138 s con el candado', '10:05 empalme_quitado | Gracias. ¿En qué le puedo ayudar?'], 'cruce: los del chat y los del sistema dentro de la ventana, el más cercano primero; sin los de otro chat ni los de afuera');
+eq(fe[0][16], 'empalme_quitado x1, pide_dato_cargado x1, turno_encolado_codigo x1', 'cuenta de los registros del chat en el día, por origen');
+props.ANALISIS_VENTANA_MIN = '20';
+const fv = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", ' + JSON.stringify(inf) + ', "m", 0.01, "", ' + JSON.stringify(errs) + ')');
+eq(/10:20 turno_encolado_codigo/.test(fv[0][15]), true, 'la ventana se cambia con ANALISIS_VENTANA_MIN');
+props.ANALISIS_VENTANA_MIN = '500';
+eq(R('anVentanaMin_()'), 30, 'la ventana tiene tope de 30 minutos');
+delete props.ANALISIS_VENTANA_MIN;
+eq(R('anVentanaMin_()'), 3, 'por defecto 3 minutos');
+const sinHora = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", { resumen: "r", veredicto: "con_observaciones", hallazgos: [{ tipo: "tono", gravedad: "leve", hora: "", cita: "texto del bot largo", que_paso: "x", arreglo: "" }] }, "m", 0, "", ' + JSON.stringify(errs) + ')');
+eq(sinHora[0][15].split('\n')[0], '10:03 pide_dato_cargado peso | ¿Cuánto pesa y cuánto mide?', 'sin hora en el hallazgo: los más cercanos al comienzo del chat');
+const rev = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", null, "m", 0, "stop=max_tokens", ' + JSON.stringify(errs) + ')');
+eq([rev[0][15].split('\n').length, rev[0][16].length > 0], [3, true], 'la fila "sin respuesta de la IA" trae los registros del chat en el día (sin los del sistema)');
+const limpio = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", { resumen: "Todo bien", veredicto: "sin_problemas", hallazgos: [] }, "m", 0.01, "", ' + JSON.stringify(errs) + ')');
+eq([limpio[0][15], limpio[0][16] !== ''], ['', true], 'un chat limpio no trae registros cerca, pero sí la cuenta del día');
+const muchos = Array.from({ length: 20 }, (_, i) => E('10:03', '5491100000001', 'origen_' + i, 'c', 'detalle largo '.repeat(20)));
+const fm = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", ' + JSON.stringify(inf) + ', "m", 0, "", ' + JSON.stringify(muchos) + ')');
+eq([fm[0][15].split('\n').length <= 8, fm[0][15].length <= 700], [true, true], 'tope de 8 registros y de 700 letras por celda');
+eq(R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", ' + JSON.stringify(inf) + ', "m", 0)')[0].length, 17, 'sin la hoja Errores (errs vacío) las columnas quedan en blanco');
+eq(R('anTecnicos_(' + JSON.stringify([E('11:00', '', 'lock', 'colgado', ''), E('11:01', '', 'lock', 'colgado', ''), E('11:02', '', 'cola_espera', '3', 'max=352 s'), E('11:03', '5491100000001', 'pide_dato_cargado', 'peso', ''), E('11:04', '5491100000001', 'envío (interactive)', '131009', '')]) + ')'),
+  'lock colgado x2, cola_espera x1, envío (interactive) 131009 x1', 'fallas técnicas del día: sin las del bot, con el código donde sirve');
 // 4) corrida completa con la IA simulada: llamadas, hoja y resumen
 let llamadas = [];
 ctx.__IA = (wa, mod, sis, tools, msgs, rol) => { llamadas.push({ wa, mod: mod.id, rol, u: msgs[0].content, tool: tools[0].name }); ctx.IA_USD += 0.02; ctx.IA_ULT_MODELO = mod;
@@ -101,16 +129,20 @@ R('iaLlamar_ = function (a, b, c, d, e, f) { return __IA(a, b, c, d, e, f); }; S
 ctx.__props = props;
 R("PropertiesService = { getScriptProperties: function () { return { getProperty: function (k) { return __props[k] === undefined ? null : __props[k]; }, setProperty: function (k, v) { __props[k] = String(v); }, deleteProperty: function (k) { delete __props[k]; } }; } };");
 props.ANTHROPIC_KEY = 'x'; props.ANALISIS_FECHAS = '2026-12-09, 2026-12-10';
+ctx.__ER = [['fecha', 'wa_id', 'origen', 'codigo', 'detalle'], [new Date(t('09', '10:03')), '5491100000001', 'pide_dato_cargado', 'peso', '¿Cuánto pesa y cuánto mide?'], [new Date(t('09', '10:10')), '', 'lock', 'colgado', 'sistema']];
+R("__sh('Errores', __ER)");
 R('analisisChats()');
 eq(llamadas.length, 3, 'una llamada por chat: 2 del 9 y 1 del 10');
 eq([llamadas[0].mod, llamadas[0].rol, llamadas[0].tool, llamadas[0].wa], ['claude-sonnet-5-5', 'analisis_chat', 'informe_chat', 'metricas_analisis'], 'Sonnet por defecto, rol y herramienta');
 const hoja = R("__hojas['Analisis_chats']._v");
 eq(hoja.length, 4, 'encabezado, un hallazgo y dos chats limpios');
 eq(hoja[1][3], "'+5491100000001", 'los teléfonos con + se protegen como texto');
+eq([hoja[0].length, /pide_dato_cargado peso/.test(hoja[1][15]), hoja[1][16]], [17, true, 'pide_dato_cargado x1'], 'corrida completa: el cruce con Errores llega a la hoja');
 const res = R("__hojas['Analisis_resumen']._v");
 const f9 = res.filter(r => r[0] === '2026-12-09')[0], tot = res.filter(r => r[0] === 'Total')[0];
 eq([f9[1], f9[2], f9[3], f9[4], f9[5], f9[6], f9[7], f9[8]], [2, 1, 1, 0, 0, 0, 1, 1], 'resumen del día 9: 2 chats, 1 sin problemas, 1 con observaciones, 1 hallazgo (repregunta)');
 eq([tot[1], tot[7]], [3, 1], 'total');
+eq(f9[f9.length - 1], 'lock colgado x1', 'el resumen del día suma las fallas técnicas de Errores');
 eq(props.EX_ANALISIS_FIN, '1', 'termina y lo marca');
 R('analisisChatsLote()'); eq(llamadas.length, 3, 'si ya terminó, no vuelve a llamar');
 // 5) por lotes: con el tiempo agotado, se pausa, se relanza y retoma donde quedó
