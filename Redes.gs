@@ -131,6 +131,7 @@ const REDES_LISTA = [
   ['receta_revivida', 'rcRevivida_'],
   ['receta_sin_form', 'pasoIA_'],
   ['receta_sin_pedido', 'recetaSinPedido_'],
+  ['receta_sin_turno', 'rcEnviar_'],
   ['receta_solo_estos', 'rcConsolidar_, recetaChatPaso_'],
   ['receta_unido', 'rcConsolidar_, rcSeguirCorto_, rcSeguir_'],
   ['receta_uno_a_uno', 'rcTrasOtraCosa_'],

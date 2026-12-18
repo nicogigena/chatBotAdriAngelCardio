@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.527';
+const BOT_VERSION = '1.9.528';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -223,6 +223,7 @@ const TXT = {
   ia_falla: 'Gracias por escribir. Pablo le responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
+  receta_tres_meses: 'Le aviso que ya pasaron los tres meses desde su primera receta por este chat: para seguir con las recetas necesita el turno de primera vez con la Dra. Si quiere que se lo pidamos, escríbame "turno".',
   turno_ya_hecho: 'Entendido, gracias. Le paso lo que mandó a Pablo para que lo tenga la Dra. No hace falta pedir otro turno.',
   turno_confirmar: 'Listo, le paso su consulta a Pablo para que le confirme el turno por este chat.',
   receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
@@ -6419,6 +6420,13 @@ function rcSeguirCorto_(ctx, st, prefijo, pre, rep, causa) {
     const pq = it._pq || {};
     rcFaltasCorto_(it).forEach(function (k) { if (!pq[k]) return; it[k] = 'no sabe'; try { logError_(c.wa_id, 'receta_no_dijo', rcNom_(it) + ': ' + k, 'contestó otros datos de este remedio y este no: queda para Natalia'); } catch (e) {} });
   });
+  // "Quién lo indicó" se pregunta una sola vez (1.9.528, Nico 18/12): si contestó parte del bloque y eso no, queda "no dijo" para Natalia. Era la
+  // repregunta más común (96 en 30 días, hoja Poda_redes) y lo que importa no es quién, sino si ya se atendió con la Dra. (eso se pregunta antes).
+  if (rep === 'avance') st.cola.forEach(function (it) {
+    if (!((it._pq || {}).indico) || String(it.indico || '').trim() || rcFaltasCorto_(it).indexOf('indico') < 0) return;
+    it.indico = 'no sabe';
+    try { logError_(c.wa_id, 'receta_no_dijo', rcNom_(it) + ': indico', 'quién lo indicó se pregunta una sola vez: queda para Natalia'); } catch (e) {}
+  });
   const faltas = st.cola.map(rcFaltasCorto_);
   // Con el bloque ya mandado y una foto nueva, se pregunta solo lo que nunca se preguntó (el remedio que se agregó, o un dato que recién ahora se puede pedir):
   // lo demás sigue pendiente arriba y no cuenta como otra pregunta
@@ -7660,6 +7668,43 @@ function recetaChatPaso_(ctx, texto, foto) {
 }
 
 /** Confirmó la lista: se guarda la solicitud y va el mail de resumen. */
+/** Recetas pedidas por el chat, por persona (hoja S_receta): primera, última, cuántas y qué contestó de la primera consulta. Clave: afiliado de 12 y parentesco.
+ *  Lo usan el aviso de los tres meses (rcSinTurno_) y el informe revisarRecetasSinTurno (Revisar.gs). Las de prueba (estado test) no cuentan. */
+function recetasPorPersona_() {
+  const out = {};
+  try {
+    const sh = ss_().getSheetByName('S_receta');
+    if (!sh || sh.getLastRow() < 2) return out;
+    const v = sh.getDataRange().getValues(), hd = v[0].map(function (x) { return String(x).trim(); });
+    const col = function (k) { return hd.indexOf(k); };
+    const iF = col('fecha'), iE = col('estado'), iA = col('nro_afiliado'), iP = col('par'), iN = col('nombre_apellido'), iW = col('wa_id'), iC = col('primera_consulta');
+    for (let r = 1; r < v.length; r++) {
+      if (iE >= 0 && /^test/i.test(String(v[r][iE]))) continue;
+      const afil = String(v[r][iA] || '').replace(/\D/g, '').slice(0, 12); if (afil.length !== 12) continue;
+      const f = v[r][iF] instanceof Date ? v[r][iF].getTime() : new Date(String(v[r][iF] || '').replace(' ', 'T')).getTime();
+      if (!(f > 0)) continue;
+      const par = iP >= 0 ? String(v[r][iP] || '').replace(/\D/g, '') : '', k = afil + '/' + (par ? ('0' + par).slice(-2) : '');
+      const pc = iC >= 0 ? String(v[r][iC] || '').trim() : '', sinTurno = !/^s/i.test(pc);
+      const x = out[k] = out[k] || { afil: afil, par: par ? ('0' + par).slice(-2) : '', nombre: '', wa: '', n: 0, primera: 0, ult: 0, primeraSin: 0, pc: '' };
+      x.n++; if (!x.primera || f < x.primera) x.primera = f;
+      if (f >= x.ult) { x.ult = f; x.pc = pc; x.nombre = iN >= 0 ? String(v[r][iN] || '') : x.nombre; x.wa = iW >= 0 ? String(v[r][iW] || '') : x.wa; }
+      if (sinTurno && (!x.primeraSin || f < x.primeraSin)) x.primeraSin = f;
+    }
+  } catch (e) { console.error('recetas por persona: ' + e); }
+  return out;
+}
+const RC_SIN_TURNO_DIAS = 90; // los "primeros tres meses" de la regla Recetas de seguimiento al empezar
+/** Pide recetas por el chat desde hace más de tres meses y todavía no se atendió con la Dra. (1.9.528, Nico 18/12). La receta sale igual; devuelve
+ *  { desde, n } con la fecha de la primera receta sin atención, o null. Cuenta desde la primera que figura en S_receta (también las de antes de este aviso). */
+function rcSinTurno_(c) {
+  if (rcAtendido_(c)) return null;
+  const id = datos_(c)[ID_TRAMITE] || {}, afil = String(id.nro_afiliado || '').replace(/\D/g, '').slice(0, 12), par = String(id.par || '').replace(/\D/g, '');
+  if (afil.length !== 12) return null;
+  const pp = recetasPorPersona_(); let x = null;
+  Object.keys(pp).forEach(function (k) { const y = pp[k]; if (y.afil === afil && (!par || !y.par || y.par === ('0' + par).slice(-2)) && y.primeraSin && (!x || y.primeraSin < x.primeraSin)) x = y; });
+  if (!x || Date.now() - x.primeraSin < RC_SIN_TURNO_DIAS * 86400000) return null;
+  return { desde: x.primeraSin, n: x.n };
+}
 function rcEnviar_(ctx, st, pre) {
   const c = ctx.c, d = datos_(c);
   const n = st.dias === '' || st.dias === 'no sabe' ? null : Number(st.dias);
@@ -7679,9 +7724,13 @@ function rcEnviar_(ctx, st, pre) {
   if (dobleMin >= 0) { try { logError_(c.wa_id, 'receta_doble_envio', 'hace ' + dobleMin + ' min', st.lista.map(rcNom_).join(', ')); } catch (e) {} }
   d._receta_ant = { ts: Date.now(), id: st.id || '', primera: !(st.ant || []).length, lista: st.lista.map(function (it) { const x = JSON.parse(JSON.stringify(it)); ['foto', 'foto_ind', 'nuevo', 'cajas_auto', 'sugerido', 'formas', 'ej_mg', '_pq', '_pxc', '_pmg', 'mgDif', 'xOpc', 'noCont'].forEach(function (k) { delete x[k]; }); return x; }) }; // la próxima vez: "¿Sigue con la misma medicación?"
   if (st.masDe5) { try { etiquetaBot_(c.wa_id, 'Revisar Dra.'); } catch (e) { console.error('etiqueta 5: ' + e); } } // 1.9.513: más de 5 sin atención
+  // Pasaron los tres meses de recetas sin atenderse con la Dra. (1.9.528): sale igual, con el aviso para la Dra. y una línea al paciente (sin otro mensaje)
+  let sinTurno = null; try { sinTurno = rcSinTurno_(c); } catch (e) { console.error('sin turno: ' + e); }
+  if (sinTurno) { try { etiquetaBot_(c.wa_id, 'Revisar Dra.'); } catch (e) {} logError_(c.wa_id, 'receta_sin_turno', Utilities.formatDate(new Date(sinTurno.desde), TZ, 'dd/MM/yyyy'), sinTurno.n + ' recetas por el chat y todavía no se atendió con la Dra.'); }
   delete d._receta; delete d._receta_pedida; // la receta se manda: lo que había nombrado al pedirla ya no hace falta
   c.datos = JSON.stringify(d); delete c._datos;
   const alertas = [];
+  if (sinTurno) alertas.push('Pide recetas por el chat desde el ' + Utilities.formatDate(new Date(sinTurno.desde), TZ, 'dd/MM/yyyy') + ' (' + sinTurno.n + ' solicitudes) y todavía no se atendió con la Dra.: pasaron los tres meses. Se le dijo que necesita el turno de primera vez (etiqueta Revisar Dra.).');
   (st.notas || []).forEach(function (n) { alertas.push('El paciente pidió: "' + n + '"'); });
   const exM = rcExclVigentes_(st);
   if (exM.length) alertas.push('Nombró y no se pidió: ' + exM.map(function (e) { return e.droga + ' (' + (RC_EXCL_MAIL[e.motivo] || RC_EXCL_MAIL.no_pide) + ')'; }).join(', ') + '. Se le avisó en la lista.');
@@ -7710,13 +7759,13 @@ function rcEnviar_(ctx, st, pre) {
   });
   c._mailReceta = {
     adjuntos: (st.fotos || []).map(function (m) { return { m: m, n: (st.fotosNom || {})[m] || 'Foto' }; }),
-    prefijo: (st.masDe5 ? 'Revisar Dra. - ' : '') + (st.frustrada ? 'Paciente confundida - ' : '') + (st.incompleta ? 'Receta incompleta - ' : '') + (aprobar ? 'Revisar cambios - ' : '') + (prioridad === 'sin medicación' ? 'Sin medicación - ' : prioridad === 'alta' ? 'Le quedan menos de 7 días - ' : ''),
+    prefijo: (st.masDe5 || sinTurno ? 'Revisar Dra. - ' : '') + (st.frustrada ? 'Paciente confundida - ' : '') + (st.incompleta ? 'Receta incompleta - ' : '') + (aprobar ? 'Revisar cambios - ' : '') + (prioridad === 'sin medicación' ? 'Sin medicación - ' : prioridad === 'alta' ? 'Le quedan menos de 7 días - ' : ''),
     aprobar: aprobar,
     urgente: prioridad === 'sin medicación',
     alertas: alertas,
     filas: st.lista.map(function (it, i) { return [String(i + 1), [rcNom_(it), it.mg && it.mg !== 'no sabe' ? it.mg : ''].filter(String).join(' '), (it.presentacion && !RC_PASTILLA.test(String(it.forma || '')) ? it.presentacion : [it.forma, it.x_caja && it.x_caja !== 'no sabe' ? (RC_PASTILLA.test(it.forma) ? 'x' + it.x_caja : it.x_caja) : ''].filter(String).join(' ')), it.cajas && it.cajas !== 'no sabe' ? it.cajas + ' ' + rcUnidad_(it, it.cajas) : (it.cajas || ''), it.por_dia && it.por_dia !== 'no sabe' ? it.por_dia : '', it.foto === 'si' ? 'sí' : 'falta', it.nuevo === true ? 'nuevo' + (it.indico ? ' (' + (it.indico === 'no sabe' ? 'no dijo quién lo indicó' : it.indico) + (it.indico !== 'Dra. Angel' ? (it.foto_ind === 'si' ? ', con indicación' : ', sin indicación') : '') + ')' : '') : 'igual que antes']; })
   };
-  cerrarTramite_(ctx, 'receta', (pre ? pre + '\n\n' : '') + (st.frustrada ? txt_('receta_frustrada') : st.incompleta ? txt_('receta_incompleta') : aprobar && !(st.ant || []).length ? 'Listo, le pasé su solicitud a Natalia. Como es la primera vez que pide recetas por este chat, revisa cada remedio en el sistema antes de hacerlas. Le escribimos por este chat cuando estén las recetas.' : aprobar ? 'Listo, le pasé su solicitud a Natalia. Como hay remedios nuevos o cambios, los revisa y, si hace falta, los consulta con la Dra. Le escribimos por este chat cuando estén las recetas.' : 'Listo, le pasé su solicitud a Natalia. Le escribimos por este chat cuando estén las recetas.'));
+  cerrarTramite_(ctx, 'receta', (pre ? pre + '\n\n' : '') + (st.frustrada ? txt_('receta_frustrada') : st.incompleta ? txt_('receta_incompleta') : aprobar && !(st.ant || []).length ? 'Listo, le pasé su solicitud a Natalia. Como es la primera vez que pide recetas por este chat, revisa cada remedio en el sistema antes de hacerlas. Le escribimos por este chat cuando estén las recetas.' : aprobar ? 'Listo, le pasé su solicitud a Natalia. Como hay remedios nuevos o cambios, los revisa y, si hace falta, los consulta con la Dra. Le escribimos por este chat cuando estén las recetas.' : 'Listo, le pasé su solicitud a Natalia. Le escribimos por este chat cuando estén las recetas.') + (sinTurno && !st.frustrada && !st.incompleta ? '\n\n' + txt_('receta_tres_meses') : ''));
 }
 
 function cerrarTramite_(ctx, t, respuesta) {

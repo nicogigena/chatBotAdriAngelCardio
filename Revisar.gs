@@ -270,3 +270,51 @@ function podaCalcular_(lista, filasE, dias, ahora) {
   filas.sort(function (a, b) { return a.que.charAt(0) !== b.que.charAt(0) ? (a.que < b.que ? -1 : 1) : b.n - a.n || (a.k < b.k ? -1 : 1); });
   return { filas: filas, cuenta: cuenta };
 }
+
+/**
+ * revisarRecetasSinTurno (1.9.528, Nico 18/12): con lo que ya está en la hoja S_receta, arma la hoja Recetas_sin_turno con cada persona que pidió
+ * recetas por el chat sin haberse atendido con la Dra.: desde cuándo, cuántas veces, y si ya pasaron los tres meses o en cuántos días se cumplen.
+ * Si ya se atendió (según la hoja Pacientes o la última solicitud), va como "ya se atendió". No cambia nada: el aviso a la Dra. y al paciente lo
+ * hace la receta nueva (rcSinTurno_). Primero los que ya pasaron el plazo.
+ */
+const RST_HOJA = 'Recetas_sin_turno';
+function revisarRecetasSinTurno() {
+  if (EX_SIN_ESCRIBIR) return;
+  const ss = ss_(), pp = recetasPorPersona_();
+  const aten = {}; // afiliado/par -> lo que dice la hoja Pacientes de la primera consulta
+  try {
+    const sh = ss.getSheetByName('Pacientes');
+    if (sh && sh.getLastRow() > 1) {
+      const v = sh.getDataRange().getValues(), hd = v[0].map(function (x) { return String(x).trim(); });
+      const iA = hd.indexOf('nro_afiliado'), iP = hd.indexOf('par'), iT = hd.indexOf('atendido_dra');
+      if (iA >= 0 && iT >= 0) for (let r = 1; r < v.length; r++) { const a = String(v[r][iA] || '').replace(/\D/g, '').slice(0, 12), p = iP >= 0 ? String(v[r][iP] || '').replace(/\D/g, '') : ''; if (a.length === 12 && String(v[r][iT] || '').trim()) aten[a + '/' + (p ? ('0' + p).slice(-2) : '')] = String(v[r][iT]); }
+    }
+  } catch (e) { console.error('Pacientes: ' + e); }
+  const res = rstCalcular_(pp, aten, Date.now());
+  const rep = ss.getSheetByName(RST_HOJA) || ss.insertSheet(RST_HOJA);
+  rep.clear();
+  const enc = ['estado', 'nombre', 'nro_afiliado', 'par', 'teléfono', 'primera receta sin atención', 'días', 'recetas por el chat', 'última'];
+  const fmt = function (t) { return t ? Utilities.formatDate(new Date(t), TZ, 'dd/MM/yyyy') : ''; };
+  const filas = [enc].concat(res.filas.map(function (x) { return [x.estado, x.nombre, x.afil, x.par, x.wa, fmt(x.primeraSin), x.dias, x.n, fmt(x.ult)]; }));
+  rep.getRange(1, 1, filas.length, enc.length).setNumberFormat('@').setValues(filas.map(function (r) { return r.map(String); }));
+  rep.getRange(1, 1, 1, enc.length).setFontWeight('bold'); rep.setFrozenRows(1);
+  const msg = 'Personas con recetas por el chat: ' + res.filas.length + '. Pasaron los tres meses sin atenderse: ' + res.pasados + '. Se cumplen en los próximos 30 días: ' + res.pronto + '. Detalle en la hoja ' + RST_HOJA + '.';
+  console.log(msg);
+  return msg;
+}
+/** La parte que decide, sin hojas (la usa la prueba). */
+function rstCalcular_(pp, aten, ahora) {
+  const filas = []; let pasados = 0, pronto = 0;
+  Object.keys(pp).forEach(function (k) {
+    const x = pp[k], at = aten[k] || aten[x.afil + '/'] || '';
+    const ya = /^s/i.test(at) || /^s/i.test(x.pc);
+    const dias = x.primeraSin ? Math.floor((ahora - x.primeraSin) / 86400000) : 0;
+    let estado;
+    if (ya || !x.primeraSin) estado = '3. ya se atendió con la Dra.';
+    else if (dias >= RC_SIN_TURNO_DIAS) { estado = '1. pasaron los tres meses (' + dias + ' días)'; pasados++; }
+    else { const falta = RC_SIN_TURNO_DIAS - dias; estado = '2. se cumplen en ' + falta + ' días'; if (falta <= 30) pronto++; }
+    filas.push({ estado: estado, nombre: x.nombre, afil: x.afil, par: x.par, wa: x.wa, primeraSin: ya ? 0 : x.primeraSin, dias: ya ? '' : dias, n: x.n, ult: x.ult });
+  });
+  filas.sort(function (a, b) { return a.estado.charAt(0) !== b.estado.charAt(0) ? (a.estado < b.estado ? -1 : 1) : (Number(b.dias) || 0) - (Number(a.dias) || 0); });
+  return { filas: filas, pasados: pasados, pronto: pronto };
+}
