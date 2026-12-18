@@ -59,3 +59,4 @@ ficha_avance_mitad,"Listo con {HECHO}, vamos por la mitad. Quedan {N} temas: {TE
 ficha_avance_ultimo,"Listo con {HECHO}. Falta un último tema: {TEMA}."
 sintoma_anotado,"Lo anoto para la Dra."
 receta_otra,"Entendido, entonces no es la misma. ¿Qué remedio necesita? Escríbame el nombre y los miligramos, o mándeme una foto de la caja."
+ficha_ya_tiene,"Entiendo. Igual, es un requisito del consultorio tener la ficha completa en este sistema para que el equipo le pueda hacer las gestiones. Le pregunto solo lo que falta."

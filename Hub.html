@@ -152,6 +152,7 @@
   .panel-pie .estado.mal { color:var(--rojo); }
   .btn.mic.grabando, #btnAdj.grabando { background:var(--rojo); color:#fff; border-color:var(--rojo); animation:late 1s ease-in-out infinite; }
   @keyframes late { 50% { opacity:.6; } }
+  .enviar .drop { display:flex; } .enviar .drop > .btn { flex:1; } /* hub 1.9.51: el 📎 va dentro de un contenedor; sin esto quedaba más chico y arriba (escritorio y celular) */
   .adjbox { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; padding:.45rem .9rem; background:#eef6f4; border-top:1px solid var(--linea); font-size:.85rem; }
   .adjbox img { max-height:4.5rem; max-width:7rem; border-radius:.4rem; } .adjbox audio { height:2.2rem; max-width:16rem; }
   .adjbox .t { flex:1 1 12rem; min-width:0; overflow:hidden; text-overflow:ellipsis; } .adjbox .d { flex-basis:100%; color:#5f6b70; font-size:.75rem; }
@@ -323,7 +324,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.50</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.51</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>

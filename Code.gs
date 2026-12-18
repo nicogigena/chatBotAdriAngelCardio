@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.517';
+const BOT_VERSION = '1.9.518';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -130,6 +130,7 @@ const TXT = {
   ficha_verif: 'Para buscar su ficha, ¿me confirma el nombre y apellido completos del paciente y el número de afiliado de PAMI, tal como figuran en la credencial?',
   ficha_soporte: 'Gracias. Tengo que revisar un dato de su ficha con el equipo; le escribimos por este chat a la brevedad.',
   ficha_previa: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa, es un requisito del consultorio y se hace por única vez. Primero tomo su solicitud y después le hago unas preguntas sobre su salud y cómo vive.',
+  ficha_ya_tiene: 'Entiendo. Igual, es un requisito del consultorio tener la ficha completa en este sistema para que el equipo le pueda hacer las gestiones. Le pregunto solo lo que falta.', // 1.9.518
   ficha_requisito: 'La ficha es un requisito del consultorio para gestionar {PEDIDO}, así que {QUIEN} recibe la solicitud cuando la terminemos. Lo que ya me contó queda guardado: cuando quiera me escribe y seguimos desde donde quedamos.',
   ficha_previa_parcial: 'Antes de empezar: para poder gestionar {PEDIDO} necesitamos tener su ficha clínica completa. Ya tenemos parte, así que después solo le pregunto lo que falta.',
   receta_pendiente_corta: 'Cuando pueda, contésteme lo que le pregunté arriba sobre los remedios, así le mando la solicitud a Natalia.',
@@ -3630,6 +3631,16 @@ function pasoIA_(ctx) {
       if (tPo) { logError_(c.wa_id, 'ficha_postergada', String(dPo._espera || ''), short_(uPo.content, 200)); botText_(ctx, tPo); return; }
     }
   } catch (e) { console.error('ficha postergada: ' + e); }
+  try { // "La Dra. ya tiene mi historia clínica" en medio de la ficha (1.9.518, caso real 18/12): es requisito del consultorio tenerla completa.
+    // Va como preámbulo fijo, en el mismo mensaje que la pregunta siguiente (la hace la IA, sin volver a explicar). Una vez por charla.
+    const uYa = msgs[msgs.length - 1], dYa = datos_(c), sesYa = String(c.sesion_ts || '1');
+    if (c.estado === 'bot' && (c.tramite === FICHA_T || c.tramite === 'primera_vez') && uYa && typeof uYa.content === 'string' && FICHA_YA_TIENE_RE.test(uYa.content) && dYa._fichaYa !== sesYa) {
+      dYa._fichaYa = sesYa; c.datos = JSON.stringify(dYa); delete c._datos;
+      ctx._previo = (ctx._previo ? ctx._previo + '\n\n' : '') + txt_('ficha_ya_tiene');
+      c._ctxExtra.push('- Dijo que la Dra. ya tiene su historia clínica. El sistema ya le explicó que la ficha completa es un requisito del consultorio: no lo repitas, no discutas ni pidas disculpas. Hacé solo la pregunta del próximo dato que falte de la ficha.');
+      logError_(c.wa_id, 'ficha_ya_tiene', String(c.tramite || ''), short_(uYa.content, 200));
+    }
+  } catch (e) { console.error('ficha ya tiene: ' + e); }
   // Confundida o molesta con el bot, con un pedido en curso (con la lista de la receta empezada, va a Natalia con lo que haya). Va antes que el ofrecimiento de frustracionOfrecer_: pasa a una persona en un solo mensaje.
   try {
     const uFr = msgs[msgs.length - 1], tFr = uFr && typeof uFr.content === 'string' ? uFr.content : '';
@@ -10859,6 +10870,8 @@ const PROMESA_RE = /\b(le|se (lo|la|los|las)) (paso|pasamos|hago llegar|hacemos 
 const FICHA_POSTERGA_RE = /(?:^|[^a-záéíóúñ])(en otro momento|m[aá]s tarde|m[aá]s adelante|despu[eé]s(?! de)|luego|otro d[ií]a|ma[ñn]ana|ahora no|no tengo tiempo|en otra ocasi[oó]n)(?![a-záéíóúñ])/i;
 const FICHA_PIDE_ENVIO_RE = /\b(env[ií](e|en|ar|ame|enme)|mand(e|en|ar|ame|enme)|pas(e|en|ar)|gestion(e|en|ar)|hag(a|an))\b[^.!?\n]{0,40}\b(ordene?s?|recetas?|pedidos?|solicitud|derivaci[oó]n|derivaciones|estudios?|lo que (ped[ií]|solicit[eé]))\b/i;
 const FICHA_PROMETE_RE = /\b(le|se (las?|los?)) (env[ií]o|mando|paso|hago llegar|reenv[ií]o)\b[^.!?|]{0,60}\b(natalia|pablo|ordene?s?|recetas?|pedidos?|solicitud|derivaci[oó]n)|\b(ya )?le (aviso|paso) a (natalia|pablo)\b/i;
+// 1.9.518: "la Dra. ya tiene mi historia clínica", "ya le di todos mis datos", "ya hice la ficha": no hace falta seguir, cree el paciente.
+const FICHA_YA_TIENE_RE = /(tiene|tienen|ten[eé]s) (toda )?(mi|su|la) historia cl[ií]nica|historia cl[ií]nica (ya )?(la )?tiene|ya (le |les )?(di|pas[eé]|mand[eé]|dimos|pasamos) (todos )?(mis|los|sus) datos|(la (dra|doctora)|ustedes|ella) ya (me conoce|tiene(n)? (todos )?(mis|sus|los) datos)|ya (hice|complet[eé]|llen[eé]|hicimos|completamos|llenamos) (la|una|esa|esta) ficha/i;
 function fichaRequisitoTxt_(c, cat, d) {
   const esp = String((d || {})._espera || '');
   if (c.tramite !== FICHA_T || !esp || esTurno_(esp)) return '';
