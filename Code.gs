@@ -52,6 +52,7 @@
  *   ESPERA_LARGA_SEG segundos que espera cuando el mensaje anuncia que sigue ("Tomo", "sí" a una pregunta abierta, "un momento", mensaje cortado); 20 por defecto, entre 10 y 30
  *   IA_ABIERTAS     siempre (por defecto) | dificiles | off: modelo mayor (IA_ABIERTAS_MODELO, sonnet) para las respuestas a preguntas sin botones
  *                   El rol lleva el motivo (abierta_varios, abierta_larga, abierta_lista, abierta_tarde, abierta_repregunta, abierta_corta): MODELO_ABIERTA_<MOTIVO> o MODELO_ABIERTA = haiku
+ *   FICHA_PRESENTACION si = la ficha arranca pidiéndole que se presente (audio o escrito) y Opus anota lo que dijo; no (por defecto) = como siempre
  *   RECETA_ANT_DIAS días desde la última receta para ofrecerle repetir la misma lista (20 por defecto; antes, o si era un antibiótico, se juntan de nuevo)
  *   RECETA_DEMORA "no" apaga el aviso de la demora de las recetas al empezar el pedido (texto receta_demora, recetaDemoraTxt_). Por defecto prendido
  *   RECETA_REVISION "no" apaga la revisión de repetidos al juntar la lista de recetas (rcRevisarRepetidos_, Opus; MODELO_RECETA_REVISION cambia el modelo). Por defecto prendida
@@ -93,7 +94,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.529';
+const BOT_VERSION = '1.9.530';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -224,6 +225,9 @@ const TXT = {
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
   receta_tres_meses: 'Le aviso que ya pasaron los tres meses desde su primera receta por este chat: para seguir con las recetas necesita el turno de primera vez con la Dra. Si quiere que se lo pidamos, escríbame "turno".',
+  ficha_presentacion_req: 'Tenemos que completar su ficha, es un requisito del consultorio para cualquier gestión.',
+  ficha_presentacion: 'Para empezar, le pido que se presente, en un audio o por escrito, como si estuviera en la consulta:\n• Edad, peso y altura, y su estado civil\n• Qué enfermedades tiene, y si tuvo operaciones o internaciones\n• Qué remedios toma\n• Si en su familia directa hubo problemas del corazón, diabetes, cáncer o demencia\n• Cómo se maneja en el día a día (con quién vive, si sale de su casa sin ayuda)\n\nPuede agregar cualquier otra cosa que le parezca importante y la vamos a tener en cuenta.',
+  ficha_presentacion_familiar: 'Para empezar, le pido que me presente a {NOMBRE}, en un audio o por escrito, como si estuviera en la consulta:\n• Edad, peso y altura, y su estado civil\n• Qué enfermedades tiene, y si tuvo operaciones o internaciones\n• Qué remedios toma\n• Si en su familia directa hubo problemas del corazón, diabetes, cáncer o demencia\n• Cómo se maneja en el día a día (con quién vive, si sale de su casa sin ayuda)\n\nPuede agregar cualquier otra cosa que le parezca importante y la vamos a tener en cuenta.',
   turno_ya_hecho: 'Entendido, gracias. Le paso lo que mandó a Pablo para que lo tenga la Dra. No hace falta pedir otro turno.',
   turno_confirmar: 'Listo, le paso su consulta a Pablo para que le confirme el turno por este chat.',
   receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
@@ -500,7 +504,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA RECETA_ANT_DIAS';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES FICHA_PRESENTACION IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA RECETA_ANT_DIAS';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -3716,6 +3720,7 @@ function pasoIA_(ctx) {
   try { if (frustracionOfrecer_(ctx, msgs)) return; } catch (e) { console.error('frustración: ' + e); }
   try { turnoDicho_(c, msgs); } catch (e) { console.error('turno dicho: ' + e); }
   try { if (turnoYaHecho_(ctx, cat, msgs)) return; } catch (e) { console.error('turno ya hecho: ' + e); }
+  try { presentacionLeer_(ctx, cat, msgs); } catch (e) { console.error('presentación: ' + e); }
   try { if (afiliadoEscrito_(ctx, c, msgs)) return; } catch (e) { console.error('afiliado escrito: ' + e); }
   try { const dt = detalleTardio_(msgs); if (dt) c._ctxExtra.push(dt); } catch (e) { console.error('detalle tardío: ' + e); }
   try { const bg = bloqueGlobal_(c, cat, msgs); c._bloqueFijo = bg; if (bg.length) c._ctxExtra.push('- Su última respuesta ya quedó anotada para todo el bloque (' + bg.join(', ') + '). No preguntes ninguno de esos datos: seguí con la próxima pregunta de la ficha.'); } catch (e) { console.error('bloque global: ' + e); }
@@ -4575,6 +4580,7 @@ function pasoIA_(ctx) {
       } catch (e) { console.error('fuera de orden: ' + e); }
       const pB = preguntaBloque_(c, cat, respuesta);
       if (pB) { respuesta = pB; r.pregunta_campo = ''; }
+      try { const pP = presentacionPedir_(ctx, cat, respuesta); if (pP) { respuesta = pP; r.pregunta_campo = ''; } } catch (e) { console.error('presentación: ' + e); }
     }
   } catch (e) { console.error('modalidad: ' + e); }
   // Pedido "todo junto": si hay un texto junto_<trámite> (hoja Textos), una sola vez se le pide contar todo el pedido en un mensaje (escrito o audio) y el modelo mayor lo reparte; lo que falte se pregunta de a uno
@@ -4972,6 +4978,79 @@ function campoCat_(cat, c, campo) {
 const FAM_NOMBRE = { fam_cardiovascular: 'enfermedades del corazón', fam_diabetes: 'diabetes', fam_cancer: 'cáncer', fam_demencia: 'demencia (como Alzheimer)' };
 /** ¿Lo que dijo de la actividad física es hacer ejercicio de verdad? (moderada, intensa, gimnasio, pilates, caminatas...) */
 function haceActividad_(v) { return /moderad|intens|gimnas|pilates|camin|yoga|nata|bicic|baile|bailo|tenis|f[uú]tbol|aqua|zumba|entren/i.test(String(v || '')); }
+/**
+ * La ficha arranca con una presentación (1.9.530, Nico 18/12; llave FICHA_PRESENTACION = si en Config, apagada por defecto).
+ * En vez de la primera pregunta de salud, se le pide que se presente (o presente al paciente) en un audio o por escrito: edad, peso, altura, estado
+ * civil, enfermedades, operaciones e internaciones, remedios, antecedentes familiares y cómo se maneja en el día a día. Opus (rol ficha_presentacion,
+ * MODELO_FICHA_PRESENTACION lo cambia) anota solo lo que dijo claro; lo que no aclaró se pregunta después como siempre (la IA de la charla, de a uno).
+ * Lo que contó y no va en ningún campo queda resumido en la columna relato de Fichas, para la Dra. Cuenta poco (menos de 6 palabras): sigue la ficha de siempre.
+ * Registros ficha_presentacion (se pidió) y ficha_presentacion_leida (cuántos campos anotó).
+ */
+const PRES_CAMPOS = ['peso', 'altura', 'estado_civil', 'patologicos', 'quirurgicos', 'internaciones', 'alergias', 'medicacion', 'fam_cardiovascular', 'fam_diabetes', 'fam_cancer', 'fam_demencia', 'tabaquismo', 'alcohol', 'actividad_fisica', 'convivencia', 'tipo_domicilio', 'actividades_sociales', 'puede_dinero', 'puede_telefono_uso', 'puede_compras', 'puede_medicacion_sola', 'puede_transporte', 'puede_cocina', 'caida_ultimo_anio', 'baston_andador', 'mareos', 'alteraciones_visuales', 'usa_panales'];
+function presentacionActiva_() { return /^s/i.test(String(prop_('FICHA_PRESENTACION') || '')); }
+/** Después de la IA: si lo que sigue es la primera pregunta de la ficha y falta casi todo, va la presentación en lugar de esa pregunta. */
+function presentacionPedir_(ctx, cat, respuesta) {
+  const c = ctx.c, t = c.tramite;
+  if (!presentacionActiva_() || (t !== FICHA_T && t !== 'primera_vez') || !cat[t]) return '';
+  const d = datos_(c), ses = String(c.sesion_ts || '1');
+  if (d._presQ) return ''; // una sola vez por paciente
+  const f1 = faltantes_(cat, d, t)[0];
+  if (!f1 || f1.tramite !== t || !cat[FICHA_T] || !cat[FICHA_T].campos.some(function (f) { return f.campo === f1.f.campo; })) return ''; // lo que sigue es de la ficha (no del turno: modalidad, disponibilidad)
+  const dt = d[t] || {}, tiene = function (k) { return cat[t].campos.some(function (f) { return f.campo === k; }); };
+  const vacios = PRES_CAMPOS.filter(function (k) { return tiene(k) && !String(dt[k] || '').trim(); });
+  if (vacios.length < 6) return ''; // la ficha ya está bastante completa: se sigue preguntando lo que falta
+  const id = d[ID_TRAMITE] || {}, qe = String(id.quien_escribe || ''), otro = !!qe && !/^paciente/i.test(qe);
+  const nom = String(id.nombre_apellido || '').trim().split(/\s+/)[0] || '';
+  const nomB = nom ? nom.charAt(0).toUpperCase() + nom.slice(1).toLowerCase() : 'la persona que se atiende';
+  const yaAviso = /ficha/i.test(String(ctx._previo || '')) || /\bficha\b/i.test(String(respuesta || ''));
+  // Lo que la IA decía antes de su pregunta (por ejemplo la demora del turno) se conserva, salvo lo que habla de la ficha o de datos
+  const partes = String(respuesta || '').split(/\s*\|\|?\s*/), ult = partes.pop() || '';
+  const antes = frases_(ult).filter(function (o) { return !/\?/.test(o) && !/ficha|datos|pregunt|vamos de a poco|por partes|por ejemplo/i.test(o); }).join(' ');
+  const txP = (yaAviso ? '' : txt_('ficha_presentacion_req') + ' ') + (otro ? txt_('ficha_presentacion_familiar').replace(/\{NOMBRE\}/g, nomB) : txt_('ficha_presentacion'));
+  d._presQ = ses; d._presPend = ses; c.datos = JSON.stringify(d); delete c._datos;
+  logError_(c.wa_id, 'ficha_presentacion', t, vacios.length + ' datos de la ficha por preguntar');
+  return partes.concat([antes ? antes + '\n\n' + txP : txP]).filter(String).join(' || ');
+}
+/** Antes de la IA: lee la presentación con Opus y anota lo que dijo claro. */
+function presentacionLeer_(ctx, cat, msgs) {
+  const c = ctx.c, d = datos_(c), t = c.tramite;
+  if (!d._presPend || d._presPend !== String(c.sesion_ts || '1') || (t !== FICHA_T && t !== 'primera_vez') || !cat[t]) return false;
+  const ms = msgs || [], us = []; let i = ms.length - 1;
+  for (; i >= 0 && ms[i].role === 'user'; i--) if (typeof ms[i].content === 'string') us.unshift(ms[i].content);
+  if (i < 0 && us.length > 1) us.splice(0, us.length - 1); // el historial no trae la pregunta: solo lo último que escribió
+  const u = us.join('\n').replace(/\[[^\]]*\]\s*/g, ' ').replace(/^\s*🎤\s*/gm, '').trim(); // sin las marcas del sistema ([escrito antes de…], [envió una foto])
+  delete d._presPend; c.datos = JSON.stringify(d); delete c._datos;
+  if (!u || norm_(u).split(' ').filter(Boolean).length < 6) { logError_(c.wa_id, 'ficha_presentacion_leida', '0', 'contó poco: sigue la ficha de siempre'); return false; }
+  const dt = d[t] || {}, campos = cat[t].campos.filter(function (f) { return PRES_CAMPOS.indexOf(f.campo) >= 0 && !String(dt[f.campo] || '').trim(); });
+  if (!campos.length) return false;
+  const props = {}; campos.forEach(function (f) {
+    const ops = String(f.opciones || '').split('|').map(function (x) { return x.trim(); }).filter(String);
+    props[f.campo] = { type: 'string', description: (f.guia || f.campo).slice(0, 300) + (ops.length && f.campo !== 'medicacion' ? ' Una de: ' + ops.join(', ') + '.' : '') + ' Vacío si no lo dijo o si dudás.' };
+  });
+  props.relato = { type: 'string', description: 'Resumen en una o dos frases de lo que contó que NO entra en ningún otro campo (preocupaciones, síntomas actuales, contexto). Vacío si no hay nada.' };
+  const herr = { name: 'ficha', description: 'Los datos de la ficha que dijo en su presentación.', input_schema: { type: 'object', properties: props, required: Object.keys(props) } };
+  const qe = String((d[ID_TRAMITE] || {}).quien_escribe || ''), otro = !!qe && !/^paciente/i.test(qe);
+  const sis = 'Sos la secretaria de una médica de cabecera de PAMI. ' + (otro ? 'Un familiar o cuidador presentó al paciente' : 'El paciente se presentó') + ' para su ficha clínica, en un audio transcripto o por escrito. ' +
+    'Anotá en cada campo solo lo que dijo con claridad, con sus palabras y en pocas palabras. Si no lo dijo o dudás, dejalo vacío: un dato equivocado en la historia clínica es peor que preguntarlo después. ' +
+    'Antecedentes familiares (fam_*): solo padres, hermanos o hijos; lo que tiene el propio paciente va en patologicos, nunca en fam_*. Si dice que en la familia no hubo nada de eso, poné No en los cuatro. ' +
+    'Medicación: los remedios que toma, como los nombró (por ejemplo "Toma: losartán 50, aspirina"); si dice que no toma nada, "No tomo". Peso en kilos y altura en metros, solo si dio el número. ' +
+    'Operaciones en quirurgicos e internaciones en internaciones; si dice que nunca lo operaron o internaron, "No". Para los campos con opciones, usá exactamente una de las opciones.';
+  const r = iaLlamar_(c.wa_id, IA_MODELOS.opus, sis, [herr], [{ role: 'user', content: u.slice(0, 6000) }], 'ficha_presentacion') || {};
+  const nuevos = {}; let n = 0;
+  campos.forEach(function (f) {
+    let v = String(r[f.campo] || '').trim(); if (!v || VALOR_RELLENO_RE.test(v)) return;
+    const ops = String(f.opciones || '').split('|').map(function (x) { return x.trim(); }).filter(String);
+    if (ops.length && f.campo !== 'medicacion') { const o = ops.filter(function (x) { return norm_(x) === norm_(v); })[0]; if (!o) return; v = o; } // con opciones: solo una de las opciones
+    nuevos[f.campo] = v; n++;
+  });
+  if (n) mergeDatos_(cat, d, t, nuevos);
+  const rel = String(r.relato || '').trim();
+  if (rel) { d[t] = d[t] || {}; d[t]._relato = short_(rel, 500); }
+  c.datos = JSON.stringify(d); delete c._datos;
+  c._anotoCodigo = (c._anotoCodigo || []).concat(Object.keys(nuevos));
+  logError_(c.wa_id, 'ficha_presentacion_leida', String(n), Object.keys(nuevos).join(', ') + (rel ? ' | relato: ' + short_(rel, 150) : ''));
+  return n > 0;
+}
 function preguntaBloque_(c, cat, respuesta, forzar) { // forzar: la IA preguntó otro tema; si el que toca es alimentación o antecedentes familiares, va esa pregunta igual
   const t = c.tramite, d = datos_(c), dt = d[t] || {};
   if (!cat[t]) return '';
@@ -9514,6 +9593,7 @@ function fichaSync__sinCandado(c, cat, d, id) {
   if (t === FICHA_T || t === 'primera_vez') fichaDeducir_(d[t]);
   const val = {};
   campos.forEach(function (x) { const v = String(d[t][x.campo] || '').trim(); if (v) val[x.campo] = v; });
+  if (String(d[t]._relato || '').trim()) val.relato = String(d[t]._relato).trim(); // 1.9.530: lo que contó en la presentación y no va en ningún campo, para la Dra.
   const row = fichaUpsert_(f, id, afil, val, campos, d, true);
   if (row) { d._frow = row; if (!d._fprecarga) d._fprecarga = kp; }
   return out;

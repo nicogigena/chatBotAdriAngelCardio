@@ -63,3 +63,20 @@ ficha_ya_tiene,"Entiendo. Igual, es un requisito del consultorio tener la ficha 
 turno_ya_hecho,"Entendido, gracias. Le paso lo que mandó a Pablo para que lo tenga la Dra. No hace falta pedir otro turno."
 turno_confirmar,"Listo, le paso su consulta a Pablo para que le confirme el turno por este chat."
 receta_tres_meses,"Le aviso que ya pasaron los tres meses desde su primera receta por este chat: para seguir con las recetas necesita el turno de primera vez con la Dra. Si quiere que se lo pidamos, escríbame ""turno""."
+ficha_presentacion_req,"Tenemos que completar su ficha, es un requisito del consultorio para cualquier gestión."
+ficha_presentacion,"Para empezar, le pido que se presente, en un audio o por escrito, como si estuviera en la consulta:
+• Edad, peso y altura, y su estado civil
+• Qué enfermedades tiene, y si tuvo operaciones o internaciones
+• Qué remedios toma
+• Si en su familia directa hubo problemas del corazón, diabetes, cáncer o demencia
+• Cómo se maneja en el día a día (con quién vive, si sale de su casa sin ayuda)
+
+Puede agregar cualquier otra cosa que le parezca importante y la vamos a tener en cuenta."
+ficha_presentacion_familiar,"Para empezar, le pido que me presente a {NOMBRE}, en un audio o por escrito, como si estuviera en la consulta:
+• Edad, peso y altura, y su estado civil
+• Qué enfermedades tiene, y si tuvo operaciones o internaciones
+• Qué remedios toma
+• Si en su familia directa hubo problemas del corazón, diabetes, cáncer o demencia
+• Cómo se maneja en el día a día (con quién vive, si sale de su casa sin ayuda)
+
+Puede agregar cualquier otra cosa que le parezca importante y la vamos a tener en cuenta."

@@ -45,6 +45,8 @@ const REDES_LISTA = [
   ['ficha_conflicto_resuelto', 'fichaVincular_'],
   ['ficha_desvio', 'pasoIA_'],
   ['ficha_postergada', 'pasoIA_'],
+  ['ficha_presentacion', 'presentacionPedir_'],
+  ['ficha_presentacion_leida', 'presentacionLeer_'],
   ['ficha_promesa_quitada', 'pasoIA_'],
   ['ficha_renombrada', 'fichaPropiaRenombrar_'],
   ['ficha_ya_tiene', 'pasoIA_'],
