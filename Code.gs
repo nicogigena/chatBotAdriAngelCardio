@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.523';
+const BOT_VERSION = '1.9.524';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3407,6 +3407,10 @@ function turnoYaHecho_(ctx, cat, msgs) {
   botText_(ctx, txt_('turno_ya_hecho'));
   return true;
 }
+/** Dice que ya eligió a la Dra. como médica de cabecera ("hice el cambio de médico de cabecera", "ahora la tiene a usted como médica de cabecera"). */
+const CAPITA_DICHA_RE = /\b((hice|hicimos|hizo|hicieron) el cambio de medic|cambi(e|o|amos|aron) (de |el )?medic[oa] de cabecera|(la|lo|me|nos) (tiene|tienen) (a usted |a la (dra|doctora) )?como medic|ya (estoy|esta|estamos) en (su|la) (capita|cartilla)|me (pase|pasaron|anote|anotaron|agregue|agregaron|sume|cambie|cambiaron) (a|con) (usted|la (dra|doctora))|(la )?eleg\w* (a la (dra|doctora)|a usted) como medic)/;
+/** Cobertura para la hoja Fichas: cápita, extra cápita, o "Cápita (Revisar)" si dice que se cambió y el padrón todavía no lo tiene. */
+function coberturaFicha_(id) { return id.en_padron === 'si' ? 'cápita' : id.en_padron === 'no' ? (id._capitaDicha ? 'Cápita (Revisar)' : 'extra cápita') : ''; }
 function turnoDicho_(c, msgs) {
   const u = (msgs || [])[(msgs || []).length - 1];
   if (!u || u.role !== 'user' || typeof u.content !== 'string') return;
@@ -3428,6 +3432,9 @@ function turnoDicho_(c, msgs) {
       else if (rs.some(function (x) { return /^(si\b|ya (me|se) atendi|ya la vi|ya fui)/.test(x); })) { id.atendido_dra = 'si (' + hoy + ')'; cambio = true; logError_(c.wa_id, 'atendido_codigo', 'si', short_(rs.join(' / '), 80)); }
     }
   }
+  // Fuera del padrón pero dice que ya eligió a la Dra. como médica de cabecera (1.9.524, Nico 18/12): PAMI tarda en actualizar el padrón. No se
+  // interrumpe nada: la ficha dice "Cápita (Revisar)" para que el equipo lo corrobore. Registro capita_revisar.
+  if (id.en_padron === 'no' && !id._capitaDicha && CAPITA_DICHA_RE.test(t)) { id._capitaDicha = short_(String(u.content).replace(/\s+/g, ' '), 150); cambio = true; logError_(c.wa_id, 'capita_revisar', id.nro_afiliado || '', id._capitaDicha); }
   if (RE_AVISO_TURNO.test(t) && !RE_PIDE_TURNO.test(t) && !turnoDeOtro_(t)) { d._turno_dado = short_(String(u.content).replace(/\s+/g, ' '), 200); d._turno_dado_ses = String(c.sesion_ts || '1'); cambio = true; }
   if (cambio) { c.datos = JSON.stringify(d); delete c._datos; }
 }
@@ -9481,6 +9488,7 @@ function fichaUpsert_(f, id, afil, val, campos, d, crear) {
       if (f.hd.indexOf(k) < 0) { f.hd.push(k); f.sh.getRange(1, f.hd.length).setValue(k).setFontWeight('bold'); }
     });
     const extra = { par: id.par, dni: id.dni, fecha_nacimiento: id.fecha_nacimiento, mail: id.mail, edad: edadDe_(id.fecha_nacimiento) };
+    if (id._capitaDicha && id.en_padron === 'no') { extra.cobertura = 'Cápita (Revisar)'; if (/^extra c[aá]pita$/i.test(String(f.o.cobertura || '').trim())) d._fw.cobertura = String(f.o.cobertura).trim(); }
     f.hd.forEach(function (h, i) {
       if (!h || h === 'faltan') return;
       const nuevo = String(val[h] !== undefined ? val[h] : (extra[h] || '')).trim();
@@ -9509,7 +9517,7 @@ function fichaUpsert_(f, id, afil, val, campos, d, crear) {
   }
   Object.keys(val).concat(d._wa ? ['telefonos'] : []).forEach(function (k) { if (hd.indexOf(k) < 0) { hd.push(k); sh.getRange(1, hd.length).setValue(k).setFontWeight('bold'); } });
   const base = { nro_afiliado: afil, par: id.par || '', nombre_apellido: id.nombre_apellido || '', dni: id.dni || '', fecha_nacimiento: id.fecha_nacimiento || '', mail: id.mail || '', edad: edadDe_(id.fecha_nacimiento), telefonos: d._wa || '', fecha_ficha: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'),
-    faltan: falta(val), revisar: '', cobertura: id.en_padron === 'si' ? 'cápita' : id.en_padron === 'no' ? 'extra cápita' : '', info: 'cargada por el bot' };
+    faltan: falta(val), revisar: '', cobertura: coberturaFicha_(id), info: 'cargada por el bot' };
   const fila = hd.map(function (h) { return String(val[h] !== undefined ? val[h] : (base[h] || '')); });
   Object.keys(val).forEach(function (k) { d._fw[k] = val[k]; });
   const row = Math.max(sh.getLastRow(), 1) + 1;
@@ -9868,7 +9876,7 @@ function hubChats() {
       wa_id: String(o.wa_id), nombre: String(id.nombre_apellido || o.nombre || ''), estado: o.estado,
       ultimo_ts: Number(o.ultimo_ts) || 0, ultimo_texto: String(o.ultimo_texto || ''), no_leidos: Number(o.no_leidos) || 0,
       ultimo_in_ts: Number(o.ultimo_in_ts) || 0, ventana_ms: Math.max(0, (Number(o.ultimo_in_ts) || 0) + VENTANA_MS - now),
-      origen: id.en_padron === 'si' ? 'en padrón' : id.en_padron === 'no' ? 'fuera de cápita' : '',
+      origen: id.en_padron === 'si' ? 'en padrón' : id.en_padron === 'no' ? (id._capitaDicha ? 'Cápita (Revisar): dice que se cambió a la Dra.' : 'fuera de cápita') : '',
       zona: etiquetaTramite_(o.tramite),
       etiqueta: etiquetaChat_(o.revisar_dra),
       revisar_dra: etiquetaChat_(o.revisar_dra) === 'Revisar Dra.',
