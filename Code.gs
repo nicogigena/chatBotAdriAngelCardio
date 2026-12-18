@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.522';
+const BOT_VERSION = '1.9.523';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -223,6 +223,8 @@ const TXT = {
   ia_falla: 'Gracias por escribir. Pablo le responde de lunes a viernes de 9 a 13 y de 16 a 18.',
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
+  turno_ya_hecho: 'Entendido, gracias. Le paso lo que mandó a Pablo para que lo tenga la Dra. No hace falta pedir otro turno.',
+  turno_confirmar: 'Listo, le paso su consulta a Pablo para que le confirme el turno por este chat.',
   receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
   consulta_dra: 'Listo, se lo paso a la Dra. Angel para que lo vea. Le escribimos por este chat.',
   receta_pregunta_nota: 'Lo que me preguntó se lo paso a Natalia junto con la solicitud, para que lo vea.',
@@ -3375,6 +3377,36 @@ function sintomasPedido_(c, d, msgs) {
   logError_(c.wa_id, 'sintomas_pedido', t, short_(nuevo.join(' / '), 150));
   return true;
 }
+/** Un turno con la Dra. que ya existe no es un turno nuevo (A51, 1.9.523). Con un turno en curso (o en la cola, o esperando la ficha):
+ *  - "el turno ya lo tuvo", "solo era para adjuntar el informe", "no es necesario arreglar un turno": no se pide disponibilidad; se saca el turno,
+ *    lo que mandó le llega a Pablo por mail como "mandó algo más" y un solo mensaje (turno_ya_hecho). Registro turno_ya_hecho.
+ *  - "quiero confirmar el turno que tengo hoy": pasa a Pablo enseguida (turno_confirmar), sin pedir días ni horarios. Registro turno_confirmar.
+ *  Caso real (17/12 y 18/12): mandó el informe del electro, contestó "el turno ya lo tuvo" y el bot pidió días y horarios; al otro día,
+ *  "solo era para adjuntar el informe, no es necesario arreglar un turno" y no le llegó a nadie. */
+const TURNO_YA_HECHO_RE = /\b(el turno ya (lo |la )?(tuv|pas|fue)\w*|ya (tuv|tuvimos)\w* (el |la )?(turno|consulta)|ya (fui|fue|fuimos) (a|al) (la )?(turno|consulta)|solo (era|es|queria) (para )?(adjuntar|mandar|enviar|pasar|dejar)\w*|no (es necesario|hace falta|necesito|necesita|necesitamos|quiero) (arreglar|sacar|pedir|coordinar|otro|un|ningun)\w*( otro| un| ningun)? turno)\b/;
+const TURNO_CONFIRMAR_RE = /\b(confirmar|confirmen|confirmarme|confirmeme|confirmame) (el |mi |su )?turno|(el|mi) turno (es|era) (hoy|manana)|turno (virtual |presencial )?(que tengo |de )?(hoy|manana)\b/;
+function turnoYaHecho_(ctx, cat, msgs) {
+  const c = ctx.c, d = datos_(c), ms = msgs || [], us = [];
+  for (let i = ms.length - 1; i >= 0 && ms[i].role === 'user'; i--) if (typeof ms[i].content === 'string') us.unshift(ms[i].content);
+  const u = us.join('\n').trim(); if (!u) return false;
+  const n = norm_(u);
+  const turnoEn = esTurno_(String(c.tramite || '')) || esTurno_(String(d._espera || '')) || pendientesList_(c).some(esTurno_);
+  if (!turnoEn || turnoDeOtro_(n)) return false;
+  const yaHecho = TURNO_YA_HECHO_RE.test(n), confirmar = !yaHecho && TURNO_CONFIRMAR_RE.test(n);
+  if (yaHecho && RE_PIDE_TURNO.test(n) && !/\bno\b/.test(n)) return false; // "ya tuve el turno y necesito otro": sigue el turno
+  if (!yaHecho && !confirmar) return false;
+  const t = esTurno_(String(c.tramite || '')) ? c.tramite : esTurno_(String(d._espera || '')) ? d._espera : pendientesList_(c).filter(esTurno_)[0];
+  if (confirmar) { logError_(c.wa_id, 'turno_confirmar', t, short_(u, 150)); derivar_(ctx, 'quiere confirmar o consultar un turno que ya tiene: "' + short_(u, 150) + '"', txt_('turno_confirmar'), 'Pablo'); return true; }
+  // Se saca el turno (en curso, en la cola o esperando la ficha): lo que pidió ya pasó
+  if (esTurno_(String(c.tramite || ''))) { const pend = pendientesList_(c).filter(function (x) { return !esTurno_(x); }); c.tramite = pend.shift() || ''; c.pendientes = pend.length ? JSON.stringify(pend) : ''; }
+  else c.pendientes = (function (p) { return p.length ? JSON.stringify(p) : ''; })(pendientesList_(c).filter(function (x) { return !esTurno_(x); }));
+  if (esTurno_(String(d._espera || ''))) { delete d._espera; c.datos = JSON.stringify(d); delete c._datos; }
+  const foto = ms.slice(-12).some(function (m) { return m.role === 'user' && typeof m.content === 'string' && /\[envi[oó] (una foto|un archivo|un pdf|un documento|un estudio)/i.test(m.content); });
+  notify_(ctx, 'Mandó algo más', 'Pablo', 'Mandó un informe o un estudio de un turno que ya tuvo (no pide otro turno):\n"' + short_(u, 500) + '"' + (foto ? '\nLa foto o el archivo está en el chat.' : ''));
+  logError_(c.wa_id, 'turno_ya_hecho', t, short_(u, 150));
+  botText_(ctx, txt_('turno_ya_hecho'));
+  return true;
+}
 function turnoDicho_(c, msgs) {
   const u = (msgs || [])[(msgs || []).length - 1];
   if (!u || u.role !== 'user' || typeof u.content !== 'string') return;
@@ -3675,6 +3707,7 @@ function pasoIA_(ctx) {
   } catch (e) { console.error('frustración: ' + e); }
   try { if (frustracionOfrecer_(ctx, msgs)) return; } catch (e) { console.error('frustración: ' + e); }
   try { turnoDicho_(c, msgs); } catch (e) { console.error('turno dicho: ' + e); }
+  try { if (turnoYaHecho_(ctx, cat, msgs)) return; } catch (e) { console.error('turno ya hecho: ' + e); }
   try { if (afiliadoEscrito_(ctx, c, msgs)) return; } catch (e) { console.error('afiliado escrito: ' + e); }
   try { const dt = detalleTardio_(msgs); if (dt) c._ctxExtra.push(dt); } catch (e) { console.error('detalle tardío: ' + e); }
   try { const bg = bloqueGlobal_(c, cat, msgs); c._bloqueFijo = bg; if (bg.length) c._ctxExtra.push('- Su última respuesta ya quedó anotada para todo el bloque (' + bg.join(', ') + '). No preguntes ninguno de esos datos: seguí con la próxima pregunta de la ficha.'); } catch (e) { console.error('bloque global: ' + e); }
