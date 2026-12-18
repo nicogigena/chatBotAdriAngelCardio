@@ -49,6 +49,7 @@
  *   HAIKU_GUIA      si: suma la guía corta para Haiku al final del prompt del turno
  *   MODELO_<ROL>    haiku | sonnet | opus: cambia el modelo de un rol (ver modeloPara_)
  *   AUDIO_MAX_KB    tamaño máximo de un audio para transcribirlo, en KB (por defecto 1500, unos 15 minutos)
+ *   ALGO_MAS_ESPERA_MIN minutos que espera el mail de "Mandó algo más" para juntar lo que el paciente siga mandando en uno solo; 10 por defecto, 0 = sale ya
  *   ESPERA_PRESENTACION_SEG segundos que espera mientras se presenta para la ficha (FICHA_PRESENTACION), por si manda varios audios; 60 por defecto, entre 10 y 90
  *   ESPERA_LARGA_SEG segundos que espera cuando el mensaje anuncia que sigue ("Tomo", "sí" a una pregunta abierta, "un momento", mensaje cortado); 20 por defecto, entre 10 y 30
  *   IA_ABIERTAS     siempre (por defecto) | dificiles | off: modelo mayor (IA_ABIERTAS_MODELO, sonnet) para las respuestas a preguntas sin botones
@@ -95,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.535';
+const BOT_VERSION = '1.9.536';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -506,7 +507,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA ESPERA_PRESENTACION_SEG EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES FICHA_PRESENTACION IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA RECETA_ANT_DIAS';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ALGO_MAS_ESPERA_MIN ANALISIS_FECHAS AFILIADO_ESPERA ESPERA_PRESENTACION_SEG EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES FICHA_PRESENTACION IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA RECETA_ANT_DIAS';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -760,6 +761,70 @@ function mailCuentaOk_() {
   const cuenta = mailCuenta_();
   if (!cuenta) return true;
   try { return String(Session.getEffectiveUser().getEmail() || '').toLowerCase() === cuenta; } catch (e) { return true; }
+}
+/** 1.9.536 (A73, idea de Nico, 18/12): los mails de "Mandó algo más" esperan ALGO_MAS_ESPERA_MIN minutos (10 por defecto; 0 = salen ya) y lo
+ *  que el paciente siga mandando en ese plazo se suma al mismo mail. El plazo corre desde el primer mensaje. Quedan en la hoja MailsEspera (la
+ *  caché se borra y un mail no se puede perder) y los manda colaWebhook al vencer. Lo urgente no pasa por acá. Devuelve 'ya' (salió en el momento),
+ *  'nuevo' (abrió una espera) o 'sumado' (se sumó a una espera abierta). */
+const MAILESP_COLS = ['clave', 'wa', 'destino', 'asunto', 'desde', 'hasta', 'items', 'estado'];
+function algoMasMin_() { const v = prop_('ALGO_MAS_ESPERA_MIN'); const n = v === '' || v == null ? 10 : Number(v); return isNaN(n) ? 10 : Math.max(0, Math.min(n, 120)); }
+/** ¿Hay una espera abierta (no por vencer) para este chat, destino y asunto? */
+function mailEsperaAbierta_(wa, destino, asunto) {
+  if (!(algoMasMin_() > 0)) return false;
+  const sh = ss_().getSheetByName('MailsEspera');
+  if (!sh || sh.getLastRow() < 2) return false;
+  const clave = wa + '|' + destino + '|' + asunto, now = Date.now();
+  return sh.getRange(2, 1, sh.getLastRow() - 1, MAILESP_COLS.length).getValues().some(function (r) { return String(r[0]) === clave && !String(r[7]) && Number(r[5]) > now + 30000; });
+}
+function notifyEspera_(ctx, asunto, destino, extra) {
+  const c = ctx.c, min = algoMasMin_();
+  // en un examen no se escribe la hoja: el mail sale como antes (el examen lo intercepta)
+  if (EX_SIN_ESCRIBIR || !(min > 0)) { notify_(ctx, asunto, destino, extra); return 'ya'; }
+  try {
+    const sh = hoja_(ss_(), 'MailsEspera', MAILESP_COLS), now = Date.now(), clave = c.wa_id + '|' + destino + '|' + asunto;
+    const item = { h: Utilities.formatDate(new Date(now), TZ, 'HH:mm'), t: String(extra || '') };
+    const last = sh.getLastRow();
+    if (last >= 2) {
+      const v = sh.getRange(2, 1, last - 1, MAILESP_COLS.length).getValues();
+      for (let i = v.length - 1; i >= 0; i--) {
+        // solo una espera que no está por vencer (30 s de margen): la que vence la puede estar mandando colaWebhook
+        if (String(v[i][0]) === clave && !String(v[i][7]) && Number(v[i][5]) > now + 30000) {
+          let its = []; try { its = JSON.parse(String(v[i][6] || '[]')); } catch (e) {}
+          its.push(item); sh.getRange(i + 2, 7).setValue(JSON.stringify(its));
+          return 'sumado';
+        }
+      }
+    }
+    sh.appendRow([clave, String(c.wa_id), destino, asunto, now, now + min * 60000, JSON.stringify([item]), ''].map(sinFormula_));
+    try { CacheService.getScriptCache().put('mailesp', '1', 21600); } catch (e) {}
+    return 'nuevo';
+  } catch (e) { console.error('mail en espera: ' + e); notify_(ctx, asunto, destino, extra); return 'ya'; } // si la hoja falla, sale en el momento
+}
+/** Manda los mails en espera que vencieron (colaWebhook). Las filas mandadas quedan marcadas; se borran juntas cuando todas son viejas. */
+function mailsEsperaVaciar_() {
+  if (!hayQueMirar_('mailesp')) return;
+  const sh = ss_().getSheetByName('MailsEspera');
+  if (!sh || sh.getLastRow() < 2) { try { CacheService.getScriptCache().remove('mailesp'); } catch (e) {} return; }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const now = Date.now(), n = sh.getLastRow() - 1, v = sh.getRange(2, 1, n, MAILESP_COLS.length).getValues();
+    let quedan = 0;
+    v.forEach(function (r, i) {
+      if (String(r[7])) return;
+      if (Number(r[5]) > now) { quedan++; return; }
+      let its = []; try { its = JSON.parse(String(r[6] || '[]')); } catch (e) {}
+      let c = null; try { const f = chatRow_(String(r[1])); if (f) c = readChat_(f.sh, f.row); } catch (e) {}
+      if (!c) c = { wa_id: String(r[1]), datos: '{}' };
+      const cuerpo = (its.length > 1 ? 'Mandó ' + its.length + ' mensajes:\n\n' : '') + its.map(function (it) { return (its.length > 1 ? '[' + it.h + '] ' : '') + it.t; }).join('\n\n');
+      try { notify_({ c: c }, String(r[3]), String(r[2]), cuerpo); sh.getRange(i + 2, 8).setValue('enviado ' + Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm')); }
+      catch (e) { quedan++; logError_(String(r[1]), 'mail_espera', '', String(e).slice(0, 200)); }
+    });
+    try { if (quedan) CacheService.getScriptCache().put('mailesp', '1', 21600); else CacheService.getScriptCache().remove('mailesp'); } catch (e) {}
+    // Limpieza: si todas las filas ya salieron y la última tiene más de 2 días, se borran juntas (una nueva que llegue mientras tanto queda abajo y no se toca)
+    const ult = v[v.length - 1];
+    if (!quedan && String(ult[7]) && now - Number(ult[4]) > 2 * 86400000) sh.deleteRows(2, n);
+  } finally { lock.releaseLock(); }
 }
 /** Manda los mails que quedaron en cola (corre en colaWebhook, como la cuenta del consultorio). */
 function colaMailAgregar_(json) { hoja_(ss_(), 'ColaMails', ['ts', 'mail']).appendRow([Date.now(), json]); try { CacheService.getScriptCache().put('colamail', '1', 21600); } catch (e) {} }
@@ -1190,6 +1255,7 @@ function colaWebhook() {
   try { cajaVaciar_(); } catch (e) { console.error('caja negra: ' + e); }
   try { marcarVersion_(); } catch (e) {}
   try { enviarColaMails_(); } catch (e) { console.error('cola mails: ' + e); }
+  try { mailsEsperaVaciar_(); } catch (e) { console.error('mails en espera: ' + e); }
   try { enviarProgramados_(); } catch (e) { console.error('programados: ' + e); }
   const cache = CacheService.getScriptCache();
   try {
@@ -1353,7 +1419,7 @@ function parseMsg_(m) {
   const t = m.type;
   let texto = '', media = '', btn = '';
   if (t === 'text') texto = (m.context && m.context.forwarded ? '[reenviado] ' : '') + m.text.body; // 1.9.495: un texto reenviado (de PAMI, de otro chat) no es un pedido escrito por el paciente
-  else if (t === 'interactive') { const r = (m.interactive || {}).button_reply || (m.interactive || {}).list_reply || {}; btn = r.id || ''; texto = r.title || ''; }
+  else if (t === 'interactive') { const r = (m.interactive || {}).button_reply || (m.interactive || {}).list_reply || {}; btn = String(r.id || '').replace(/~\d+$/, ''); texto = r.title || ''; } // ~2: sufijo de un id repetido (idsUnicos_, 1.9.536)
   else if (t === 'button') { btn = m.button.payload || ''; texto = m.button.text || ''; }
   else if (t === 'image') { media = m.image.id; texto = m.image.caption || ''; }
   else if (t === 'audio') media = m.audio.id;
@@ -2695,6 +2761,13 @@ function nombreDeQuienEscribe_(d, r, msgs) {
 
 function gastoKey_() { return 'IA_GASTO_' + Utilities.formatDate(new Date(), TZ, 'yyyyMM'); }
 function gastoMes_() { return Number(prop_(gastoKey_(), '0')) || 0; }
+/** 1.9.536 (A75, decidido con Nico, 18/12): el tope del mes es el gasto de los chats. El análisis de chats, las métricas y los exámenes siguen en la
+ *  hoja IA y en IA_USD, pero no suman a IA_GASTO_<mes>. Caso real (18/12): el contador llegó a US$ 40 con US$ 30,40 de chats (US$ 9,6 eran
+ *  exámenes y análisis) y la IA se apagó a las 14:16. */
+function gastoCuenta_(wa) {
+  if (EX_SIN_ESCRIBIR || EX_MODELO_FORZADO) return false;
+  return !/^(examen|metricas)/i.test(String(wa || ''));
+}
 function iaActiva_() { return !!prop_('ANTHROPIC_KEY') && gastoMes_() < topeMes_(); }
 
 function filasHoja_(nombre, cols, cacheKey, fmt) {
@@ -3009,8 +3082,7 @@ function iaLlamar_(wa, mod, system, tools, msgs, rol, maxTok) { // maxTok: tope 
   if (!tool) detalle = short_('HTTP ' + res.getResponseCode() + ' stop=' + (body && body.stop_reason) + ' ' + (body && body.error ? JSON.stringify(body.error) : ''), 300);
   IA_ULT_DETALLE = detalle || ((body && body.stop_reason) === 'max_tokens' ? 'stop=max_tokens (la herramienta llegó cortada) salida=' + tout : '');
   try {
-    PropertiesService.getScriptProperties().setProperty(gastoKey_(), String(gastoMes_() + usd));
-    chequearTope_();
+    if (gastoCuenta_(wa)) { PropertiesService.getScriptProperties().setProperty(gastoKey_(), String(gastoMes_() + usd)); chequearTope_(); }
     sheet_('IA').appendRow([Date.now(), String(wa), tin, tout, usd, tool ? 'ok' : 'error', detalle, mod.id, (body && body.model) || '', tcr, tcw, rol, fechaIA_(), ultimo].map(sinFormula_));
   } catch (e) {}
   if (!tool || !tool.input) {
@@ -3413,7 +3485,7 @@ function turnoYaHecho_(ctx, cat, msgs) {
   else c.pendientes = (function (p) { return p.length ? JSON.stringify(p) : ''; })(pendientesList_(c).filter(function (x) { return !esTurno_(x); }));
   if (esTurno_(String(d._espera || ''))) { delete d._espera; c.datos = JSON.stringify(d); delete c._datos; }
   const foto = ms.slice(-12).some(function (m) { return m.role === 'user' && typeof m.content === 'string' && /\[envi[oó] (una foto|un archivo|un pdf|un documento|un estudio)/i.test(m.content); });
-  notify_(ctx, 'Mandó algo más', 'Pablo', 'Mandó un informe o un estudio de un turno que ya tuvo (no pide otro turno):\n"' + short_(u, 500) + '"' + (foto ? '\nLa foto o el archivo está en el chat.' : ''));
+  notifyEspera_(ctx, 'Mandó algo más', 'Pablo', 'Mandó un informe o un estudio de un turno que ya tuvo (no pide otro turno):\n"' + short_(u, 500) + '"' + (foto ? '\nLa foto o el archivo está en el chat.' : ''));
   logError_(c.wa_id, 'turno_ya_hecho', t, short_(u, 150));
   botText_(ctx, txt_('turno_ya_hecho'));
   return true;
@@ -3589,7 +3661,7 @@ const CORTESIA_PAL = ('muchas muchisimas mil muy mucho un una el la lo los las l
   // 1.9.479: "Ok hablamos ahí entonces, gracias" y "Lo más pronto posible. Gracias" después de cerrar (casos reales, 14/12: la IA contestó con un mensaje cobrado y el segundo fue por mail a Pablo como "mandó algo más")
   'ahi alli entonces asi posible ' +
   // 1.9.535 (A73, caso real del 18/12): "Y muy cordial la persona que me atendió gracias" le llegó a Natalia como "mandó algo más"
-  'cordial cordiales persona personas atendio atendieron atendiste atendieron excelente excelentes genial geniales gentil gentiles amabilidad trato servicio divina divino rapido rapida rapidez claro clara').split(' ');
+  'cordial cordiales persona personas gente atendio atendieron atendiste excelente excelentes genial geniales gentil gentiles amabilidad trato servicio divina divino rapido rapida rapidez claro clara').split(' ');
 const CORTESIA_EMOJI = /^[\s.,!¡👍🙏😊🙂😀😃😁☺❤♥💕💖💗👌👏🤗😘🥰😍💐🌹🌸✨🙌✌🤝🏻🏼🏽🏾🏿\ufe0f\u200d]+$/u;
 /** ¿Se deja sin contestar? El último mensaje (o los últimos, juntos) solo agradece o saluda, no hay nada a medias y:
  *  el trámite ya se cerró, o el último mensaje del bot (o del equipo) no preguntaba nada (contestó una consulta suelta o ya se despidió).
@@ -5197,6 +5269,7 @@ function enviarConOpciones_(ctx, campo, texto) {
 /** Menú de WhatsApp (hasta 10 opciones). */
 function botLista_(ctx, texto, filas, boton) {
   if (ctx && ctx._previo) texto = previoJuntar_(ctx, texto);
+  filas = idsUnicos_(ctx, filas);
   const r = api_({
     messaging_product: 'whatsapp', to: ctx.c.wa_id, type: 'interactive',
     interactive: { type: 'list', body: { text: String(texto || '').slice(0, 4096) },
@@ -8584,7 +8657,7 @@ function registrarGemini_(wa, modelo, body, ok, rol, texto, res) {
   const tin = Number(u.promptTokenCount) || 0, tout = Number(u.candidatesTokenCount) || 0;
   const usd = (tin * AUDIO_USD_IN + tout * AUDIO_USD_OUT) / 1e6;
   try {
-    PropertiesService.getScriptProperties().setProperty(gastoKey_(), String(gastoMes_() + usd));
+    if (gastoCuenta_(wa)) PropertiesService.getScriptProperties().setProperty(gastoKey_(), String(gastoMes_() + usd));
     sheet_('IA').appendRow([Date.now(), String(wa), tin, tout, usd, ok ? 'ok' : 'error', ok ? '' : short_('HTTP ' + (res ? res.getResponseCode() + ' ' + res.getContentText() : '?'), 300), modelo, modelo, '', '', rol, fechaIA_(), rol === 'credencial' ? '(número de afiliado)' : short_(texto, 120)].map(sinFormula_));
   } catch (e) {}
 }
@@ -9160,8 +9233,22 @@ function sinOpcionesBotones_(texto, botones) {
   if (m && soloTitulos(m[0].replace(/[-•*]|\d+[.)]/g, ' '))) return t.slice(0, m.index).replace(/\s+$/, '');
   return t;
 }
+/** 1.9.536 (A71): WhatsApp rechaza un mensaje con dos botones (o dos filas de una lista) con el mismo id (error 131009, caso real del 18/12:
+ *  titular y pareja en el mismo número). El segundo lleva un sufijo y queda el registro boton_id_repetido. */
+function idsUnicos_(ctx, items) {
+  const vistos = {}, rep = [];
+  const out = (items || []).map(function (b) {
+    let id = String(b.id || ''), k = 2;
+    if (vistos[id]) { rep.push(id); while (vistos[id + '~' + k]) k++; id = id + '~' + k; }
+    vistos[id] = 1;
+    return id === b.id ? b : Object.assign({}, b, { id: id });
+  });
+  if (rep.length) { try { logError_(ctx && ctx.c ? ctx.c.wa_id : '', 'boton_id_repetido', rep.join(', '), out.map(function (b) { return b.title; }).join(' | ')); } catch (e) {} }
+  return out;
+}
 function botButtons_(ctx, texto, botones) {
   if (ctx && ctx._previo) texto = previoJuntar_(ctx, texto);
+  botones = idsUnicos_(ctx, botones);
   { const t0 = sinOpcionesBotones_(texto, botones); if (t0 && t0 !== texto) texto = t0; }
   const r = api_({
     messaging_product: 'whatsapp', to: ctx.c.wa_id, type: 'interactive',
@@ -11009,6 +11096,11 @@ function hubInstruccionEnviar(wa, instr, tramite, texto) {
   instr = instrTexto_(String(instr || '').slice(0, 2000), tr0);
   if (!instr) return { ok: false, error: 'Elegí qué gestión iniciar o escribí qué tiene que responder el bot.' };
   if (!texto) return { ok: false, error: 'Falta el mensaje para el paciente: tocá "Armar mensaje" o escribilo.' };
+  // 1.9.536 (A71): con el candado del paciente. Antes solo tomaba el general y podía correr junto con el turno de la paciente: caso real (18/12 15:02),
+  // la instrucción de las 15:01 y la respuesta de la paciente mandaron la misma pregunta dos veces en el mismo minuto.
+  const tokP = chatLock_(wa, 20000);
+  if (!tokP) return { ok: false, error: 'El bot le está contestando al paciente en este momento. Probá de nuevo en unos segundos.' };
+  try {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -11040,6 +11132,7 @@ function hubInstruccionEnviar(wa, instr, tramite, texto) {
     bump_();
     return { ok: true };
   } finally { lock.releaseLock(); }
+  } finally { try { SpreadsheetApp.flush(); } catch (x) {} chatUnlock_(wa, tokP); }
 }
 function hubInstruccionQuitar(wa) {
   assertOwner_();
@@ -11163,10 +11256,10 @@ function rcDespuesDeEnviada_(ctx, extra, conIA) {
   try { cache = CacheService.getScriptCache(); ya = !!cache.get('rcpost_' + c.wa_id); } catch (e) {}
   // Lo que escribe (conIA) va siempre a Natalia, hasta 6 avisos cada 6 h: antes, dentro de los 15 minutos se perdía, y la IA le decía "le aviso a Natalia"
   // sin que le llegara nada (caso real, 7 de diciembre: "que sean al 100 por ciento, como eran antes" no le llegó)
-  if (ya && conIA) { let n = 0; try { n = Number(cache.get('rcpostN_' + c.wa_id)) || 0; cache.put('rcpostN_' + c.wa_id, String(n + 1), 21600); } catch (e) {} if (n < 6 && !EX_SIN_ESCRIBIR) notify_(ctx, 'Mandó algo más para la receta', 'Natalia', extra); return; }
+  if (ya && conIA) { let n = 0; try { n = Number(cache.get('rcpostN_' + c.wa_id)) || 0; cache.put('rcpostN_' + c.wa_id, String(n + 1), 21600); } catch (e) {} if (n < 6 && !EX_SIN_ESCRIBIR) notifyEspera_(ctx, 'Mandó algo más para la receta', 'Natalia', extra); return; }
   if (ya) { reaccionCortesia_(c); return; }
   try { if (cache) cache.put('rcpost_' + c.wa_id, '1', 900); } catch (e) {}
-  if (!EX_SIN_ESCRIBIR) notify_(ctx, 'Mandó algo más para la receta', 'Natalia', extra);
+  if (!EX_SIN_ESCRIBIR) notifyEspera_(ctx, 'Mandó algo más para la receta', 'Natalia', extra);
   if (!conIA) botText_(ctx, txt_('receta_post_envio'));
 }
 /** Lo que manda después de cerrar una solicitud, o lo que la IA promete pasar sin que se cierre nada. Caso real (7/12): a las 20:40 se cerró
@@ -11221,11 +11314,17 @@ function algoMasOPromesa_(ctx, cat, msgs, respuesta) {
     if (destino === 'todos' || destino === 'Adriana') destino = 'Pablo';
     asunto = 'Mensaje para el equipo'; motivo = 'El bot le dijo que se lo pasaba, sin una solicitud cerrada en este turno';
   } else return false;
-  let n = 0;
-  try { const cache = CacheService.getScriptCache(); n = Number(cache.get('algomas_' + c.wa_id)) || 0; cache.put('algomas_' + c.wa_id, String(n + 1), 21600); } catch (e) {}
-  if (n >= 4) return false;
+  // 1.9.536: el tope de 4 avisos cada 6 h cuenta una vez por espera (lo que se suma a una espera abierta no cuenta)
+  let n = 0, cache = null;
+  try { cache = CacheService.getScriptCache(); n = Number(cache.get('algomas_' + c.wa_id)) || 0; } catch (e) {}
   const extra = motivo + ':\n"' + short_(u, 500) + '"' + (foto ? '\nMandó una foto o archivo: está en el chat.' : '') + '\nEl bot le contestó: "' + short_(resp.replace(/\s*\|\|?\s*/g, ' '), 250) + '"';
-  if (!EX_SIN_ESCRIBIR) { notify_(ctx, asunto, destino, extra); logError_(c.wa_id, 'algo_mas', destino, short_(u, 200)); }
+  if (!EX_SIN_ESCRIBIR) {
+    const abierta = (function () { try { return mailEsperaAbierta_(c.wa_id, destino, asunto); } catch (e) { return false; } })();
+    if (n >= 4 && !abierta) return false;
+    const r0 = notifyEspera_(ctx, asunto, destino, extra);
+    if (r0 !== 'sumado') { try { if (cache) cache.put('algomas_' + c.wa_id, String(n + 1), 21600); } catch (e) {} }
+    logError_(c.wa_id, 'algo_mas', destino, short_(u, 200) + (r0 === 'sumado' ? ' (se suma al mail en espera)' : ''));
+  }
   return true;
 }
 /** El último mensaje del bot, entero (ultimo_texto viene cortado en 90 letras): ¿preguntaba algo? Sin datos, sí (como antes). */

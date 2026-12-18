@@ -46,6 +46,9 @@ eq(/INSTRUCCIÓN DEL EQUIPO/.test(R('contexto_(__C, catalogo_())')),false,'a los
 R(`hubInstruccionEnviar('549','z','','y')`); R("hubInstruccionQuitar('549')"); eq(R("JSON.parse(__C.datos)._instr===undefined"),true,'quitar');
 // ventana cerrada y sin permiso
 R("__C.ultimo_in_ts=Date.now()-25*3600000;"); eq(/más de 24 h/.test(R("hubInstruccionEnviar('549','x','','y').error")),true,'ventana cerrada');
+// 1.9.536 (A71): con el turno de la paciente en curso (candado del paciente tomado), la instrucción no corre a la vez: avisa y no manda nada
+R("__C.ultimo_in_ts=Date.now(); chatLock_=function(){ return null; };"); eq(/le está contestando/.test(R("hubInstruccionEnviar('549','x','','y').error")),true,'candado del paciente ocupado: avisa');
+R("chatLock_=function(){ return 'tok'; }; var __unl=0; chatUnlock_=function(){ __unl++; };"); R("hubInstruccionEnviar('549','x','','y')"); eq(R('__unl'),1,'suelta el candado del paciente');
 R("__C.ultimo_in_ts=Date.now(); __C.consentimiento='';"); eq(/no aceptó/.test(R("hubInstruccionEnviar('549','x','','y').error")),true,'sin permiso');
 // ver
 R("__C.consentimiento='si'; var dW=JSON.parse(__C.datos); dW._instr={t:'abc',ts:Date.now(),tr:'receta'}; __C.datos=JSON.stringify(dW); delete __C._datos;");

@@ -45,3 +45,4 @@ MODELO_RECETA_CORTA,haiku,
 MODELO_RECETA_PRESENTACION,sonnet,
 FICHA_PRESENTACION,si,"1.9.530: la ficha arranca pidiéndole que se presente; Opus anota lo que dijo"
 ESPERA_PRESENTACION_SEG,60,"1.9.532: segundos que espera mientras se presenta para la ficha, entre 10 y 90"
+ALGO_MAS_ESPERA_MIN,10,"1.9.536: minutos que espera el mail de Mandó algo más para juntar lo que siga mandando; 0 = sale ya"

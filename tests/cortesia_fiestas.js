@@ -41,4 +41,6 @@ eq(R('C.c.tramite'),'receta','pide recetas: se abre');
 eq(S('Y muy cordial la persona que me atendió gracias'),true,'elogio con gracias: cortesía');
 eq(S('Excelente atención, muchas gracias!'),true,'excelente atención: cortesía');
 eq(S('gracias, ahora también necesito la receta del losartan'),false,'gracias con pedido: no es cortesía');
+eq(S('la persona que me atendió me dijo que falta un papel'),false,'un dato sobre la atención: no es cortesía');
+eq(S('Muy buena la atención de la gente, gracias'),true,'buena atención de la gente: cortesía');
 console.log('cortesia_fiestas: '+ok+' ok, '+fail+' falla(s)');

@@ -596,7 +596,7 @@ function examenBot() {
         Math.round(usd * 100000) / 100000, seg, j._prod || '']);
     });
     if (filas.length) sh.getRange(sh.getLastRow() + 1, 1, filas.length, 14).setValues(filas);
-    try { props.setProperty(gastoKey_(), String(gastoMes_() + gasto)); } catch (x) {}
+    // 1.9.536 (A75): el gasto del examen ya no suma al tope del mes del bot (queda en la hoja del examen)
     props.setProperty('EX_POS', String(pos)); props.setProperty('EX_REINT', JSON.stringify(reint));
   }
   props.setProperty('EX_FIN', '1');
