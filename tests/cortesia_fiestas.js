@@ -37,4 +37,8 @@ eq([R('C.c.tramite'),!!JSON.parse(R('C.c.datos'))._receta],['',false],'sin trám
 R(`C.c.tramite=''; recetaChatInicio_=function(ctx,t){ __env.push({text:{body:'INICIO '+t}}); };`);
 const r3=turno({respuesta:'Bien, Natalia le va a preparar las recetas.',tramite:'receta',datos:{},listo:false},[{role:'user',content:'Gracias. Necesito las recetas de siempre'}]);
 eq(R('C.c.tramite'),'receta','pide recetas: se abre');
+// 1.9.535 (A73, caso real del 18/12): el elogio con "gracias" es cortesía; un pedido con "gracias" no
+eq(S('Y muy cordial la persona que me atendió gracias'),true,'elogio con gracias: cortesía');
+eq(S('Excelente atención, muchas gracias!'),true,'excelente atención: cortesía');
+eq(S('gracias, ahora también necesito la receta del losartan'),false,'gracias con pedido: no es cortesía');
 console.log('cortesia_fiestas: '+ok+' ok, '+fail+' falla(s)');

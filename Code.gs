@@ -95,7 +95,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.534';
+const BOT_VERSION = '1.9.535';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3587,7 +3587,9 @@ const CORTESIA_PAL = ('muchas muchisimas mil muy mucho un una el la lo los las l
   // 1.9.472: lo que se agradece y los saludos de fin de año ("Gracias por el envío", "Y muy felices fiestas": se contestaban con IA y abrieron una receta)
   'envio envios aviso mensaje informacion info respuesta receta recetas tambien igual para con felices feliz fiestas navidad año ano nuevo prospero prospera pascuas familia salud ' +
   // 1.9.479: "Ok hablamos ahí entonces, gracias" y "Lo más pronto posible. Gracias" después de cerrar (casos reales, 14/12: la IA contestó con un mensaje cobrado y el segundo fue por mail a Pablo como "mandó algo más")
-  'ahi alli entonces asi posible').split(' ');
+  'ahi alli entonces asi posible ' +
+  // 1.9.535 (A73, caso real del 18/12): "Y muy cordial la persona que me atendió gracias" le llegó a Natalia como "mandó algo más"
+  'cordial cordiales persona personas atendio atendieron atendiste atendieron excelente excelentes genial geniales gentil gentiles amabilidad trato servicio divina divino rapido rapida rapidez claro clara').split(' ');
 const CORTESIA_EMOJI = /^[\s.,!¡👍🙏😊🙂😀😃😁☺❤♥💕💖💗👌👏🤗😘🥰😍💐🌹🌸✨🙌✌🤝🏻🏼🏽🏾🏿\ufe0f\u200d]+$/u;
 /** ¿Se deja sin contestar? El último mensaje (o los últimos, juntos) solo agradece o saluda, no hay nada a medias y:
  *  el trámite ya se cerró, o el último mensaje del bot (o del equipo) no preguntaba nada (contestó una consulta suelta o ya se despidió).
@@ -3740,7 +3742,8 @@ function pasoIA_(ctx) {
   // Modo test, recetas por chat: con la lista empezada, cada mensaje lo maneja el código. Si no es para la lista (una pregunta, otra cosa), contesta la IA y después se repite la pregunta pendiente
   c._rcRepreguntar = false;
   try {
-    if (c.tramite === 'receta' && rcEstado_(c) && rcFueraDePaso_(c)) { const dF = datos_(c); rcRevivida_(c, dF); } // 1.9.514
+    if (c.tramite === 'receta' && rcEstado_(c) && rcFueraDePaso_(c, (function () { const u = msgs[msgs.length - 1]; return u && typeof u.content === 'string' ? u.content : ''; })())) { const dF = datos_(c); rcRevivida_(c, dF); } // 1.9.514
+    if (descuentoDra_(ctx, msgs)) return; // 1.9.535 (A65)
     if (c.tramite === 'receta' && rcEstado_(c)) { // con la lista empezada, cada mensaje lo maneja el código
       const uR = msgs[msgs.length - 1];
       try { const dS = datos_(c); if (sintomasPedido_(c, dS, msgs)) { c.datos = JSON.stringify(dS); delete c._datos; ctx._previo = (ctx._previo ? ctx._previo + '\n\n' : '') + txt_('sintoma_anotado'); } } catch (e) { console.error('sintomas receta: ' + e); } // 1.9.514
@@ -5241,7 +5244,33 @@ function rcEstado_(c) {
 // 1.9.514: la lista está en la confirmación final o en "¿Qué quiere cambiar?", pero el último mensaje del bot no era de la receta (era la pregunta
 // de otro pedido, como "¿Para qué es el control?") y la receta ya se mandó hace poco: es una copia vieja aunque no tenga id (listas de antes de
 // la 1.9.501 o un id perdido). La respuesta es para la otra pregunta, nunca una corrección de la lista ya mandada.
-function rcFueraDePaso_(c) {
+/** 1.9.535 (A64): "para un mes", "para 30 días" en la confirmación de la lista. */
+const RC_PARA_MES_RE = /\b(para|por) (un|1|el|todo el) mes\b|\bpara (30|treinta) dias\b/;
+/** 1.9.535 (A64): el mensaje es solo un saludo ("Hola", "Buenas tardes", "Hola, ¿qué tal?"). */
+function SALUDO_SOLO_(t) {
+  const p = norm_(t).split(' ').filter(Boolean);
+  if (!p.length || p.length > 6) return false;
+  const VOC = ['hola', 'holis', 'buenas', 'buenos', 'buen', 'buena', 'dia', 'dias', 'tarde', 'tardes', 'noche', 'noches', 'que', 'tal', 'como', 'esta', 'estas', 'le', 'va', 'dra', 'doctora', 'natalia', 'pablo', 'nati'];
+  return p.some(function (w) { return /^(hola|holis|buenas|buenos|buen)$/.test(w); }) && p.every(function (w) { return VOC.indexOf(w) >= 0; });
+}
+/** 1.9.535 (A65, caso real del 18/12): "no me hacen el descuento del 100% de este remedio" con la foto de la caja armó una receta. Es la regla
+ *  CONSULTAS PARA LA DRA. (cobertura o descuento de PAMI de un remedio): no se arma la receta, se deriva a la Dra. con consulta_dra. No cuenta si
+ *  además pide la receta con todas las letras ("necesito la receta"). Registro consulta_dra (descuento). */
+const DESCUENTO_RE = /\bdescuentos?\b|\bcobertura\b|\b(al|del|el) 100\b|\bcien por ciento\b|\bno me (lo |la )?(cubren?|reconocen)\b|\bme (lo |la )?(cobran|cobraron)\b/;
+const PIDE_RECETA_RE = /\b(necesito|quiero|pido|pedir|solicit\w*|mande|manden|haga|hagan)\b[^.?!]{0,30}\brecetas?\b/;
+function descuentoDra_(ctx, msgs) {
+  const c = ctx.c, us = [];
+  for (let i = (msgs || []).length - 1; i >= 0 && msgs[i].role === 'user'; i--) if (typeof msgs[i].content === 'string') us.unshift(msgs[i].content);
+  const t = norm_(us.join(' . '));
+  if (!t || !DESCUENTO_RE.test(t) || PIDE_RECETA_RE.test(t)) return false;
+  const d = datos_(c);
+  if (c.tramite === 'receta') { delete d._receta; c.tramite = ''; }
+  delete d._espera; c.datos = JSON.stringify(d); delete c._datos;
+  logError_(c.wa_id, 'consulta_dra', 'descuento', short_(us.join(' / '), 200));
+  derivar_(ctx, 'Consulta por el descuento o la cobertura de PAMI de un remedio: ' + short_(us.join(' / '), 300), txt_('consulta_dra'), 'Adriana');
+  return true;
+}
+function rcFueraDePaso_(c, texto) {
   try {
     const st = datos_(c)._receta || {};
     if (st.paso !== 'final' && st.paso !== 'corregir_lista') return false;
@@ -5249,7 +5278,10 @@ function rcFueraDePaso_(c) {
     const ms = ultimosMsgs_(c.wa_id, 8).filter(function (m) { return m.dir === 'out' && m.autor === 'bot'; });
     if (!ms.length) return false;
     const t = String(ms[ms.length - 1].texto || '');
-    return /\?/.test(t) && !/receta|remedio|lista|cambiar|enviar|corregir|caja|comprimido|pastilla/i.test(t);
+    // 1.9.535 (A64, caso real del 18/12): con la receta ya mandada y el cierre ("Listo, le pasé su solicitud a Natalia…") como último mensaje,
+    // un "Hola" pasaba por el lector de correcciones y salía "No entendí qué cambiar". Si el último mensaje del bot no pregunta por la lista, está vieja.
+    if (!/\?/.test(t)) return !/^\s*s[ií],?\s*enviar\b/i.test(String(texto || '').replace(/^\s*\[[^\]]*\]\s*/, '')); // "Sí, enviar" otra vez puede ser un pedido real: sale con el aviso de repetida (1.9.514)
+    return !/receta|remedio|lista|cambiar|enviar|corregir|caja|comprimido|pastilla/i.test(t);
   } catch (e) { return false; }
 }
 function rcRevivida_(c, d) {
@@ -7694,6 +7726,8 @@ function recetaChatPaso_(ctx, texto, foto) {
     // Una pregunta sin pedido de cambio ("¿Qué es el Glucemix?", "¿Estoy hablando con una máquina?") la contesta la charla y después vuelve la lista.
     // Antes se leía como corrección y salía "No pude hacer ese cambio" con la lista entera.
     if (/\?\s*$/.test(texto) && !/\d/.test(texto) && !/\b(sac|saq|quit|borr|elimin|agreg|sum|cambi|corrij|correg|falta|no exist|repetid|repit|repet|sobra)/i.test(norm_(texto))) return false;
+    // 1.9.535 (A64): un saludo solo no es una corrección: se repite la pregunta corta, sin la lista entera
+    if (SALUDO_SOLO_(texto)) { st.paso = 'final'; rcGuardar_(c, st); botButtons_(ctx, 'Tengo su lista de recetas armada. ¿Se la mando a Natalia?', [{ id: 'rc_env', title: 'Sí, enviar' }, { id: 'rc_corrl', title: 'Corregir' }]); logError_(c.wa_id, 'receta_saludo', short_(texto, 60), 'saludo con la lista abierta: se repite la pregunta'); return true; }
     if (rcRepetidosDijo_(ctx, st, texto)) return true;
     if (rcCambioForma_(ctx, st, texto)) return true;
     if (st.lista.length === 1) { // un solo remedio: "son 2 cajas", "de 10 mg", "tomo 3 por día" sin IA
@@ -7702,6 +7736,17 @@ function recetaChatPaso_(ctx, texto, foto) {
       if (c1) { it1.cajas = c1[1]; delete it1.cajas_auto; cb = true; }
       if (m1) { it1.mg = m1[1].replace('.', ',') + ' ' + m1[2]; cb = true; }
       if (d1) { it1.por_dia = d1[1]; if (it1.cajas_auto || !c1) { const cm = rcCajasMes_(it1); if (cm && !c1) it1.cajas = cm; } cb = true; }
+      // 1.9.535 (A64, caso real del 18/12): "necesito una por día para un mes" con la caja de 7 de la muestra: salió 1 caja de 7 y se mandó así
+      if (!cb && RC_PARA_MES_RE.test(tn1)) {
+        const resto = tn1.replace(RC_PARA_MES_RE, ' ').replace(/\b(necesito|quiero|son|seria|serian)\b/g, ' ').trim(), pdM = rcPorDiaNum_(resto);
+        if (pdM > 0) {
+          it1.por_dia = String(Math.round(pdM * 100) / 100).replace('.', ','); delete it1.cajas;
+          const cmM = rcCajasMes_(it1); let preM = '';
+          if (cmM) { it1.cajas = cmM; it1.cajas_auto = true; const xc = parseInt(it1.x_caja, 10); if (xc && xc < Math.ceil(30 * pdM)) preM = 'La caja trae ' + xc + ': para un mes hacen falta ' + rcCajasMes_(it1) + ' cajas.'; }
+          logError_(c.wa_id, 'receta_para_mes', short_(texto, 80), it1.por_dia + ' por día, ' + (it1.cajas || '?') + ' cajas');
+          rcResumen_(ctx, st, preM); return true;
+        }
+      }
       if (cb) { rcResumen_(ctx, st); return true; }
     }
     const elige = paso === 'corregir_lista' && !!st.cincoN;
@@ -7990,10 +8035,13 @@ function otroAntesDeReceta_(c, d, cat, r) {
  *  (caso real, 16/12). Si lo que escribió desde el último mensaje del bot pide un turno (no con otra entidad) y no hay ningún turno en curso, en la cola,
  *  esperando la ficha ni en lo que devolvió la IA, se suma a los pedidos: control si ya se sabe que se atendió con la Dra., si no primera vez (cuando se
  *  sepa que sí, pasa a control). Registro turno_encolado_codigo. */
+/** 1.9.535 (A69, caso real del 18/12): "en cuanto tenga la orden pido el turno" es un turno futuro y con el especialista: no se encola uno con la Dra.
+ *  Se mira sobre el texto normalizado (norm_). */
+const TURNO_FUTURO_RE = /\b(cuando|en cuanto|apenas|una vez que|despues de que|ni bien)\b[^.?!]{0,40}\b(tenga|tengamos|llegue|lleguen|este|esten|me den|me manden|salga|salgan)\b|\b(despues|luego|mas adelante|otro dia)\b[^.?!]{0,20}\b(pido|pedire|saco|sacare|lo pido|lo saco)\b/;
 function turnoSinCola_(c, d, cat, r, msgs) {
   const ms = msgs || []; const us = [];
   for (let i = ms.length - 1; i >= 0 && ms[i].role === 'user'; i--) if (typeof ms[i].content === 'string') us.unshift(ms[i].content);
-  const frase = us.map(function (u) { return norm_(u); }).filter(function (t) { return /\bturnos?\b/.test(t) && RE_PIDE_TURNO.test(t) && !turnoDeOtro_(t) && !/\b(cancelar|suspender|no puedo ir)\b/.test(t); })[0];
+  const frase = us.map(function (u) { return norm_(u); }).filter(function (t) { return /\bturnos?\b/.test(t) && RE_PIDE_TURNO.test(t) && !turnoDeOtro_(t) && !/\b(cancelar|suspender|no puedo ir)\b/.test(t) && !TURNO_FUTURO_RE.test(t) && !(/\b(orden|derivacion|especialista)\b/.test(t) && !/\b(dra|doctora|angel|adriana)\b/.test(t)); })[0];
   if (!frase) return false;
   const ped = Array.isArray(r.pedidos) ? r.pedidos.map(String) : [];
   const hay = [String(r.tramite || ''), String(c.tramite || ''), String(d._espera || '')].concat(ped, pendientesList_(c)).some(esTurno_);

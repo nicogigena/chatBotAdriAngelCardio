@@ -24,4 +24,10 @@ R("rcFotoRepite_=function(){return false;};");
 eq(R("rcPresDicha_(rcLimpio_({droga:'Sactan (telmisartan)',mg:'80',forma:'comp. x 28'})).presDicha"),1,"escrito con la presentación completa");
 eq(R("rcFaltaFoto_({lista:[rcPresDicha_(rcLimpio_({droga:'Sactan (telmisartan)',mg:'80',forma:'comp. x 28'}))]}).length"),0,"presentación escrita: sin pedir foto");
 eq(R("rcFaltaFoto_({lista:[{droga:'Sactan (telmisartan)',mg:'80 mg',forma:'comprimidos',x_caja:'28',nuevo:true}]}).length"),1,"completado después: pide la foto como siempre");
+// 1.9.535 (A69, caso real del 18/12): "en cuanto tenga la orden pido el turno" (con el especialista) no encola un turno con la Dra.
+const correM=(txt)=>{ R("var RR={tramite:'derivacion_especialista'}"); R("turnoSinCola_({wa_id:'1',tramite:'derivacion_especialista'},{},CAT,RR,"+JSON.stringify([{role:'assistant',content:'¿Ya tiene un turno con el especialista?'},{role:'user',content:txt}])+")"); return R("RR.pedidos"); };
+eq(correM('No, en cuanto tenga la orden pido el turno'),undefined,"turno futuro con el especialista: no se encola");
+eq(correM('cuando me llegue la derivación saco turno'),undefined,"cuando me llegue: no se encola");
+eq(correM('después pido el turno'),undefined,"después pido: no se encola");
+eq(correM('necesito un turno con la dra'),['derivacion_especialista','primera_vez'],"un turno con la Dra. sigue encolando");
 console.log(ok+" ok, "+fail+" mal"); if(fail) process.exitCode=1;
