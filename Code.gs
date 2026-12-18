@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.536';
+const BOT_VERSION = '1.9.537';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2764,6 +2764,17 @@ function gastoMes_() { return Number(prop_(gastoKey_(), '0')) || 0; }
 /** 1.9.536 (A75, decidido con Nico, 18/12): el tope del mes es el gasto de los chats. El análisis de chats, las métricas y los exámenes siguen en la
  *  hoja IA y en IA_USD, pero no suman a IA_GASTO_<mes>. Caso real (18/12): el contador llegó a US$ 40 con US$ 30,40 de chats (US$ 9,6 eran
  *  exámenes y análisis) y la IA se apagó a las 14:16. */
+/** 1.9.537 (A77): cuando la IA se apaga (tope de gasto, máximo de turnos, límite del número, configuración) o no responde, queda ia_apagada en
+ *  Errores, una vez por chat y por hora. Caso real (18/12): el tope apagó la IA a las 14:16 y en Errores no quedó nada; se vio solo por el motivo de
+ *  una solicitud derivada. */
+function iaApagadaLog_(c, motivo, detalle) {
+  try {
+    const cache = CacheService.getScriptCache(), k = 'iaoff_' + c.wa_id;
+    if (cache.get(k)) return;
+    cache.put(k, '1', 3600);
+  } catch (e) {}
+  logError_(c.wa_id, 'ia_apagada', String(motivo || '').slice(0, 80), String(detalle || ''));
+}
 function gastoCuenta_(wa) {
   if (EX_SIN_ESCRIBIR || EX_MODELO_FORZADO) return false;
   return !/^(examen|metricas)/i.test(String(wa || ''));
@@ -3746,6 +3757,7 @@ function pasoIA_(ctx) {
     // Es una falla técnica (topes, IA apagada, configuración), no algo del trámite: el aviso va a Soporte (MAIL_SOPORTE o NOTIFY_EMAIL), no a Natalia o Pablo
     // 1.9.492: a mitad de un pedido, "Pablo le responde de lunes a viernes..." no explicaba nada y el paciente seguía contestando ("¿Terminamos?" sin respuesta).
     // Con un pedido en curso se le dice que lo contestado queda guardado y que el equipo sigue.
+    iaApagadaLog_(c, motivo, 'trámite ' + (c.tramite || '-') + ', turnos ' + turnos + '/' + maxTurnos + ', gasto del mes US$ ' + gastoMes_().toFixed(2));
     derivar_(ctx, motivo, c.tramite ? txt_('ia_tope_tramite') : txt_('ia_falla'), 'Soporte');
     return;
   }
@@ -3931,7 +3943,7 @@ function pasoIA_(ctx) {
   const escalaVale = r && r.escalar && (r.nuevo_paciente || (c.tramite && String(r.tramite || '').trim() && String(r.tramite).trim() !== c.tramite));
   if (r && r.escalar && !escalaVale) console.log('escalar ignorado en ' + c.wa_id + ': sin cambio de trámite ni de persona');
   if (escalaVale && mayor && modTurno.id === iaModelo_().id && Date.now() - tIni < TOPE_TURNO_MS) { const r2 = iaLlamar_(c.wa_id, mayor, system, tools, msgs, 'escalado'); if (r2) r = r2; }
-  if (!r) { derivar_(ctx, 'la IA no respondió', txt_('ia_falla')); return; }
+  if (!r) { iaApagadaLog_(c, 'la IA no respondió', short_(String(IA_ULT_DETALLE || ''), 200)); derivar_(ctx, 'la IA no respondió', txt_('ia_falla')); return; }
   // El paciente siguió escribiendo mientras la IA pensaba (la IA o Meta lentas): esta respuesta no tiene en cuenta lo nuevo. No se manda ni se anota nada de este turno:
   // el del mensaje nuevo, que espera este candado, contesta todo junto con el historial completo. Cuesta una llamada de IA, no un mensaje de más ni una respuesta vieja.
   if (turnoViejo_(ctx)) { logError_(c.wa_id, 'turno', 'rehecho', 'Siguió escribiendo mientras la IA respondía: contesta el turno siguiente, con todo junto.'); return; }

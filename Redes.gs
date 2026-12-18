@@ -56,6 +56,7 @@ const REDES_LISTA = [
   ['frustracion_derivada', 'pasoIA_, rcFrustrada_, rcIncompleta_'],
   ['fuera_de_orden', 'pasoIA_'],
   ['hub_solicitud', 'hubGuardarDatos'],
+  ['ia_apagada', 'iaApagadaLog_'],
   ['ia_diferida', 'iaDiferida_'],
   ['indicado_codigo', 'indicadoPorDeTexto_'],
   ['informe', 'hubInforme'],
