@@ -114,7 +114,7 @@ x=P('ahora tomo 2 de losartán y dejé la amlodipina');
 eq(/^Me faltan unos datos para mandarle la solicitud a Natalia \(todavía no la mandé\)\.\n\nTengo anotado este remedio:\n1\. Losartán 50 mg comprimidos x28, 3 cajas por mes \(2 por día\)\n\nDígame en un solo mensaje, escrito o en audio:\n• Quién se lo indicó/.test(x.env[0]),true,'otra dosis: solo quién lo indicó');
 eq(ST().quitados,['Amlodipina'],'anota que dejó la amlodipina');
 ctx.__ia.push({items:[{droga:'Losartán',indico:'cardiólogo'}]});
-x=P('me lo cambió el cardiólogo'); eq(x.env[0],'Si tiene la indicación o la receta de Losartán que le dio su cardiólogo, mándeme una foto así la Dra. la tiene a mano. Si no la tiene, no hay problema. [No la tengo]','indicación de otro médico, en un mensaje (se pide, no se exige)');
+x=P('me lo cambió el cardiólogo'); eq(x.env[0],'Si tiene la receta o la hoja que le dio su cardiólogo donde figura Losartán, mándeme una foto así la Dra. la tiene a mano. Si no la tiene, toque *No la tengo*. [No la tengo]','indicación de otro médico, en un mensaje (se pide, no se exige)');
 ctx.__foto.push({tipo:'indicacion',items:[{droga:'Losartán',mg:'50 mg',forma:'comprimidos'}]}); // 1.9.474: es la indicación (antes el simulador la daba como caja, y una caja ya no cuenta como indicación)
 x=P('','m9'); eq(x.env[0],'Recibí la indicación de Losartán.\n\nSi tiene a mano la caja de Losartán, mándeme una foto, así Natalia ve la presentación. Si no la tiene, no hay problema. [No la tengo]','indicación recibida, pide la caja');
 x=P('No las tengo'); eq(/^No hay problema, le aviso a Natalia que faltan las fotos\.\n\n¿Para cuántos días/.test(x.env[0]),true,'sin la caja: días');
@@ -222,10 +222,10 @@ eq(FI([{droga:'Clonazepam',nuevo:true,indico:'no sabe'},{droga:'Alplax',nuevo:tr
 eq(FI([{droga:'Losartán',nuevo:true,indico:'cardiólogo'},{droga:'Amlodipina',nuevo:true,indico:'no sabe'}]),['Losartán'],'especialista sí; no sabe (no psico) no');
 nuevoChat(); __env=ctx.__env; ctx.__env.length=0;
 R("rcPedirInd_(__C,{lista:[{droga:'Neuryl (clonazepam)',mg:'2 mg',nuevo:true,indico:'médico de cabecera anterior'},{droga:'Pelmec',nuevo:true,indico:'médico de cabecera anterior'}]},'')");
-eq(ctx.__env[0],'Neuryl (clonazepam) es un psicofármaco: para recetarlo, la Dra. necesita la indicación del médico que se lo dio. Si la tiene, mándeme una foto. Si no, se lo paso igual a la Dra. para que lo evalúe. Para mayor seguridad le recomiendo sacar turno con su psiquiatra para que se lo indique y se lo recete. [No la tengo]','el caso de la captura: solo el psicofármaco, con el aviso');
+eq(ctx.__env[0],'Neuryl (clonazepam) es un psicofármaco: para recetarlo, la Dra. necesita ver la receta o la hoja que le dio el médico que se lo indicó, donde figura el remedio (no alcanza con decirme quién fue). Si la tiene, mándeme una foto de esa hoja. Si no, toque *No la tengo* y se lo paso igual a la Dra. para que lo evalúe. Para mayor seguridad le recomiendo sacar turno con su psiquiatra para que se lo indique y se lo recete. [No la tengo]','el caso de la captura: solo el psicofármaco, con el aviso');
 ctx.__env.length=0;
 R("rcPedirInd_(__C,{lista:[{droga:'Losartán',nuevo:true,indico:'cardiólogo'},{droga:'Clonazepam',nuevo:true,indico:'psiquiatra'}]},'')");
-eq(/^Si tiene la indicación o la receta de Losartán que le dio su cardiólogo.*\n\nClonazepam es un psicofármaco.*\n\nSi están en la misma hoja, alcanza con una foto\. \[No la tengo\]$/s.test(ctx.__env[0]),true,'especialista y psicofármaco en un mensaje');
+eq(/^Si tiene la receta o la hoja que le dio su cardiólogo donde figura Losartán.*\n\nClonazepam es un psicofármaco.*\n\nSi están en la misma hoja, alcanza con una foto\. \[No la tengo\]$/s.test(ctx.__env[0]),true,'especialista y psicofármaco en un mensaje');
 console.log('(indicaciones) '+ok+' ok, '+fail+' fallas');
 
 // ===== 1.9.279: la receta electrónica vale como la caja; las fotos de las cajas se piden una sola vez =====

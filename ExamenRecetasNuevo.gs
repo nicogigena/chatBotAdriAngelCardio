@@ -52,7 +52,7 @@ function rnEscenarios_() {
     { id: 'N4', desc: 'Remedio de un especialista: la indicación se pide sin exigirla', pasos: [
       { foto: 'TIPO: caja\nMEDICO:\n | Atorvastatina | 20 mg | comprimidos | 30 |  | tomar', ok: /atorvastatina/i },
       Object.assign({ ok: /por d[ií]a/i }, LISTO),
-      { u: 'una por día, me la dio el cardiólogo, me quedan 10 días', ok: /si tiene la indicaci[oó]n[\s\S]*no hay problema/i, no: /necesita la indicaci|psicof/i },
+      { u: 'una por día, me la dio el cardiólogo, me quedan 10 días', ok: /si tiene la (indicaci[oó]n|receta o la hoja)[\s\S]*(no hay problema|no la tengo)/i, no: /necesita (la indicaci|ver la receta)|psicof/i },
       { u: 'No la tengo', ok: /no hay problema|solicitud de recetas/i }
     ] },
     { id: 'N5', desc: '"Las gotas del glaucoma se llaman Krytantek": cambia el nombre, no duplica', pasos: [

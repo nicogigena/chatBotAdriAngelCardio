@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.521';
+const BOT_VERSION = '1.9.522';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5926,7 +5926,7 @@ function rcPregunta_(it, k) {
   if (k === 'cajas') { const u1 = rcUnidad_(it, 1), u2 = rcUnidad_(it, 2), fem = /^(caja|ampolla|lapicera)$/.test(u1); return { t: '¿' + (fem ? 'Cuántas ' : 'Cuántos ') + u2 + ' de ' + nom + (pas ? ' necesita' : ' usa') + ' por mes?', b: [{ id: 'rc_c1', title: '1 ' + u1 }, { id: 'rc_c2', title: '2 ' + u2 }, { id: 'rc_c3', title: 'Otra cantidad' }] }; }
   if (k === 'foto') return { t: 'Mándeme una foto de la caja de ' + nom + ', que se lea el nombre y los miligramos. Natalia la necesita para hacer la receta.', b: [{ id: 'rc_sinfoto', title: 'No la tengo' }] };
   if (k === 'indico') return { t: '¿Quién le indicó ' + nom + '?', b: [{ id: 'rc_ind_dra', title: 'La Dra. Angel' }, { id: 'rc_ind_cab', title: 'Dr. cabecera previo' }, { id: 'rc_ind_otro', title: 'Otro médico' }] };
-  if (k === 'foto_ind') return { t: RC_PSICO.test(String(it.droga || '')) ? nom + ' es un psicofármaco: para recetarlo, la Dra. necesita la indicación del médico que se lo dio. Si la tiene, mándeme una foto. Si no, se lo paso igual a la Dra. para que lo evalúe. Para mayor seguridad le recomiendo sacar turno con su psiquiatra para que se lo indique y se lo recete.' : 'Si tiene la indicación o la receta del médico que le indicó ' + nom + ', mándeme una foto así la Dra. la tiene a mano. Si no la tiene, no hay problema.', b: [{ id: 'rc_sinind', title: 'No la tengo' }] };
+  if (k === 'foto_ind') return { t: RC_PSICO.test(String(it.droga || '')) ? nom + ' es un psicofármaco: para recetarlo, la Dra. necesita ver la receta o la hoja que le dio el médico que se lo indicó, donde figura el remedio (no alcanza con decirme quién fue). Si la tiene, mándeme una foto de esa hoja. Si no, toque *No la tengo* y se lo paso igual a la Dra. para que lo evalúe. Para mayor seguridad le recomiendo sacar turno con su psiquiatra para que se lo indique y se lo recete.' : 'Si tiene la receta o la hoja que le dio el médico que le indicó ' + nom + ', donde figura el remedio, mándeme una foto así la Dra. la tiene a mano. Si no la tiene, toque *No la tengo*.', b: [{ id: 'rc_sinind', title: 'No la tengo' }] };
   return { t: '' };
 }
 function rcNoSabe_(t) { return /no (s[eé]|lo s[eé]|me acuerdo|recuerdo|tengo idea)|ni idea|no la tengo|no tengo la caja/i.test(t); }
@@ -6783,11 +6783,11 @@ function rcPedirInd_(ctx, st, pre) {
   const otros = falta.filter(function (it) { return psi.indexOf(it) < 0; });
   const nombres = function (arr) { const n = arr.map(rcNom_); return n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1] : n[0]; };
   const partes = [];
-  if (otros.length === 1) partes.push('Si tiene la indicación o la receta de ' + rcNom_(otros[0]) + ' que le dio ' + quien(otros[0]) + ', mándeme una foto así la Dra. la tiene a mano. Si no la tiene, no hay problema.');
-  else if (otros.length) partes.push('Si tiene la indicación o la receta de estos remedios, mándeme una foto así la Dra. la tiene a mano: ' + otros.map(function (it) { return rcNom_(it) + ' (' + quien(it) + ')'; }).join(', ') + '. Si no la tiene, no hay problema.');
+  if (otros.length === 1) partes.push('Si tiene la receta o la hoja que le dio ' + quien(otros[0]) + ' donde figura ' + rcNom_(otros[0]) + ', mándeme una foto así la Dra. la tiene a mano. Si no la tiene, toque *No la tengo*.');
+  else if (otros.length) partes.push('Si tiene la receta o la hoja que le dio el médico donde figuran estos remedios, mándeme una foto así la Dra. la tiene a mano: ' + otros.map(function (it) { return rcNom_(it) + ' (' + quien(it) + ')'; }).join(', ') + '. Si no la tiene, toque *No la tengo*.');
   if (psi.length) {
     const uno = psi.length === 1, lo = uno ? 'lo' : 'los';
-    partes.push(nombres(psi) + (uno ? ' es un psicofármaco' : ' son psicofármacos') + ': para recetar' + lo + ', la Dra. necesita la indicación del médico que se ' + lo + ' dio. Si la tiene, mándeme una foto. Si no, se ' + lo + ' paso igual a la Dra. para que ' + lo + ' evalúe. Para mayor seguridad le recomiendo sacar turno con su psiquiatra para que se ' + lo + ' indique y se ' + lo + ' recete.');
+    partes.push(nombres(psi) + (uno ? ' es un psicofármaco' : ' son psicofármacos') + ': para recetar' + lo + ', la Dra. necesita ver la receta o la hoja que le dio el médico que se ' + lo + ' indicó, donde figura' + (uno ? '' : 'n') + ' el remedio (no alcanza con decirme quién fue). Si la tiene, mándeme una foto de esa hoja. Si no, toque *No la tengo* y se ' + lo + ' paso igual a la Dra. para que ' + lo + ' evalúe. Para mayor seguridad le recomiendo sacar turno con su psiquiatra para que se ' + lo + ' indique y se ' + lo + ' recete.');
   }
   botButtons_(ctx, (pre || '') + partes.join('\n\n') + (falta.length > 1 ? '\n\nSi están en la misma hoja, alcanza con una foto.' : ''), [{ id: 'rc_sinind', title: 'No la tengo' }]);
   return true;
