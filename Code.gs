@@ -49,6 +49,7 @@
  *   HAIKU_GUIA      si: suma la guía corta para Haiku al final del prompt del turno
  *   MODELO_<ROL>    haiku | sonnet | opus: cambia el modelo de un rol (ver modeloPara_)
  *   AUDIO_MAX_KB    tamaño máximo de un audio para transcribirlo, en KB (por defecto 1500, unos 15 minutos)
+ *   ESPERA_PRESENTACION_SEG segundos que espera mientras se presenta para la ficha (FICHA_PRESENTACION), por si manda varios audios; 60 por defecto, entre 10 y 90
  *   ESPERA_LARGA_SEG segundos que espera cuando el mensaje anuncia que sigue ("Tomo", "sí" a una pregunta abierta, "un momento", mensaje cortado); 20 por defecto, entre 10 y 30
  *   IA_ABIERTAS     siempre (por defecto) | dificiles | off: modelo mayor (IA_ABIERTAS_MODELO, sonnet) para las respuestas a preguntas sin botones
  *                   El rol lleva el motivo (abierta_varios, abierta_larga, abierta_lista, abierta_tarde, abierta_repregunta, abierta_corta): MODELO_ABIERTA_<MOTIVO> o MODELO_ABIERTA = haiku
@@ -94,7 +95,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.531';
+const BOT_VERSION = '1.9.532';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -505,7 +506,7 @@ function propiedadesOrdenar() {
   try { sh.autoResizeColumns(1, 3); } catch (e) {}
   Logger.log('Listo. Borradas (meses viejos): ' + (borradas.join(', ') || 'ninguna') + '\nPasadas a la hoja Config: ' + movidas.length + ' (' + movidas.join(', ') + ')\nQuedan en Propiedades: ' + quedan.length + ' (' + quedan.join(', ') + ')');
 }
-const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES FICHA_PRESENTACION IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA RECETA_ANT_DIAS';
+const LISTA_PROPS_ = 'ADJ_FOLDER_ID ANALISIS_FECHAS AFILIADO_ESPERA ESPERA_PRESENTACION_SEG EXAMEN_FALLAS EXAMEN_LISTA EXAMEN_MODELO EXAMEN_VUELTAS FICHA_OBSERVACIONES FICHA_PRESENTACION IA_BLOQUES IA_CAMINO METRICAS_IA METRICAS_SIN_CERRAR_MAIL METRICAS_FERIADOS METRICAS_MEDIO_DIA METRICAS_VENTANA_HABILES ANTHROPIC_KEY AUDIO_MAX_KB BREVO_KEY BREVO_REMITENTE CLAVE_WEBHOOK CLAVE_REINICIAR CLAVE_REINICIAR_CHARLA CLAVE_TEST CLAVE_TEST_FIN COLA_VISTA_TS CORTESIA_SIN_RESPUESTA ENCUESTA ENCUESTA_DIAS ESPERA_CONS_SEG ESPERA_LARGA_SEG ESPERA_RECETA_SEG ESPERA_SEG ETIQUETAS FMT_TEXTO FRUSTRACION GEMINI_KEY GEMINI_VISION_MODELO HAIKU_GUIA HORARIO_PABLO HUB_URL HUB_USERS IA_ABIERTAS IA_ABIERTAS_MODELO IA_CAMBIO IA_DIAS IA_MODELO IA_RESPALDO IA_TOPE_USD JUNTO_MODELO LIMITE_BOT_HORA LIMITE_IA_DIA LIMITE_MSG_HORA LIMITE_USD_CLIENTE_DIA MAILLOG_DIAS MAIL_ADRIANA MAIL_CUENTA MAIL_NATALIA MAIL_NOMBRE MAIL_PABLO MAIL_RESPONDER MAIL_SOPORTE MAIL_TODO MED_PARECIDOS METRICAS METRICAS_DIAS METRICAS_EXCLUIR_WA METRICAS_FECHA METRICAS_FECHAS METRICAS_MENSAJES_DIAS MODO_PRUEBA MSG_COSTO_ARS MSG_COSTO_USD MSG_GRATIS NOTIFY_EMAIL PADRON_VER PARTIR_BOTONES PARTIR_MAX PEDIDO_ENCADENAR PHONE_ID PLANTILLA_CONTINUAR PLANTILLA_IDIOMA PLANTILLA_LISTO PLANTILLA_ORDEN PLANTILLA_ORDEN_TXT PLANTILLA_PEDIDO PLANTILLA_PROGRAMADO PLANTILLA_PROGRAMADO_TXT PLANTILLA_RECETA PLANTILLA_RECETA_TXT PLANTILLA_RECETA3 PLANTILLA_RECETA3_TXT PLANTILLA_RECORDATORIO POLITICA_URL PUBLICAR_TEST PULIR_MODELO REACCION_CORTESIA RECETA_CORTA RECETA_DIAS RECETA_FOTO_REPITE RECETA_MAIL_DRA RECETA_PRESENTACIONES RECETA_DEMORA RECETA_REVISION SIN_LIMITE SIN_RESPUESTA_HS SIN_RESPUESTA_URG_MIN TEL_DRA TURNOS_PRESENCIALES VERIFY_TOKEN VERSION_GUARDADA WA_PRUEBA WA_TOKEN WA_VENTANA_PRUEBA RECETA_ANT_DIAS';
 
 function ss_() {
   const id = prop0_('SHEET_ID');
@@ -1253,7 +1254,7 @@ function iaTurno_(pd) {
 function iaDiferida_(pd, lock) {
   try {
     if (!pd.ya) { try { paso_('esperar más mensajes'); } catch (x) {} }
-    if (!pd.ya) Utilities.sleep(pd.pres ? 60000 : pd.cons || pd.rcFotos ? esperaConsMs_() : pd.rc ? esperaRecetaMs_() : pd.larga ? esperaLargaMs_() : esperaMs_());
+    if (!pd.ya) Utilities.sleep(pd.pres ? esperaPresMs_() : pd.cons || pd.rcFotos ? esperaConsMs_() : pd.rc ? esperaRecetaMs_() : pd.larga ? esperaLargaMs_() : esperaMs_());
     const cache = CacheService.getScriptCache();
     if (!pd.hub && cache.get('ult_' + pd.wa) !== pd.mid) return;
     const tLk = Date.now();
@@ -1665,6 +1666,8 @@ function seVieneMas_(p, ultBot) {
 /** En las recetas se espera más antes de contestar: el paciente suele mandar un remedio por mensaje ("Levotiroxina 1 por día", "Rivotril 1 por la noche").
  *  ESPERA_RECETA_SEG (por defecto 30, entre 10 y 30). Los botones no esperan. */
 function esperaRecetaMs_() { const v = prop_('ESPERA_RECETA_SEG'); const n = v === '' || v == null ? 30 : Number(v); return (isNaN(n) ? 30 : Math.max(10, Math.min(n, 30))) * 1000; }
+/** Espera mientras se presenta para la ficha (1.9.532): ESPERA_PRESENTACION_SEG, 60 por defecto, entre 10 y 90 (suele mandar varios audios seguidos). */
+function esperaPresMs_() { const v = prop_('ESPERA_PRESENTACION_SEG'); const n = v === '' || v == null ? 60 : Number(v); return (isNaN(n) ? 60 : Math.max(10, Math.min(n, 90))) * 1000; }
 function esperaLargaMs_() { const n = Number(prop_('ESPERA_LARGA_SEG') || 20); return (isNaN(n) ? 20 : Math.max(10, Math.min(n, 30))) * 1000; }
 
 function botonesConsentimiento_() {

@@ -44,3 +44,4 @@ EXAMEN_FALLAS,"BV2,BV4,BH1,BH2,BU2,BU4,RV1,RA2,RA5,RU2,RU3,RT1,RT2,RT3,RC1,RC4,R
 MODELO_RECETA_CORTA,haiku,
 MODELO_RECETA_PRESENTACION,sonnet,
 FICHA_PRESENTACION,si,"1.9.530: la ficha arranca pidiéndole que se presente; Opus anota lo que dijo"
+ESPERA_PRESENTACION_SEG,60,"1.9.532: segundos que espera mientras se presenta para la ficha, entre 10 y 90"
