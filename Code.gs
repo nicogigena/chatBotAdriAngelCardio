@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.520';
+const BOT_VERSION = '1.9.521';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -6322,6 +6322,8 @@ function rcFaltaFoto_(st) { const rep = rcFotoRepite_(); return (st.lista || [])
 /** Remedios nuevos indicados por otro médico sin la foto de esa indicación (la Dra. la necesita para aprobarlos). */
 /** A qué remedios nuevos se les pide la foto de la indicación. Lo que indicó el médico de cabecera anterior no: la Dra. lo ve en el sistema de PAMI.
  *  Lo de otro especialista sí, sin exigirla. Los psicofármacos siempre (salvo que los indicó la Dra.), aunque no sepa quién se los dio. */
+/** Contesta el pedido de la indicación diciendo quién se lo indicó o recetó, sin mandar la foto ("me lo recetó el psiquiatra", "me lo dio el neurólogo"). */
+function rcIndDicha_(t) { const n = norm_(t); return /\b(recet|indic|di[oó]|dio|mand[oó]|pas[oó])\w*\b/.test(n) && /\b(psiquiatr|neurolog|cardiolog|medic|doctor|dra|dr|clinic|especialista|cabecera)\w*/.test(n); }
 function rcFaltaInd_(st) { return (st.lista || []).filter(function (it) { return it.nuevo === true && !it.foto_ind && rcPideInd_(it); }); }
 function rcPideInd_(it) {
     if (rcVentaLibre_(it)) return false; // de venta libre: no hay indicación que pedir
@@ -7402,6 +7404,15 @@ function recetaChatPaso_(ctx, texto, foto) {
   }
   if (paso === 'ind') {
     if (rcValor_('foto_ind', texto, {}) === 'no sabe' || /no (la |las )?tengo/i.test(texto)) { rcFaltaInd_(st).forEach(function (it) { it.foto_ind = 'no sabe'; }); rcPedirFotos_(ctx, st, 'No hay problema, se lo aviso a la Dra.\n\n'); return true; }
+    // Contesta con texto quién se lo indicó, sin la foto (1.9.521). Caso real (18/12): "El Neuryl me lo recetó el psiquiatra. Los otros, los médicos de
+    // la presión…": iba a la charla, que dijo "con eso ya tengo lo que necesitamos… Que tenga buen día" sin mandar nada, y la pregunta salía otra vez.
+    // Se toma como que no tiene la foto y lo que contó va como nota para la Dra.
+    if (rcIndDicha_(texto)) {
+      rcFaltaInd_(st).forEach(function (it) { it.foto_ind = 'no sabe'; });
+      st.notas = (st.notas || []).concat(['Sobre la indicación: "' + short_(texto, 220) + '"']).slice(-5);
+      logError_(c.wa_id, 'receta_ind_dicha', short_(texto, 150), 'contestó quién lo indicó sin la foto: sigue y va como nota');
+      rcPedirFotos_(ctx, st, 'No hay problema, se lo aviso a la Dra.\n\n'); return true;
+    }
     return false;
   }
   if (paso === 'analisis') {
