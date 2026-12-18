@@ -150,8 +150,11 @@
   .panel-pie { border-top:1px solid var(--linea); padding:.6rem .9rem; display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
   .panel-pie .estado { font-size:.8rem; color:var(--suave); flex-basis:100%; }
   .panel-pie .estado.mal { color:var(--rojo); }
-  .btn.mic.grabando { background:var(--rojo); color:#fff; border-color:var(--rojo); animation:late 1s ease-in-out infinite; }
+  .btn.mic.grabando, #btnAdj.grabando { background:var(--rojo); color:#fff; border-color:var(--rojo); animation:late 1s ease-in-out infinite; }
   @keyframes late { 50% { opacity:.6; } }
+  .adjbox { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; padding:.45rem .9rem; background:#eef6f4; border-top:1px solid var(--linea); font-size:.85rem; }
+  .adjbox img { max-height:4.5rem; max-width:7rem; border-radius:.4rem; } .adjbox audio { height:2.2rem; max-width:16rem; }
+  .adjbox .t { flex:1 1 12rem; min-width:0; overflow:hidden; text-overflow:ellipsis; } .adjbox .d { flex-basis:100%; color:#5f6b70; font-size:.75rem; }
   .sugerido { display:flex; align-items:center; gap:.5rem; padding:.35rem .9rem; background:#fff8db; border-top:1px solid #e9cf86; font-size:.8rem; }
   .sugerido button { background:none; border:0; color:var(--verde2); text-decoration:underline; padding:0; font:inherit; cursor:pointer; }
   .err { color:var(--rojo); font-size:.8rem; padding:0 .9rem .4rem; background:#fff; }
@@ -320,7 +323,7 @@
 <div class="app" id="app">
   <aside class="lista">
     <div class="top">
-      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.49</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
+      <div><h1>adriangelcardio bot <small style="font-weight:400;opacity:.7">hub 1.9.50</small></h1><small id="estadoConexion">Conectando…</small> <small id="fondoInd" hidden></small></div>
       <div style="display:flex;gap:.4rem;align-items:center"><button class="btnbusca" id="btnBuscaFichas" title="Buscar la ficha de un paciente por nombre, apellido o DNI, y armar el informe">🔎 Fichas</button>
       <button class="refrescar" id="btnRefrescar" title="Actualizar chats y mensajes" aria-label="Actualizar">⟳</button></div>
     </div>
@@ -390,11 +393,23 @@
       <div class="acc" id="aviso24acc"><button class="btn prim" id="aviso24solo" type="button" hidden>Enviar</button></div>
     </div>
     <div class="sugerido" id="sugerido" hidden>✨ Texto sugerido. Revisalo antes de enviar. <button id="btnDeshacer">Volver a mi borrador</button></div>
+    <div class="adjbox" id="adjbox" hidden>
+      <span id="adjPrev"></span><span class="t" id="adjT"></span>
+      <button class="btn prim" id="adjEnviar" type="button">Enviar</button> <button class="btn" id="adjX" type="button">Cancelar</button>
+      <div class="d" id="adjD"></div>
+    </div>
     <div class="enviar" id="enviar" hidden>
       <textarea id="texto" rows="1" placeholder="Escribí o dictá (Enter envía, Shift+Enter baja de línea)"></textarea>
       <button class="btn mic" id="micMsg" title="Dictar el mensaje">🎤</button>
       <button class="btn" id="btnPulir" title="Proponer un texto más prolijo para el paciente">✨ Pulir</button>
       <button class="btn" id="btnProg" title="Programar un mensaje para que salga en un día y hora">⏰</button>
+      <div class="drop"><button class="btn" id="btnAdj" data-drop="dropAdj" aria-haspopup="true" title="Mandar una foto, un archivo o un audio">📎</button>
+        <div class="dropmenu" id="dropAdj" hidden>
+          <button id="adjFoto" type="button">🖼️ Foto</button>
+          <button id="adjDoc" type="button">📄 Archivo (PDF, Word, Excel)</button>
+          <button id="adjGrabar" type="button" title="Se abre una ventanita para grabar: el navegador no deja usar el micrófono dentro del hub">🎙️ Grabar un audio</button>
+          <button id="adjAudio" type="button">🎵 Subir un audio</button>
+        </div></div>
       <div class="split" id="split">
         <button class="btn prim env" id="btnEnviar"><small>Enviar como:</small><b id="firmaNom">Pablo</b></button>
         <button class="btn prim flecha" id="btnFirma" type="button" aria-label="Elegir quién firma el mensaje" aria-haspopup="true">▾</button>
@@ -402,6 +417,9 @@
       </div>
     </div>
     <input type="file" id="archivoAudio" accept="audio/*" capture hidden>
+    <input type="file" id="adjArchFoto" accept="image/*" hidden>
+    <input type="file" id="adjArchDoc" accept="application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt" hidden>
+    <input type="file" id="adjArchAudio" accept="audio/*,.mp3,.m4a,.ogg,.opus,.aac" hidden>
     <section class="panel" id="panel" hidden>
       <div class="panel-top"><h2 id="panelTit">Datos del paciente</h2><button class="btn" id="cerrarPanel" aria-label="Cerrar">✕</button></div>
       <div class="panel-body">
@@ -1542,7 +1560,7 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-drop]'), function 
     cerrarDrops(); if (abierto) return;
     m.hidden = false; // fixed: la barra de botones tiene scroll en el celular y cortaría un menú absoluto
     var r = b.getBoundingClientRect(), w = m.offsetWidth;
-    m.style.top = (r.bottom + 4) + 'px';
+    m.style.top = (r.bottom + 4 + m.offsetHeight > window.innerHeight ? Math.max(8, r.top - m.offsetHeight - 4) : r.bottom + 4) + 'px'; // el 📎 está al pie: se abre hacia arriba
     m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
   });
 });
@@ -2107,6 +2125,204 @@ $('btnDeshacer').addEventListener('click', function () { $('texto').value = borr
 $('texto').addEventListener('input', function () { if (!this.value) $('sugerido').hidden = true; });
 
 /* ---------- Refresco ---------- */
+/* ---------- Adjuntos: foto, archivo o audio (hub 1.9.50, como en el hub de LubriMóvil) ----------
+ * El 📎 abre un menú. Foto, archivo y audio subido se eligen con el selector del navegador, se ven en una franja arriba de la caja
+ * y salen con "Enviar"; lo que esté escrito en la caja va como texto de la foto o del archivo (con la firma). Grabar abre una ventanita
+ * aparte: el hub corre dentro de un marco de Google que no tiene permiso de micrófono, una ventana que abre el hub sí (lo pide la
+ * primera vez). Un adjunto es un solo mensaje cobrado, como un texto. Solo con la ventana de 24 h abierta. */
+var ADJ = { blob: null, nombre: '', tipo: '', wa: '', url: '' };
+function adjVentanaOk() {
+  var c = chatSel(); if (!c) return false;
+  if (!(c.ventana_ms > 0)) { mostrarError('Pasaron más de 24 h desde su último mensaje: WhatsApp no deja mandar fotos, archivos ni audios hasta que responda el aviso.'); return false; }
+  mostrarError(''); return true;
+}
+function adjCerrar() {
+  if (ADJ.url) { try { URL.revokeObjectURL(ADJ.url); } catch (e) {} }
+  ADJ = { blob: null, nombre: '', tipo: '', wa: '', url: '' };
+  $('adjPrev').innerHTML = ''; $('adjbox').hidden = true;
+}
+function adjMostrar(blob, nombre, tipo) {
+  adjCerrar();
+  ADJ = { blob: blob, nombre: nombre, tipo: tipo, wa: S.sel, url: URL.createObjectURL(blob) };
+  $('adjPrev').innerHTML = tipo === 'foto' ? '<img src="' + ADJ.url + '" alt="">' : tipo === 'audio' ? '<audio controls src="' + ADJ.url + '"></audio>' : '📄';
+  $('adjT').textContent = (tipo === 'foto' ? 'Foto' : tipo === 'audio' ? 'Audio' : 'Archivo') + ': ' + nombre + ' (' + Math.max(1, Math.round(blob.size / 1024)) + ' KB)';
+  $('adjD').textContent = tipo === 'audio' ? 'Escuchalo antes de mandarlo.' : 'Lo que escribas en la caja va como texto de ' + (tipo === 'foto' ? 'la foto' : 'el archivo') + ', con la firma.';
+  $('adjbox').hidden = false;
+}
+/** Manda el adjunto de fondo. Con el texto de la caja como pie (no en el audio). */
+function adjMandar(blob, nombre, tipo, wa, alTerminar) {
+  var tx = tipo === 'audio' ? '' : $('texto').value.trim(), pie = tx ? prefijoFirma() + tx : '';
+  var fr = new FileReader();
+  fr.onload = function () {
+    var b64 = String(fr.result).split(',')[1] || '';
+    deFondo({ fn: 'hubSendMedia', args: [wa, b64, blob.type, nombre, pie, quienFirma()], clave: 'media:' + wa, wa: wa, btn: $('adjEnviar'),
+      error: 'No se pudo mandar ' + (tipo === 'foto' ? 'la foto' : tipo === 'audio' ? 'el audio' : 'el archivo') + '.',
+      ya: function () { if (tx && S.sel === wa) { $('texto').value = ''; ajustar(); } },
+      ok: function () { if (alTerminar) alTerminar(true); if (S.sel === wa) cargarMsgs(true); toast('Enviado.'); },
+      mal: function (msg) { if (tx && S.sel === wa && !$('texto').value) { $('texto').value = tx; ajustar(); } if (alTerminar) alTerminar(false); if (S.sel === wa) mostrarError(msg); else toast(msg, true); } });
+  };
+  fr.readAsDataURL(blob);
+}
+/* Fotos que no son jpg o png (heic del iPhone, webp) o muy pesadas: se pasan a jpg en el navegador. WhatsApp acepta solo jpg y png, hasta 5 MB. */
+function adjFotoLista(f, cb) {
+  if (/^image\/(jpeg|png)$/.test(f.type) && f.size <= 4.5 * 1024 * 1024) { cb(f); return; }
+  var img = new Image(), u = URL.createObjectURL(f);
+  img.onload = function () {
+    var esc = Math.min(1, 2000 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * esc); cv.height = Math.round(img.height * esc);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+    cv.toBlob(function (b) { cb(b); }, 'image/jpeg', 0.85);
+  };
+  img.onerror = function () { URL.revokeObjectURL(u); cb(null); };
+  img.src = u;
+}
+/* WebM (lo que graba Chrome, Edge o Brave) a Ogg Opus, sin recodificar: WhatsApp no acepta webm y el ogg llega como nota de voz. Copiado del hub de LubriMóvil. */
+function webmAOgg(buf) {
+  var u = new Uint8Array(buf), p = 0, head = null, canales = 1, frames = [];
+  var MASTER = { 0x18538067: 1, 0x1F43B675: 1, 0xA0: 1, 0x1654AE6B: 1, 0xAE: 1, 0xE1: 1 };
+  function vint(conMarca) {
+    var b = u[p], len = 1, m = 0x80;
+    while (len <= 8 && !(b & m)) { len++; m >>= 1; }
+    if (len > 8) throw new Error('webm dañado');
+    var v = conMarca ? b : (b & (m - 1)), todoUnos = (b & (m - 1)) === (m - 1);
+    for (var i = 1; i < len; i++) { v = v * 256 + u[p + i]; if (u[p + i] !== 0xFF) todoUnos = false; }
+    p += len;
+    return { v: v, len: len, desconocido: !conMarca && todoUnos };
+  }
+  while (p < u.length - 2) {
+    var id = vint(true).v, sz = vint(false), ini = p;
+    if (MASTER[id]) continue;
+    if (sz.desconocido) break;
+    if (id === 0x63A2) head = u.slice(ini, ini + sz.v);
+    else if (id === 0x9F) { canales = 0; for (var k = 0; k < sz.v; k++) canales = canales * 256 + u[ini + k]; }
+    else if (id === 0xA3 || id === 0xA1) {
+      var q = p; vint(false); var flags = u[p + 2], dat = p + 3; p = q;
+      if (flags & 0x06) throw new Error('webm con lacing');
+      frames.push(u.slice(dat, ini + sz.v));
+    }
+    p = ini + sz.v;
+  }
+  if (!frames.length) throw new Error('el audio no trae opus');
+  if (!head || head.length < 19 || String.fromCharCode.apply(null, head.slice(0, 8)) !== 'OpusHead') {
+    head = new Uint8Array(19); 'OpusHead'.split('').forEach(function (c, i) { head[i] = c.charCodeAt(0); });
+    head[8] = 1; head[9] = canales || 1; head[10] = 0x38; head[11] = 0x01; head[12] = 0x80; head[13] = 0xBB;
+  }
+  var vendor = 'Consultorio', tags = new Uint8Array(8 + 4 + vendor.length + 4);
+  'OpusTags'.split('').forEach(function (c, i) { tags[i] = c.charCodeAt(0); });
+  tags[8] = vendor.length; for (var j = 0; j < vendor.length; j++) tags[12 + j] = vendor.charCodeAt(j);
+  var CRC = []; for (var n = 0; n < 256; n++) { var c = n << 24; for (var b = 0; b < 8; b++) c = (c & 0x80000000) ? ((c << 1) ^ 0x04C11DB7) : (c << 1); CRC[n] = c >>> 0; }
+  var serie = (Math.random() * 0x7FFFFFFF) | 0, nPag = 0, salida = [];
+  function pagina(pkt, granulo, tipo) {
+    var seg = [], r = pkt.length; while (r >= 255) { seg.push(255); r -= 255; } seg.push(r);
+    var h = new Uint8Array(27 + seg.length + pkt.length), dv = new DataView(h.buffer);
+    h.set([0x4F, 0x67, 0x67, 0x53, 0, tipo], 0);
+    dv.setUint32(6, granulo % 4294967296, true); dv.setUint32(10, Math.floor(granulo / 4294967296), true);
+    dv.setUint32(14, serie, true); dv.setUint32(18, nPag++, true);
+    h[26] = seg.length; h.set(seg, 27); h.set(pkt, 27 + seg.length);
+    var crc = 0; for (var i = 0; i < h.length; i++) crc = ((crc << 8) ^ CRC[((crc >>> 24) ^ h[i]) & 0xFF]) >>> 0;
+    dv.setUint32(22, crc, true);
+    salida.push(h);
+  }
+  function muestras(pk) {
+    var t = pk[0], cfg = t >> 3, ms;
+    if (cfg < 12) ms = [10, 20, 40, 60][cfg % 4]; else if (cfg < 16) ms = [10, 20][cfg % 2]; else ms = [2.5, 5, 10, 20][cfg % 4];
+    var c = t & 3, nn = c === 0 ? 1 : c < 3 ? 2 : (pk[1] & 0x3F);
+    return Math.round(ms * 48 * nn);
+  }
+  pagina(head, 0, 2); pagina(tags, 0, 0);
+  var g = 0;
+  frames.forEach(function (f, i) { g += muestras(f); pagina(f, g, i === frames.length - 1 ? 4 : 0); });
+  return new Blob(salida, { type: 'audio/ogg' });
+}
+function audioParaWA(blob, cb) {
+  if (!/webm/.test(blob.type)) { cb(blob); return; }
+  blob.arrayBuffer().then(function (ab) { try { cb(webmAOgg(ab)); } catch (e) { cb(null, 'No se pudo preparar el audio (' + e.message + ').'); } }, function () { cb(null, 'No se pudo leer el audio.'); });
+}
+$('adjFoto').addEventListener('click', function () { if (adjVentanaOk()) $('adjArchFoto').click(); });
+$('adjDoc').addEventListener('click', function () { if (adjVentanaOk()) $('adjArchDoc').click(); });
+$('adjAudio').addEventListener('click', function () { if (adjVentanaOk()) $('adjArchAudio').click(); });
+$('adjArchFoto').addEventListener('change', function () {
+  var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+  adjFotoLista(f, function (b) { if (!b) { mostrarError('No pude abrir esa foto. Probá con otra, en jpg o png.'); return; } adjMostrar(b, f.name.replace(/\.[^.]+$/, '') + (b.type === 'image/png' ? '.png' : '.jpg'), 'foto'); });
+});
+$('adjArchDoc').addEventListener('change', function () {
+  var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+  var ext = (f.name.split('.').pop() || '').toLowerCase();
+  var t = ({ pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain' })[ext] || f.type;
+  if (f.size > 15 * 1024 * 1024) { mostrarError('El archivo es muy pesado (máximo 15 MB).'); return; }
+  adjMostrar(new Blob([f], { type: t }), f.name, 'archivo');
+});
+$('adjArchAudio').addEventListener('change', function () {
+  var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+  var ext = (f.name.split('.').pop() || '').toLowerCase();
+  var t = f.type || ({ mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', aac: 'audio/aac' })[ext] || '';
+  if (ext === 'm4a' || t === 'audio/x-m4a') t = 'audio/mp4';
+  if (ext === 'webm') t = 'audio/webm';
+  audioParaWA(new Blob([f], { type: t }), function (listo, error) { if (listo) adjMostrar(listo, f.name, 'audio'); else mostrarError(error); });
+});
+$('adjX').addEventListener('click', adjCerrar);
+$('adjEnviar').addEventListener('click', function () {
+  if (!ADJ.blob) return;
+  if (ADJ.wa !== S.sel) { mostrarError('Este adjunto era para otro chat. Cancelalo o volvé a ese chat.'); return; }
+  if (!adjVentanaOk()) return;
+  var a = ADJ; adjMandar(a.blob, a.nombre, a.tipo, a.wa, function (ok) { if (ok && ADJ.blob === a.blob) adjCerrar(); });
+});
+/* Grabar en una ventanita: "Parar y enviar" la cierra y el audio sale directo; "Descartar" o cerrarla con la X no manda nada. */
+$('adjGrabar').addEventListener('click', function () {
+  if (!adjVentanaOk()) return;
+  var c = chatSel(), wa = S.sel, nombre = (c && (c.nombre || ('+' + c.wa_id))) || '', w = null;
+  try { w = window.open('', 'grabar_audio_consultorio', 'width=380,height=260'); } catch (e) {}
+  if (!w) { mostrarError('El navegador bloqueó la ventanita para grabar. Permití las ventanas emergentes de este sitio y volvé a tocar 📎 > Grabar un audio, o subí un audio.'); return; }
+  var d = w.document;
+  d.open();
+  d.write('<!doctype html><html><head><meta charset="utf-8"><title>Audio para ' + String(nombre).replace(/[<>&"]/g, '') + '</title>' +
+    '<style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;padding:18px;background:#f4f6f8;color:#1f2933;text-align:center}' +
+    '#t{font-size:15px;margin:6px 0 4px}#r{font-size:34px;font-variant-numeric:tabular-nums;margin:6px 0 14px}#r.on{color:#d92d20}' +
+    'button{font-size:15px;padding:10px 16px;border-radius:10px;border:1px solid #cbd2d9;background:#fff;cursor:pointer;margin:0 4px}' +
+    '#ok{background:#d92d20;border-color:#d92d20;color:#fff}button:disabled{opacity:.5;cursor:default}</style></head><body>' +
+    '<div id="t">Pidiendo el micrófono…</div><div id="r">0:00</div>' +
+    '<button id="ok" disabled>■ Parar y enviar</button><button id="no">Descartar</button></body></html>');
+  d.close();
+  var tipo = '';
+  try { ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2'].some(function (t) { if (w.MediaRecorder && w.MediaRecorder.isTypeSupported(t)) { tipo = t; return true; } }); } catch (e) {}
+  if (!tipo) { w.close(); mostrarError('Este navegador no graba en un formato que acepte WhatsApp. Usá Chrome o Edge actualizados, o subí un audio.'); return; }
+  var st = { rec: null, stream: null, chunks: [], t0: 0, reloj: null, vigila: null, mandar: false, fin: false }, btn = $('btnAdj');
+  var limpiar = function () { clearInterval(st.reloj); clearInterval(st.vigila); if (st.stream) st.stream.getTracks().forEach(function (t) { t.stop(); }); btn.classList.remove('grabando'); btn.textContent = '📎'; };
+  var cerrar = function () { try { if (!w.closed) w.close(); } catch (e) {} };
+  d.getElementById('no').onclick = function () { st.mandar = false; st.fin = true; if (st.rec && st.rec.state === 'recording') st.rec.stop(); else { limpiar(); cerrar(); } };
+  d.getElementById('ok').onclick = function () { st.mandar = true; st.fin = true; d.getElementById('ok').disabled = true; d.getElementById('t').textContent = 'Enviando…'; if (st.rec && st.rec.state === 'recording') st.rec.stop(); };
+  st.vigila = setInterval(function () { if (w.closed && !st.fin) { st.fin = true; st.mandar = false; if (st.rec && st.rec.state === 'recording') st.rec.stop(); else limpiar(); } }, 500);
+  w.navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    st.stream = stream;
+    if (st.fin) { limpiar(); return; }
+    st.rec = new w.MediaRecorder(stream, { mimeType: tipo });
+    st.rec.ondataavailable = function (e) { if (e.data && e.data.size) st.chunks.push(e.data); };
+    st.rec.onstop = function () {
+      limpiar();
+      var blob = new Blob(st.chunks, { type: tipo.split(';')[0] });
+      if (!st.mandar || !blob.size) { cerrar(); return; }
+      audioParaWA(blob, function (listo, error) {
+        if (!listo) { cerrar(); mostrarError(error); return; }
+        if (wa !== S.sel) { cerrar(); adjMostrar(listo, 'audio grabado', 'audio'); ADJ.wa = wa; mostrarError('El audio quedó acá abajo: era para otro chat, mandalo desde ese chat.'); return; }
+        cerrar(); adjMandar(listo, 'audio.ogg', 'audio', wa, function (ok) { if (!ok && S.sel === wa) adjMostrar(listo, 'audio grabado', 'audio'); });
+      });
+    };
+    st.rec.start(1000);
+    st.t0 = Date.now();
+    d.getElementById('t').textContent = 'Grabando el audio para ' + nombre;
+    d.getElementById('r').className = 'on';
+    d.getElementById('ok').disabled = false;
+    btn.classList.add('grabando'); btn.textContent = '● Grabando';
+    st.reloj = setInterval(function () {
+      var sg = Math.floor((Date.now() - st.t0) / 1000);
+      try { d.getElementById('r').textContent = Math.floor(sg / 60) + ':' + ('0' + sg % 60).slice(-2); } catch (e) {}
+      if (sg >= 300 && st.rec.state === 'recording') { st.mandar = false; st.fin = true; st.rec.stop(); mostrarError('Llegaste a 5 minutos: el audio no se mandó. Grabalo más corto.'); }
+    }, 250);
+  }).catch(function (e) {
+    limpiar(); cerrar();
+    mostrarError(e && e.name === 'NotAllowedError' ? 'No se dio permiso al micrófono en la ventanita. Volvé a tocar 📎 > Grabar un audio y elegí Permitir, o subí un audio.' : 'No se pudo usar el micrófono (' + ((e && e.name) || 'error') + '). Podés subir un audio.');
+  });
+});
 function refrescarTodo() {
   var b = $('btnRefrescar'); b.classList.add('girando');
   run('hubChats', [], function (c) {

@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.516';
+const BOT_VERSION = '1.9.517';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -8887,10 +8887,10 @@ function origenMsg_() {
 function nTurnoMsg_(wa) {
   try { const ca = CacheService.getScriptCache(), n = (Number(ca.get('nout_' + wa)) || 0) + 1; ca.put('nout_' + wa, String(n), 21600); return n; } catch (e) { return ''; }
 }
-function out_(ctx, tipo, texto, resp, autor) {
+function out_(ctx, tipo, texto, resp, autor, mediaId) { // mediaId: lo que manda el equipo desde el hub (foto, archivo, audio), para verlo en el hub (1.9.517)
   const ts = Date.now();
   let etapa = ''; try { etapa = etapaMsg_(ctx, tipo, texto, autor); } catch (e) {}
-  logMsg_({ ts: ts, wa_id: ctx.c.wa_id, dir: 'out', autor: autor, tipo: tipo, texto: texto, msg_id: resp.id, estado: resp.ok ? 'sent' : 'failed', tramite: String(ctx.c.tramite || (String(ctx.c.nota || '').match(/^cerrado:(.+)/) || [])[1] || ''), etapa: etapa, test: TEST_CHAT || (function () { try { return testActivo_(ctx.c); } catch (e) { return false; } })(), origen: autor === 'equipo' && ctx._quien ? 'quien:' + ctx._quien : origenMsg_(), n_turno: resp.ok && autor === 'bot' && etapa !== 'en_espera' ? nTurnoMsg_(ctx.c.wa_id) : '' });
+  logMsg_({ ts: ts, wa_id: ctx.c.wa_id, dir: 'out', autor: autor, tipo: tipo, texto: texto, msg_id: resp.id, estado: resp.ok ? 'sent' : 'failed', media_id: mediaId || '', tramite: String(ctx.c.tramite || (String(ctx.c.nota || '').match(/^cerrado:(.+)/) || [])[1] || ''), etapa: etapa, test: TEST_CHAT || (function () { try { return testActivo_(ctx.c); } catch (e) { return false; } })(), origen: autor === 'equipo' && ctx._quien ? 'quien:' + ctx._quien : origenMsg_(), n_turno: resp.ok && autor === 'bot' && etapa !== 'en_espera' ? nTurnoMsg_(ctx.c.wa_id) : '' });
   if (!resp.ok) {
     logError_(ctx.c.wa_id, 'envío (' + tipo + ')', resp.code, resp.error);
     if (resp.code !== 401 && resp.code !== 190) alerta_('envio', 'No se pudo enviar un mensaje de WhatsApp', 'Paciente +' + ctx.c.wa_id + '\nError ' + (resp.code || '') + ': ' + short_(resp.error, 300), 3600);
@@ -10108,6 +10108,68 @@ function hubSendLote(wa, textos, quien) { // quien: quién escribió de verdad c
     saveChat_(ctx);
     bump_();
     return { res: res };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- Hub: mandar una foto, un archivo o un audio (1.9.517, como en el hub de LubriMóvil) ----------
+ * El hub manda el archivo en base64; acá se sube a WhatsApp (antes del candado, porque tarda) y se manda con la ventana de 24 h abierta,
+ * igual que un texto. Queda en Mensajes con su media_id: el hub lo muestra (la foto en miniatura, el resto con "Ver archivo"). Un solo
+ * mensaje cobrado, como un texto. Topes: 15 MB (el archivo viaja del navegador a Apps Script). */
+const MEDIA_HUB = {
+  'image/jpeg': ['image', 'jpg'], 'image/png': ['image', 'png'],
+  'application/pdf': ['document', 'pdf'], 'application/msword': ['document', 'doc'], 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['document', 'docx'],
+  'application/vnd.ms-excel': ['document', 'xls'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['document', 'xlsx'], 'text/plain': ['document', 'txt'],
+  'audio/ogg': ['audio', 'ogg'], 'audio/opus': ['audio', 'ogg'], 'audio/mp4': ['audio', 'm4a'], 'audio/x-m4a': ['audio', 'm4a'], 'audio/m4a': ['audio', 'm4a'],
+  'audio/mpeg': ['audio', 'mp3'], 'audio/mp3': ['audio', 'mp3'], 'audio/aac': ['audio', 'aac'], 'audio/amr': ['audio', 'amr']
+};
+/** Sube un archivo a WhatsApp y devuelve su id (sirve 30 días; el hub lo abre con hubMedia). */
+function subirMediaWA_(bytes, mime, nombre) {
+  const res = UrlFetchApp.fetch('https://graph.facebook.com/' + API_VERSION + '/' + prop_('PHONE_ID') + '/media', {
+    method: 'post', headers: { Authorization: 'Bearer ' + prop_('WA_TOKEN') }, muteHttpExceptions: true,
+    payload: { messaging_product: 'whatsapp', type: mime, file: Utilities.newBlob(bytes, mime, nombre) }
+  });
+  let j = {};
+  try { j = JSON.parse(res.getContentText()); } catch (e) {}
+  if (res.getResponseCode() >= 300 || !j.id) return { ok: false, error: (j.error && j.error.message) || ('HTTP ' + res.getResponseCode()) };
+  return { ok: true, id: String(j.id) };
+}
+/** Hub: manda una foto, un archivo (PDF, Word, Excel) o un audio. texto: el pie de la foto o del archivo (el audio no lleva). quien: quién lo mandó de verdad. */
+function hubSendMedia(wa, b64, mime, nombre, texto, quien) {
+  assertOwner_();
+  mime = String(mime || '').split(';')[0].trim().toLowerCase();
+  if (mime === 'image/jpg') mime = 'image/jpeg';
+  if (mime === 'audio/opus') mime = 'audio/ogg';
+  const t = MEDIA_HUB[mime];
+  if (!t) return { ok: false, error: 'WhatsApp no acepta ese tipo de archivo (' + (mime || 'desconocido') + '). Fotos: jpg o png. Archivos: PDF, Word o Excel. Audios: mp3, m4a u ogg.' };
+  let bytes;
+  try { bytes = Utilities.base64Decode(String(b64 || '')); } catch (e) { return { ok: false, error: 'El archivo llegó dañado.' }; }
+  if (!bytes.length) return { ok: false, error: 'El archivo está vacío.' };
+  const tope = t[0] === 'image' ? 5 : 15;
+  if (bytes.length > tope * 1024 * 1024) return { ok: false, error: 'El archivo es muy pesado (máximo ' + tope + ' MB' + (t[0] === 'image' ? ' para una foto' : '') + ').' };
+  nombre = String(nombre || '').replace(/[\\/:*?"<>|\r\n]/g, '').trim().slice(0, 120) || (t[0] === 'audio' ? 'audio' : t[0] === 'image' ? 'foto' : 'documento') + '.' + t[1];
+  texto = t[0] === 'audio' ? '' : String(texto || '').trim().slice(0, 1000);
+  const subida = subirMediaWA_(bytes, mime, nombre);
+  const que = t[0] === 'image' ? 'la foto' : t[0] === 'audio' ? 'el audio' : 'el archivo';
+  if (!subida.ok) return { ok: false, error: 'WhatsApp no aceptó ' + que + ': ' + subida.error };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const f = chatRow_(wa);
+    if (!f) return { ok: false, error: 'No encontré ese chat.' };
+    const c = readChat_(f.sh, f.row);
+    if (Date.now() - (Number(c.ultimo_in_ts) || 0) > VENTANA_MS) return { ok: false, error: 'Pasaron más de 24 h desde el último mensaje del paciente. WhatsApp no deja mandar archivos hasta que responda el aviso.' };
+    const ctx = { c: c, row: f.row, sh: f.sh, _quien: String(quien || '').replace(/[^\wÁÉÍÓÚáéíóúñÑ .-]/g, '').slice(0, 20) };
+    const pl = { messaging_product: 'whatsapp', to: c.wa_id, type: t[0] };
+    if (t[0] === 'image') pl.image = texto ? { id: subida.id, caption: texto } : { id: subida.id };
+    else if (t[0] === 'audio') pl.audio = { id: subida.id };
+    else { pl.document = { id: subida.id, filename: nombre }; if (texto) pl.document.caption = texto; }
+    const r = api_(pl);
+    const textoHub = t[0] === 'image' ? texto : t[0] === 'audio' ? '🎤 Audio del equipo' : '📄 ' + nombre + (texto ? '\n' + texto : '');
+    out_(ctx, t[0], textoHub, r, 'equipo', subida.id);
+    if (r.ok) c.estado = 'humano';
+    saveChat_(ctx);
+    bump_();
+    return { ok: r.ok, id: r.id || '', error: r.ok ? '' : 'WhatsApp rechazó ' + que + ': ' + r.error };
   } finally { lock.releaseLock(); }
 }
 
