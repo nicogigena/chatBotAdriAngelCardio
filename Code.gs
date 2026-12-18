@@ -95,7 +95,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.532';
+const BOT_VERSION = '1.9.533';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1394,6 +1394,7 @@ function onInbound_(ctx, m, p) {
       if (g && Number(g.uts) === Number(c.ultimo_ts) && k < g.n) p.btn = 'op:' + g.campo + ':' + k;
     }
   }
+  const textoVisto = p.texto; // 1.9.533: en Mensajes (y en el hub) queda lo que tocó o escribió el paciente ("Para mí"), no el valor de la hoja Tramites ("paciente")
   if (/^op:/.test(p.btn || '')) { // eligió una opción de un botón o menú: el valor completo sale de la hoja Tramites
     const partes = p.btn.split(':');
     const f = campoCat_(catalogo_(), c, partes[1]);
@@ -1408,7 +1409,7 @@ function onInbound_(ctx, m, p) {
     }
   }
   // El mensaje se guarda primero, así un audio nunca se pierde aunque la transcripción falle o tarde
-  logMsg_({ ts: tsIn, wa_id: c.wa_id, dir: 'in', autor: 'paciente', tipo: p.tipo, texto: p.texto, msg_id: m.id, media_id: p.media_id });
+  logMsg_({ ts: tsIn, wa_id: c.wa_id, dir: 'in', autor: 'paciente', tipo: p.tipo, texto: (/^op:/.test(p.btn || '') && textoVisto) ? textoVisto : p.texto, msg_id: m.id, media_id: p.media_id });
   // "Sí, sigamos" de un aviso de "seguir con la ficha" que ya quedó atrás (el paciente siguió escribiendo y la charla siguió): no se contesta,
   // si no el bot repite la pregunta en curso con otras palabras (un mensaje de más y confunde)
   try {
