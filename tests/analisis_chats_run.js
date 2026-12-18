@@ -86,6 +86,9 @@ const fl = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", { resume
 eq([fl.length, fl[0][4], fl[0][5], fl[0].length], [1, 'sin problemas', '(sin problemas)', 15], 'chat limpio: una sola fila');
 const fn = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", null, "m", 0)');
 eq([fn.length, fn[0][4], fn[0].length], [1, 'sin respuesta de la IA', 15], 'si la IA no contestó queda anotado');
+const ff = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", null, "m", 0, "stop=max_tokens salida=2500")');
+eq([ff[0][4], ff[0][9]], ['sin respuesta de la IA', 'stop=max_tokens salida=2500'], 'si la IA no contestó queda el motivo (HTTP, stop)');
+eq(R('AN_MAX_SALIDA'), 6000, 'el análisis usa su propio tope de salida');
 const fr = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", { resumen: "El bot repitió preguntas y se confundió", veredicto: "sin_problemas", hallazgos: [] }, "m", 0)');
 eq([fr[0][4], fr[0][5]], ['revisar', '(revisar: el resumen menciona fallas y no hay hallazgos)'], 'si el resumen cuenta una falla y no hay hallazgos, el chat queda "revisar"');
 const fg = R('anFilas_("2026-12-09", ' + JSON.stringify(chatA) + ', "", { resumen: "r", veredicto: "grave", hallazgos: [{ tipo: "derivacion_omitida", gravedad: "grave", hora: "10:00", cita: "texto del bot largo", que_paso: "x", arreglo: "y" }] }, "m", 0)');

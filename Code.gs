@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.518';
+const BOT_VERSION = '1.9.519';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -1009,7 +1009,7 @@ function cajaVolver_(l) { try { const ca = CacheService.getScriptCache(), a = JS
 let IA_CALLS = 0, IA_ROLES = [], IA_USD = 0;
 /* Exámenes de modelos: EX_MODELO_FORZADO obliga a usar ese modelo en toda llamada a la IA; EX_SIN_ESCRIBIR evita escribir en hojas (catálogo, Errores).
  * IA_ULT_MODELO: el modelo que usó de verdad la última llamada (después de los reemplazos por rol). */
-var EX_MODELO_FORZADO = null, EX_SIN_ESCRIBIR = false, IA_ULT_MODELO = null;
+var EX_MODELO_FORZADO = null, EX_SIN_ESCRIBIR = false, IA_ULT_MODELO = null, IA_ULT_DETALLE = ''; // IA_ULT_DETALLE: por qué la última llamada no devolvió la herramienta (HTTP, stop, tokens), para los informes
 /** Métricas de rendimiento (hoja Metricas, ver Metricas.gs). Apagadas salvo que la propiedad METRICAS valga "si". Nunca guardan texto de pacientes. */
 function met_(m) { try { if (String(prop_('METRICAS')).toLowerCase() === 'si' && typeof logMetrica_ === 'function') logMetrica_(m); } catch (x) {} }
 
@@ -2960,12 +2960,13 @@ function modeloPara_(rol, mod) {
   if (!v && /^MODELO_ABIERTA_/.test(k)) v = String(prop_('MODELO_ABIERTA') || '').toLowerCase().trim(); // MODELO_ABIERTA vale para todos los motivos (abierta_varios, abierta_larga...)
   return IA_MODELOS[v] || mod;
 }
-function iaLlamar_(wa, mod, system, tools, msgs, rol) {
+function iaLlamar_(wa, mod, system, tools, msgs, rol, maxTok) { // maxTok: tope de salida propio (el análisis de chats necesita más que una charla)
   IA_CALLS++;
   mod = modeloPara_(rol, mod);
   IA_ULT_MODELO = mod;
   let res, body;
-  const pl = { model: mod.id, max_tokens: IA_MAX_TOKENS, system: system, tools: tools, tool_choice: iaToolChoice_(mod, tools), messages: msgs };
+  IA_ULT_DETALLE = '';
+  const pl = { model: mod.id, max_tokens: maxTok || IA_MAX_TOKENS, system: system, tools: tools, tool_choice: iaToolChoice_(mod, tools), messages: msgs };
   if (mod.effort) pl.output_config = { effort: mod.effort };
   const ultimo = msgs.length ? short_(String(msgs[msgs.length - 1].content).split('\n').pop(), 120) : '';
   paso_('Anthropic ' + mod.id + ' ' + rol);
@@ -2977,6 +2978,7 @@ function iaLlamar_(wa, mod, system, tools, msgs, rol) {
     });
     body = JSON.parse(res.getContentText());
   } catch (err) {
+    IA_ULT_DETALLE = short_(String(err), 200);
     try { sheet_('IA').appendRow([Date.now(), String(wa), 0, 0, 0, 'error', short_(String(err), 300), mod.id, '', '', '', rol, fechaIA_(), ultimo].map(sinFormula_)); } catch (e) {}
     alerta_('ia_error', 'La IA falló', 'Error: ' + short_(String(err), 300), 3600);
     return null;
@@ -2989,6 +2991,7 @@ function iaLlamar_(wa, mod, system, tools, msgs, rol) {
   const tool = body && body.content ? body.content.filter(function (b) { return b.type === 'tool_use'; })[0] : null;
   let detalle = '';
   if (!tool) detalle = short_('HTTP ' + res.getResponseCode() + ' stop=' + (body && body.stop_reason) + ' ' + (body && body.error ? JSON.stringify(body.error) : ''), 300);
+  IA_ULT_DETALLE = detalle || ((body && body.stop_reason) === 'max_tokens' ? 'stop=max_tokens (la herramienta llegó cortada) salida=' + tout : '');
   try {
     PropertiesService.getScriptProperties().setProperty(gastoKey_(), String(gastoMes_() + usd));
     chequearTope_();

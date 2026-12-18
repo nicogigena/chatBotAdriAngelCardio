@@ -17,6 +17,7 @@
 const AN_HOJA = 'Analisis_chats', AN_RESUMEN = 'Analisis_resumen';
 const AN_HEADERS = ['fecha', 'hora del chat', 'paciente', 'teléfono', 'veredicto', 'tipo', 'gravedad', 'hora', 'cita', 'qué pasó', 'cómo arreglarlo', 'de qué trataba el chat', 'mensajes', 'modelo', 'US$'];
 const AN_MIN_POR_LOTE = 4;      // minutos de trabajo por ejecución (el tope de Apps Script es 6)
+const AN_MAX_SALIDA = 6000; // tope de salida de cada llamada: con 2500 (el de la charla) un informe de 6 hallazgos largos podía llegar cortado y la herramienta vacía
 const AN_TRAMO = 60;            // mensajes por llamada: un chat más largo se parte en tramos (con 90 a 120 mensajes la respuesta de la IA llegaba cortada o vacía, 14/12)
 const AN_CONTEXTO = 6;          // mensajes del tramo anterior que se repiten como contexto
 const AN_MAX_TRAMOS = 5;        // 300 mensajes por chat; lo que sigue no se analiza
@@ -150,11 +151,11 @@ function anUnir_(infs, fallaron) {
 
 /** Las filas de la hoja para un chat y el informe que devolvió la IA. Lo que la IA mande mal (tipo fuera de lista, sin cita) se normaliza o se descarta:
  *  sin cita textual no se puede verificar, así que el hallazgo no entra. */
-function anFilas_(fecha, chat, nombre, inf, modelo, usd) {
+function anFilas_(fecha, chat, nombre, inf, modelo, usd, falla) { // falla: por qué la IA no contestó (HTTP, stop), para no adivinar
   const base = [fecha, anHora_(chat.filas[0][0]), nombre || '', '+' + chat.wa];
   const fin = [chat.filas.length, modelo, Math.round((Number(usd) || 0) * 10000) / 10000];
   const cola = function (inf2) { return [String(inf2.resumen || '')].concat(fin); };
-  if (!inf) return [base.concat(['sin respuesta de la IA', '', '', '', '', '', '', '']).concat(fin)];
+  if (!inf) return [base.concat(['sin respuesta de la IA', '', '', '', '', String(falla || ''), '', '']).concat(fin)];
   const hs = (Array.isArray(inf.hallazgos) ? inf.hallazgos : []).filter(function (h) { return h && String(h.cita || '').trim().length >= 5 && String(h.que_paso || '').trim(); });
   hs.forEach(function (h) { if (AN_TIPOS.indexOf(h.tipo) < 0) h.tipo = 'otro'; if (['leve', 'media', 'grave'].indexOf(h.gravedad) < 0) h.gravedad = 'media'; });
   if (!hs.length && anFalla_(inf.resumen)) return [base.concat(['revisar', '(revisar: el resumen menciona fallas y no hay hallazgos)', '', '', '', '', '']).concat(cola(inf))]; // la IA contó un problema y no lo listó: no se da por limpio
@@ -214,18 +215,18 @@ function analisisChatsLote() {
       return;
     }
     const j = trabajos[pos++];
-    const usd0 = IA_USD, infs = []; let fallaron = 0;
+    const usd0 = IA_USD, infs = []; let fallaron = 0, falla = '';
     anTramos_(j.chat.filas).forEach(function (tr, k, todos) {
       let inf = null;
       for (let intento = 1; intento <= 2 && !inf; intento++) { // si la API no contestó o la respuesta llegó cortada, se reintenta una vez
         let r = null;
-        try { r = iaLlamar_('metricas_analisis', mod, AN_SISTEMA, [AN_HERRAMIENTA], [{ role: 'user', content: 'Chat del ' + j.fecha + (todos.length > 1 ? ' (tramo ' + (k + 1) + ' de ' + todos.length + ')' : '') + ':\n\n' + anTexto_(tr.filas, tr.previas, tr.resto) }], 'analisis_chat'); } catch (e) { console.error('analisisChats: ' + e); }
-        if (anValido_(r)) inf = r; else Utilities.sleep(2000);
+        try { r = iaLlamar_('metricas_analisis', mod, AN_SISTEMA, [AN_HERRAMIENTA], [{ role: 'user', content: (intento > 1 ? 'Respondé solo llamando a la herramienta informe_chat, con el resumen y la lista de hallazgos completos.\n\n' : '') + 'Chat del ' + j.fecha + (todos.length > 1 ? ' (tramo ' + (k + 1) + ' de ' + todos.length + ')' : '') + ':\n\n' + anTexto_(tr.filas, tr.previas, tr.resto) }], 'analisis_chat', AN_MAX_SALIDA); } catch (e) { console.error('analisisChats: ' + e); }
+        if (anValido_(r)) inf = r; else { falla = IA_ULT_DETALLE || (r ? 'la respuesta vino sin resumen o sin hallazgos' : 'sin detalle'); Utilities.sleep(2000); }
       }
       if (inf) infs.push(inf); else fallaron++;
     });
     const inf = infs.length ? anUnir_(infs, fallaron) : null;
-    const filas = anFilas_(j.fecha, j.chat, nombres[j.wa], inf, IA_ULT_MODELO && IA_ULT_MODELO.id || mod.id, IA_USD - usd0);
+    const filas = anFilas_(j.fecha, j.chat, nombres[j.wa], inf, IA_ULT_MODELO && IA_ULT_MODELO.id || mod.id, IA_USD - usd0, falla);
     sh.getRange(sh.getLastRow() + 1, 1, filas.length, AN_HEADERS.length).setValues(filas.map(function (f) { return f.map(sinFormula_); })); // los teléfonos empiezan con + y las citas pueden empezar con =
     p.setProperty('EX_ANALISIS_POS', String(pos));
   }
