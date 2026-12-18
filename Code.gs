@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.525';
+const BOT_VERSION = '1.9.526';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -9775,15 +9775,20 @@ function quienHoy_(ctx, p) {
       botText_(ctx, 'Entendido. ¿Cómo se llama la persona por la que consulta hoy?');
       return true;
     }
-    const f = hubFichasIdx_().filter(function (x) { return x.afil === cual && x.tels.indexOf(wa) >= 0; })[0];
+    // 1.9.526: el botón trae el número y la fila de Fichas ("quien:150000000011:7"). Titular y pareja comparten los 12 números: con solo el número,
+    // los dos botones tenían el mismo id (WhatsApp lo rechaza con el error 131009) y se tomaba siempre la primera ficha. Los botones viejos traen solo el número.
+    const cualA = cual.split(':')[0], cualF = Number(cual.split(':')[1]) || 0;
+    const f = hubFichasIdx_().filter(function (x) { return x.afil === cualA && x.tels.indexOf(wa) >= 0 && (!cualF || x.row === cualF); })[0];
     if (!f) return false;
-    const fila = fichaFila_({ nro_afiliado: f.afil, nombre_apellido: f.nombre }, 0);
-    if (actual === f.afil) { // misma persona: solo se corrige quién escribe si quedó mal (Nora figuraba como "esposa" de sí misma)
+    const fila = fichaFila_({ nro_afiliado: f.afil, nombre_apellido: f.nombre }, f.row || 0);
+    const mN = nombreFicha_(String((d[ID_TRAMITE] || {}).nombre_apellido || ''), f.nombre);
+    const mismo = actual === f.afil && (!String((d[ID_TRAMITE] || {}).nombre_apellido || '').trim() || (mN.n > 0 && mN.n >= Math.min(2, mN.total))); // mismo número y misma persona
+    if (mismo) { // misma persona: solo se corrige quién escribe si quedó mal (Nora figuraba como "esposa" de sí misma)
       const idA = d[ID_TRAMITE] || {}, qeA = String(idA.quien_escribe || '');
       const escA = qeA.replace(/^[^:]*:\s*/, '').split(',')[0].trim(), mA = nombreFicha_(escA, f.nombre);
       if (!/^paciente/i.test(qeA) && escA && mA.n > 0 && mA.n >= Math.min(2, mA.total)) idA.quien_escribe = 'paciente';
     }
-    if (actual !== f.afil) {
+    if (!mismo) {
       if (actual) respaldo();
       // Quién escribe: si la persona elegida es la misma que venía escribiendo (Nora escribía por su esposo y ahora consulta por ella), pasa a "paciente".
       // Si es otra, quien escribe sigue siendo la misma persona pero el vínculo anterior ya no vale ("esposa" de otro): queda sin vínculo.
@@ -9806,7 +9811,7 @@ function quienHoy_(ctx, p) {
   const fx = hubFichasIdx_().filter(function (x) { return x.tels.indexOf(wa) >= 0 && x.nombre && x.afil.length === 12; });
   if (fx.length < 2) return false;
   d._quien = String(c.sesion_ts || '1'); guardar();
-  const filas = fx.slice(0, 9).map(function (x) { return { id: 'quien:' + x.afil, title: short_(bonito(x.nombre.split(/\s+/).slice(0, 2).join(' ')), 20) }; }).concat([{ id: 'quien:otra', title: 'Otra persona' }]);
+  const filas = fx.slice(0, 9).map(function (x) { return { id: 'quien:' + x.afil + ':' + x.row, title: short_(bonito(x.nombre.split(/\s+/).slice(0, 2).join(' ')), 20) }; }).concat([{ id: 'quien:otra', title: 'Otra persona' }]);
   const txt = 'Hola, ¿por quién nos escribe hoy?';
   if (filas.length <= 3) botButtons_(ctx, txt, filas); else botLista_(ctx, txt, filas);
   return true;
@@ -9840,7 +9845,7 @@ function hubFichasIdx_() {
     const n = sh.getLastRow() - 1, hd = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
     const col = function (k) { const i = hd.indexOf(k); return i < 0 ? [] : sh.getRange(2, i + 1, n, 1).getValues().map(function (r) { return String(r[0]); }); };
     const af = col('nro_afiliado'), no = col('nombre_apellido'), fa = col('faltan'), te = col('telefonos');
-    return af.map(function (a, i) { return { afil: String(a).replace(/\D/g, '').slice(0, 12), nombre: no[i] || '', faltan: String(fa[i] || '').trim(), tels: String(te[i] || '').split(/[\s,;]+/).filter(Boolean) }; });
+    return af.map(function (a, i) { return { row: i + 2, afil: String(a).replace(/\D/g, '').slice(0, 12), nombre: no[i] || '', faltan: String(fa[i] || '').trim(), tels: String(te[i] || '').split(/[\s,;]+/).filter(Boolean) }; });
   } catch (e) { return []; }
 }
 /** Estado de la ficha de esta persona según la hoja Fichas, y si este teléfono maneja más de una. */

@@ -28,4 +28,14 @@ eq(R(`JSON.parse(C.c.datos).identificacion.quien_escribe`),'familiar: Irma Castr
 
 R(`C.c.datos=JSON.stringify({identificacion:{quien_escribe:'familiar: Irma Castro, esposa',nombre_apellido:'Irma Castro',nro_afiliado:'178417841784'}}); quienHoy_(C,{btn:'quien:178417841784'})`);
 eq(R(`JSON.parse(C.c.datos).identificacion.quien_escribe`),'paciente','misma persona con quién escribe mal: se corrige');
+// 1.9.526, caso real del 18/12 (datos inventados): titular y pareja con el mismo número en el mismo teléfono. Los dos botones tenían el mismo id
+// ("quien:<número>") y WhatsApp rechazó el mensaje con el error 131009; al tocar uno se tomaba siempre la primera ficha.
+R(`hubFichasIdx_=function(){return [{row:5,afil:'150000000077',nombre:'ROSA GIL',tels:['549']},{row:9,afil:'150000000077',nombre:'PEDRO LOPEZ',tels:['549']}];}; __env.length=0;
+ C.c.wa_id='549'; C.c.tramite=''; C.c.ia_turnos=0; C.c.sesion_ts=2; delete C.c._datos; C.c.datos=JSON.stringify({identificacion:{quien_escribe:'familiar: Rosa Gil, esposa',nombre_apellido:'Pedro Lopez',nro_afiliado:'150000000077'}}); quienHoy_(C,{texto:'Hola, necesito orden de interconsulta'})`);
+const ids=R(`JSON.stringify(__env)`).match(/quien:[0-9:]+/g)||[];
+eq(ids.length===2 && ids[0]!==ids[1],true,'titular y pareja: los botones tienen ids distintos ('+ids.join(', ')+')');
+R(`quienHoy_(C,{btn:'quien:150000000077:5'})`);
+eq(R(`[JSON.parse(C.c.datos).identificacion.nombre_apellido, JSON.parse(C.c.datos).identificacion.quien_escribe]`),['Rosa Gil','paciente'],'elige a la esposa (fila 5): pasa a ella, que es quien escribe');
+R(`delete C.c._datos; C.c.datos=JSON.stringify({identificacion:{quien_escribe:'familiar: Rosa Gil, esposa',nombre_apellido:'Pedro Lopez',nro_afiliado:'150000000077'}}); quienHoy_(C,{btn:'quien:150000000077:9'})`);
+eq(R(`JSON.parse(C.c.datos).identificacion.nombre_apellido`),'Pedro Lopez','elige al marido (fila 9): sigue él');
 console.log(ok+' ok, '+fail+' fallas');
