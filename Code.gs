@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.537';
+const BOT_VERSION = '1.9.538';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -235,6 +235,7 @@ const TXT = {
   turno_confirmar: 'Listo, le paso su consulta a Pablo para que le confirme el turno por este chat.',
   receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
   consulta_dra: 'Listo, se lo paso a la Dra. Angel para que lo vea. Le escribimos por este chat.',
+  horario_equipo: 'El equipo responde este chat de lunes a viernes de 9 a 13 y de 16 a 18. Le escriben por acá en ese horario.', // 1.9.538 (A70)
   receta_pregunta_nota: 'Lo que me preguntó se lo paso a Natalia junto con la solicitud, para que lo vea.',
   receta_primera_lista: 'Como es la primera vez que pide recetas por este chat, necesito que me diga cuáles son: el nombre de cada remedio con los miligramos, o una foto de cada caja. El equipo atiende a muchos pacientes y no puede buscar las recetas anteriores de cada uno, por eso le pido que las mande usted. Desde la próxima vez ya las tengo anotadas y alcanza con decirme si son las mismas.',
   receta_plazo: 'No se preocupe: durante los primeros tres meses le hacemos las recetas aunque todavía no se haya atendido con la doctora, hasta 5 remedios (más, solo si tiene un informe, una epicrisis o una indicación médica que los indique). Pasado ese plazo hace falta el turno de primera vez, así que conviene sacarlo.',
@@ -1556,6 +1557,7 @@ function onInbound_(ctx, m, p) {
     return;
   }
   try { sinMedicacion_(ctx, p); } catch (e) { logError_(c.wa_id, 'sin_medicacion', '', String(e)); }
+  try { horarioHumano_(ctx, p); } catch (e) { console.error('horario humano: ' + e); } // 1.9.538 (A70)
   if (c.estado === 'humano') {
     return; // el equipo lo ve en el hub; si pasan 3 h sin que nadie lo lea, avisa por mail sinRespuesta_ (en pausaFicha)
   }
@@ -4134,6 +4136,7 @@ function pasoIA_(ctx) {
   try { especialidadSinPedir_(c, r, msgs); } catch (e) { console.error('especialidad sin pedir: ' + e); }
   try { recetaSinPedido_(c, d, r, msgs); } catch (e) { console.error('receta sin pedido: ' + e); }
   try { turnoSinCola_(c, d, cat, r, msgs); } catch (e) { console.error('turno sin cola: ' + e); }
+  try { instruccionMantiene_(c, d, cat, r, msgs); } catch (e) { console.error('instrucción mantiene: ' + e); } // 1.9.538 (A74)
   try { colaPedidos_(c, d, cat, r); } catch (e) { console.error('cola de pedidos: ' + e); }
   try { pedidoDeCola_(c, d, cat, r); } catch (e) { console.error('pedido de la cola: ' + e); }
   // Cambio de trámite: el anterior queda guardado como pendiente si quedó a medias
@@ -4380,6 +4383,9 @@ function pasoIA_(ctx) {
             botText_(ctx, pq ? txt_('receta_primera_lista') : 'Para armar la solicitud necesito los nombres de sus remedios o las fotos de las cajas. Cuando los tenga, mándemelos por acá.');
             return;
           } }
+        // 1.9.538 (A68): la pregunta de la receta sigue en el mismo mensaje: una despedida de la IA ("Que tenga buen día", "con eso ya tengo lo que
+        // necesitamos") no va, porque la receta no terminó
+        respuesta = frases_(String(respuesta || '')).filter(function (o) { return !/que tenga (un )?(buen|lindo|excelente)|hasta (luego|pronto)|con eso ya (tengo|tenemos)|saludos cordiales/i.test(o); }).join(' ').trim();
         if (rcCorto_()) { rcTrasOtraCosa_(ctx, String(respuesta || '').replace(/\s*\|\|?\s*/g, '\n\n').trim()); return; }
         if (respuesta) botText_(ctx, respuesta); rcSeguir_(ctx, rcEstado_(c)); return;
       }
@@ -4497,6 +4503,7 @@ function pasoIA_(ctx) {
     if (respuesta && !r.listo && !r.derivar && FICHA_PROMETE_RE.test(respuesta)) { const tPr = fichaRequisitoTxt_(c, cat, datos_(c)); if (tPr && !/\?/.test(respuesta)) { logError_(c.wa_id, 'ficha_promesa_quitada', String(datos_(c)._espera || ''), short_(respuesta, 200)); respuesta = tPr; } }
   } catch (e) { console.error('ficha promesa: ' + e); }
   try { const sv = respuesta ? sinDisculpaVacia_(respuesta, c.ultimo_in_ts ? (Date.now() - Number(c.ultimo_in_ts)) / 1000 : null) : respuesta; if (sv !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', 'vacia', short_(respuesta, 200)); respuesta = sv; } } catch (e) { console.error('sinDisculpaVacia_: ' + e); }
+  try { const sg = respuesta ? sinGeneroNombre_(respuesta, datos_(c)) : respuesta; if (sg !== respuesta) { logError_(c.wa_id, 'genero_corregido', '', short_(respuesta, 200)); respuesta = sg; } } catch (e) { console.error('género: ' + e); } // 1.9.538 (A67)
   try { const sd = respuesta ? sinDisculpaYa_(respuesta) : respuesta; if (sd !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', '', short_(respuesta, 200)); respuesta = sd; } } catch (e) { console.error('disculpa: ' + e); }
   try { // 1.9.514: "Disculpe" al empezar sin error del bot, y "no le entendí" cuando sí entendió
     const uD = (msgs || []).filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop();
@@ -4827,6 +4834,22 @@ function sinDisculpaYa_(texto) {
  *  - "Disculpe" (con el nombre o sin él) al empezar se saca si el paciente no se quejó de un error del bot ("ya le dije", "está mal", "no es así"…).
  *  - "No le entendí" se saca si la IA anotó algún dato de lo que dijo o si la respuesta no le pide que lo repita o lo aclare: entonces sí entendió. */
 const QUEJA_BOT_RE = /ya (le|te) (dije|cont[eé]|mand[eé]|escrib[ií])|est[aá] mal|no es as[ií]|no es eso|se equivoc|equivocad|otra vez|de nuevo|no (me )?entiende|no le dije|le dije que|no (era|es) (eso|lo que)|no pregunt[eé]|cu[aá]ntas veces|no (me )?escucha|confund/i;
+/** 1.9.538 (A67, casos reales del 18/12): "Gracias, Segundo" a "Segunda Yolanda Solano" y "ayudarlo" a Susana. (1) Un nombre de la charla escrito
+ *  con la otra terminación (Segundo/Segunda) vuelve a ser el que dijo. (2) "ayudarlo/la", "atenderlo/la", "avisarlo/la"… quedan con "le" (regla ESTILO:
+ *  para referirse a la persona, siempre "le"), sea quien sea. */
+function sinGeneroNombre_(texto, d) {
+  let t = String(texto || '');
+  const id = (d || {})[ID_TRAMITE] || {};
+  const noms = [String(id.nombre_apellido || ''), String(id.quien_escribe || '').replace(/^[^:]*:\s*/, '')].join(' ').split(/\s+/).filter(function (w) { return /^[A-Za-zÁÉÍÓÚÑáéíóúñ]{4,}$/.test(w); });
+  noms.forEach(function (n) {
+    const cap = n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(), raiz = cap.slice(0, -1), fin = cap.slice(-1).toLowerCase();
+    if (fin !== 'a' && fin !== 'o') return;
+    const otro = raiz + (fin === 'a' ? 'o' : 'a');
+    if (noms.some(function (m) { return m.toLowerCase() === otro.toLowerCase(); })) return; // los dos nombres están (Mario y María)
+    t = t.replace(new RegExp('(^|[^A-Za-zÁÉÍÓÚÑáéíóúñ])' + otro + '(?=$|[^A-Za-zÁÉÍÓÚÑáéíóúñ])', 'g'), '$1' + cap);
+  });
+  return t.replace(/\b(ayudar|atender|avisar|llamar|contactar|acompañar|orientar|asesorar)(l[oa])\b/gi, function (m, v) { return v + 'le'; });
+}
 function sinDisculpaSinMotivo_(texto, ult, anoto) {
   const t0 = String(texto || '');
   let t = t0;
@@ -5448,6 +5471,40 @@ const OME_RE = /\b(ome|omes|orden(?:es)?)\b/;
 const OME_REMEDIO_RE = /\b(medicament\w*|medicacion|remedios?|gotas|colirios?|pastillas?|comprimidos?|capsulas?|inyecci\w*|inyectables?|ampollas?|insulinas?|jarabes?|pomadas?|cremas?|parches?)\b/;
 const OME_OTRO_RE = /\b(estudios?|analisis|laboratorio|eco\w*|radiograf\w*|placas?|resonancia|tomograf\w*|mamograf\w*|electro\w*|holter|derivacion\w*|especialista|kinesio\w*|rehabilitacion|silla|andador|baston|muletas?|cama|colchon|oxigeno|panales|apositos|ostomia|tiras|lancetas|agujas)\b/;
 function omeEsRemedio_(t) { const n = norm_(t); return OME_RE.test(n) && OME_REMEDIO_RE.test(n) && !OME_OTRO_RE.test(n); }
+/** 1.9.538 (A74, caso real del 18/12): después de "Iniciar derivación a especialista: Hepatólogo" desde el hub, la IA pasó el trámite a otra_orden
+ *  ("¿Qué necesita exactamente? kinesiología, un bastón…") y el motivo quedó en otra_orden.para_que. Con la instrucción activa y su trámite en curso,
+ *  la IA no lo cambia por otra orden (derivación, estudios, otra orden, insumos) salvo que el paciente pida algo nuevo con todas las letras.
+ *  Registro instruccion_mantiene. */
+const ORDEN_T = ['derivacion_especialista', 'estudios', 'otra_orden', 'insumos'];
+const PIDE_NUEVO_RE = /\b(tambien|ademas|otra cosa|otro pedido|aparte)\b|\b(necesito|quiero|pido|preciso|solicito)\b[^.?!]{0,40}\b(orden|ordenes|derivacion|estudio|estudios|panales|apositos|kinesio\w*|silla|baston|andador|cama|colchon|oxigeno)\b/;
+function instruccionMantiene_(c, d, cat, r, msgs) {
+  const ins = instruccionActiva_(d), nuevoT = String(r.tramite || '').trim();
+  if (!ins || !ins.tr || c.tramite !== ins.tr || !nuevoT || nuevoT === ins.tr) return false;
+  if (ORDEN_T.indexOf(ins.tr) < 0 || ORDEN_T.indexOf(nuevoT) < 0) return false;
+  const us = [];
+  for (let i = (msgs || []).length - 1; i >= 0 && msgs[i].role === 'user'; i--) if (typeof msgs[i].content === 'string') us.unshift(msgs[i].content);
+  const u = norm_(us.join(' . '));
+  if (PIDE_NUEVO_RE.test(u)) return false;
+  // lo que la IA anotó en el trámite equivocado pasa al de la instrucción si el campo existe ahí (el motivo de la derivación)
+  const ALIAS = { para_que: 'motivo', detalle: 'motivo' }, enT = function (t, k) { return cat[t] && cat[t].campos.some(function (f) { return f.campo === k; }); };
+  if (r.datos) Object.keys(r.datos).forEach(function (k) { // los campos que son solo de la otra orden se pasan al de la instrucción (el motivo) o se descartan
+    if (enT(ins.tr, k) || !enT(nuevoT, k)) return;
+    const k2 = ALIAS[k]; if (k2 && enT(ins.tr, k2) && !r.datos[k2] && !String(((d[ins.tr] || {})[k2]) || '').trim()) r.datos[k2] = r.datos[k];
+    delete r.datos[k];
+  });
+  logError_(c.wa_id, 'instruccion_mantiene', ins.tr, 'la IA quería pasar a ' + nuevoT + ': ' + short_(us.join(' / '), 150));
+  r.tramite = ins.tr;
+  // La respuesta hablaba del otro trámite: se cambia por la pregunta de lo próximo que falta del de la instrucción (o, si no falta nada, queda la de la IA sin las frases de la otra orden)
+  try {
+    const dC = JSON.parse(JSON.stringify(d)); mergeDatos_(cat, dC, ins.tr, Object.assign({}, r.datos || {}));
+    const f = faltantes_(cat, dC, ins.tr).filter(function (x) { return x.tramite === ins.tr; })[0];
+    const MOT = { derivacion_especialista: '¿Para qué necesita la derivación?', estudios: '¿Para qué necesita el estudio?', insumos: '¿Qué necesita?' };
+    const q = f ? (SIGUE_PREG[f.f.campo] || (f.f.campo === 'motivo' ? MOT[ins.tr] : '') || '') : '';
+    if (q) r.respuesta = (/^(bien|perfecto|gracias|entendido)[.,!]/i.test(String(r.respuesta || '')) ? String(r.respuesta).split(/[.!]/)[0] + '. ' : 'Gracias. ') + q;
+    else r.respuesta = frases_(String(r.respuesta || '')).filter(function (o) { return !/kinesio|baston|bastón|silla de ruedas|andador|qu[eé] necesita exactamente/i.test(o); }).join(' ') || 'Gracias, ya tengo lo que necesito.';
+  } catch (e) { console.error('instrucción respuesta: ' + e); }
+  return true;
+}
 function omeRemedio_(c, d, cat, r, msgs) {
   const nuevo = String(r.tramite || '');
   if (['otra_orden', 'estudios', 'derivacion_especialista', 'insumos'].indexOf(nuevo) < 0 || c.tramite === 'receta') return;
@@ -5656,6 +5713,15 @@ function rcLeidoTxt_(r) {
  *  con lo escrito (la foto igual le llega a Natalia). Con todas ilegibles y nada escrito, sigue como antes: se le pide de nuevo. */
 const RC_ILEGIBLE_RE = /^Recibí (la indicación|la foto), pero no pude leer bien los remedios\./;
 /** 1.9.507: la línea de lo leído en una foto, y de qué caja es (st.nuevasK), para juntar dos fotos de la misma caja leídas un poco distinto. */
+/** 1.9.538 (A66): "Tafirol 1 g c 50", "Tafirol 1 g x 50": el nombre, la dosis y las unidades por caja, escritos en una línea. null si no hay nombre o dosis. */
+function rcDosisTexto_(t) {
+  const s0 = String(t || '').replace(/^\s*(y|tambi[eé]n|adem[aá]s)\b[\s,]*/i, '').trim();
+  const m = s0.match(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|g|gr|ui)\b/i);
+  const nom = s0.split(/\d/)[0].replace(/[\s,.-]+$/, '').trim();
+  if (!m || !/[a-záéíóúñ]{4,}/i.test(nom)) return null;
+  const resto = s0.slice(s0.indexOf(m[0]) + m[0].length), x = resto.match(/^\s*(?:x|c|c\/|por|caja de|de)\s*(\d{1,3})\b/i);
+  return { nombre: nom, mg: m[1].replace('.', ',') + ' ' + (/^gr$/i.test(m[2]) ? 'g' : m[2].toLowerCase()), x_caja: x ? x[1] : '' };
+}
 function rcNuevaLinea_(st, r) {
   const l = rcLeidoTxt_(r);
   st.nuevas = (st.nuevas || []).concat([l]);
@@ -5925,7 +5991,19 @@ function rcPresentaciones_(c, meds) {
     if (!it) return;
     const dr = norm_(String(x.droga || '')).replace(/\b(sodica|sodico|potasica|potasico|calcica|calcico|clorhidrato|maleato|besilato|succinato|tartrato|bromhidrato)\b/g, '').replace(/\s+/g, ' ').trim();
     if (dr && dr.length >= 4 && !it.genFoto) it.principio = dr; // la droga leída en la caja no se pisa
-    else if (dr && it.genFoto && it.principio && dr !== it.principio && dr.split(' ')[0] !== it.principio.split(' ')[0]) logError_(c.wa_id, 'receta_droga_distinta', rcNom_(it), 'La caja dice ' + it.principio + ' y la IA creía ' + dr + ': quedó la de la caja.');
+    else if (dr && it.genFoto && it.principio && dr !== it.principio && dr.split(' ')[0] !== it.principio.split(' ')[0]) {
+      // 1.9.538 (A72, caso real del 18/12): "Raquiferol D3 Caps" con la caja leída "vitamina a" quedó "(vitamina a) 100.000 UI". La caja gana salvo que
+      // la marca esté en la hoja Medicamentos con otra droga (gana el catálogo) o el nombre diga D3 y la caja vitamina A (gana la IA). Va "a confirmar".
+      let gana = '', porQue = '';
+      try {
+        const dc = (typeof medFilas_ === 'function' ? medFilas_({ droga: it.droga }) : []).map(function (f) { return norm_(String(f.droga || '')); }).filter(String)
+          .filter(function (x, i, a) { return a.indexOf(x) === i; });
+        if (dc.length === 1 && dc[0].split(' ')[0] !== it.principio.split(' ')[0]) { gana = dc[0]; porQue = 'el catálogo'; }
+      } catch (e) {}
+      if (!gana && /\bd\s?3\b/.test(norm_(it.droga)) && /\bvitamina a\b/.test(it.principio)) { gana = dr; porQue = 'la IA (el nombre dice D3)'; }
+      if (gana) { logError_(c.wa_id, 'receta_droga_distinta', rcNom_(it), 'La caja dice ' + it.principio + ': quedó ' + gana + ' por ' + porQue + ', a confirmar.'); it.principio = gana; it.drogaConf = true; }
+      else logError_(c.wa_id, 'receta_droga_distinta', rcNom_(it), 'La caja dice ' + it.principio + ' y la IA creía ' + dr + ': quedó la de la caja.');
+    }
     const cu = IA_ULT_MODELO && /haiku/.test(IA_ULT_MODELO.id) ? '' : String(x.concentracion_unica || '').trim(); // la concentración única no se le cree a Haiku: para eso está la hoja Medicamentos
     if (cu && cu.length <= 25 && /\d/.test(cu) && sinMg.indexOf(it) >= 0 && !String(it.mg || '').trim()) { // 2) la IA: se vende en una sola concentración
       it.mg = cu; it.mgIA = true;
@@ -7050,7 +7128,14 @@ function rcPedirInd_(ctx, st, pre) {
   const partes = [];
   if (otros.length === 1) partes.push('Si tiene la receta o la hoja que le dio ' + quien(otros[0]) + ' donde figura ' + rcNom_(otros[0]) + ', mándeme una foto así la Dra. la tiene a mano. Si no la tiene, toque *No la tengo*.');
   else if (otros.length) partes.push('Si tiene la receta o la hoja que le dio el médico donde figuran estos remedios, mándeme una foto así la Dra. la tiene a mano: ' + otros.map(function (it) { return rcNom_(it) + ' (' + quien(it) + ')'; }).join(', ') + '. Si no la tiene, toque *No la tengo*.');
-  if (psi.length) {
+  // 1.9.538 (A68, caso real del 18/12): el aviso largo del psicofármaco salió tres veces, la última pegada a un "Que tenga buen día". Va una sola vez
+  // por remedio y por receta; después, una pregunta corta.
+  const yaPsi = st.psiAviso || [], psiNuevos = psi.filter(function (it) { return yaPsi.indexOf(norm_(rcNom_(it))) < 0; });
+  if (psi.length && !psiNuevos.length) {
+    partes.push('¿Tiene la foto de la receta o la hoja del médico de ' + nombres(psi) + '? Si no la tiene, toque *No la tengo*.');
+    logError_(ctx.c.wa_id, 'receta_psico_corto', nombres(psi), 'el aviso del psicofármaco ya salió: va la pregunta corta');
+  } else if (psi.length) {
+    st.psiAviso = yaPsi.concat(psi.map(function (it) { return norm_(rcNom_(it)); })); rcGuardar_(ctx.c, st);
     const uno = psi.length === 1, lo = uno ? 'lo' : 'los';
     partes.push(nombres(psi) + (uno ? ' es un psicofármaco' : ' son psicofármacos') + ': para recetar' + lo + ', la Dra. necesita ver la receta o la hoja que le dio el médico que se ' + lo + ' indicó, donde figura' + (uno ? '' : 'n') + ' el remedio (no alcanza con decirme quién fue). Si la tiene, mándeme una foto de esa hoja. Si no, toque *No la tengo* y se ' + lo + ' paso igual a la Dra. para que ' + lo + ' evalúe. Para mayor seguridad le recomiendo sacar turno con su psiquiatra para que se ' + lo + ' indique y se ' + lo + ' recete.');
   }
@@ -7697,6 +7782,15 @@ function recetaChatPaso_(ctx, texto, foto) {
         if (!st.actual._nomQ) { st.actual._nomQ = 1; rcGuardar_(c, st); logError_(c.wa_id, 'receta_cortesia_confirma', st.actual.droga, short_(texto, 60)); const pq = rcPregunta_(st.actual, 'nombre'); botButtons_(ctx, pq.t, pq.b); return true; }
         delete st.actual.sugerido; rcSeguir_(ctx, st, 'Bien, lo dejo como lo escribió.'); return true;
       }
+      // 1.9.538 (A66, caso real del 18/12): a "¿Es Alendronato?" contestó "Y Tafirol 1 g c 50" y quedó "Tafirol 1 g c 50 70 mg x4", mezclado con el
+      // anterior. Si la respuesta nombra otro remedio con su dosis (o empieza con "y", "también"), es un remedio aparte: va a la cola y se repite la pregunta.
+      { const sugN = norm_(String(st.actual.sugerido || '')), propN = norm_(String(st.actual.droga || '')).split(' ')[0], dt = rcDosisTexto_(texto);
+        if (dt && !rcSi_(texto) && (!sugN || norm_(dt.nombre).indexOf(sugN.split(' ')[0]) < 0) && norm_(dt.nombre).split(' ')[0] !== propN) {
+          const nv = rcLimpio_({ droga: dt.nombre, mg: dt.mg, x_caja: dt.x_caja });
+          st.cola = (st.cola || []).concat([nv]); rcGuardar_(c, st);
+          logError_(c.wa_id, 'receta_otro_en_confirma', st.actual.droga, 'nombró otro remedio: ' + short_(texto, 80));
+          const pq = rcPregunta_(st.actual, 'nombre'); botButtons_(ctx, 'Anoté también ' + rcNom_(nv) + '.\n\n' + pq.t, pq.b); return true;
+        } }
       const sug = st.actual.sugerido; delete st.actual.sugerido;
       if (rcSi_(texto) || norm_(texto).indexOf(norm_(sug)) >= 0) { st.actual.droga = sug; rcSeguir_(ctx, st); return true; }
       if (rcNo_(texto) || /^\s*no\s*$/i.test(texto)) { rcSeguir_(ctx, st, 'Bien, lo dejo como lo escribió. Si tiene la caja a mano, me puede mandar una foto así Natalia lo ve.'); return true; }
@@ -7813,6 +7907,15 @@ function recetaChatPaso_(ctx, texto, foto) {
     if (/\?\s*$/.test(texto) && !/\d/.test(texto) && !/\b(sac|saq|quit|borr|elimin|agreg|sum|cambi|corrij|correg|falta|no exist|repetid|repit|repet|sobra)/i.test(norm_(texto))) return false;
     // 1.9.535 (A64): un saludo solo no es una corrección: se repite la pregunta corta, sin la lista entera
     if (SALUDO_SOLO_(texto)) { st.paso = 'final'; rcGuardar_(c, st); botButtons_(ctx, 'Tengo su lista de recetas armada. ¿Se la mando a Natalia?', [{ id: 'rc_env', title: 'Sí, enviar' }, { id: 'rc_corrl', title: 'Corregir' }]); logError_(c.wa_id, 'receta_saludo', short_(texto, 60), 'saludo con la lista abierta: se repite la pregunta'); return true; }
+    // 1.9.538 (A66, caso real del 18/12): "El Tafirol está mal" y "Tafirol 1 g x 50": se compara con lo anotado y se corrige, sin preguntar qué dato está mal
+    { const lnC = texto.split(/\n+/).map(function (x) { return x.trim(); }).filter(String); let hecho = '';
+      if (!st.cincoN) lnC.forEach(function (l) { const dt = rcDosisTexto_(l); if (!dt || /[,;]|\by\b/i.test(dt.nombre) || dt.nombre.split(/\s+/).length > 3) return; const w = norm_(dt.nombre).split(' ')[0];
+        const cand = st.lista.filter(function (it) { return norm_(String(it.droga || '')).split(' ')[0] === w; });
+        if (cand.length !== 1) return; const it = cand[0]; let cb = false;
+        if (dt.mg && rcNumNorm_(String(it.mg || '')) !== rcNumNorm_(dt.mg)) { it.mg = dt.mg; cb = true; }
+        if (dt.x_caja && String(it.x_caja || '') !== dt.x_caja) { it.x_caja = dt.x_caja; if (it.cajas_auto) delete it.cajas; cb = true; }
+        if (cb) { if (!it.cajas || it.cajas_auto) { const cm = rcCajasMes_(it); if (cm) { it.cajas = cm; it.cajas_auto = true; } } hecho = rcNom_(it); } });
+      if (hecho) { logError_(c.wa_id, 'receta_corregida_texto', hecho, short_(texto, 120)); rcResumen_(ctx, st, 'Listo, corregí ' + hecho + '.'); return true; } }
     if (rcRepetidosDijo_(ctx, st, texto)) return true;
     if (rcCambioForma_(ctx, st, texto)) return true;
     if (st.lista.length === 1) { // un solo remedio: "son 2 cajas", "de 10 mg", "tomo 3 por día" sin IA
@@ -9018,6 +9121,18 @@ const SIN_MED_RE = /\b(?:me (?:quedo|estoy quedando|qued[eé]|voy a quedar)|esto
  *  el bot no contesta en ese estado y el aviso de "sin respuesta" salía recién a las 3 h. Ahora le llega un mail a Natalia en el momento, con la frase
  *  tal cual (aunque la foto no se lea), una vez cada 6 h por chat. Con el chat en humano el paciente recibe una frase corta (sin_medicacion);
  *  con el bot, sin pedido en curso, sigue la charla (la IA abre la receta). Con una receta ya en curso no avisa: Natalia la recibe igual. */
+/** 1.9.538 (A70, caso real del 18/12): después de "le paso su consulta a una persona", "¿cuál es el horario de atención?" quedó sin respuesta (con el chat
+ *  en manos del equipo el bot no contesta). Una pregunta por el horario se contesta con horario_equipo, una vez por día. Registro horario_humano. */
+const HORARIO_PREG_RE = /\bhorarios?\b|\ba qu[eé] hora\b|\bqu[eé] d[ií]as (atienden|trabajan|est[aá]n)\b|\bcu[aá]ndo (atienden|me contestan|me responden|abren)\b/i;
+function horarioHumano_(ctx, p) {
+  const c = ctx.c, t = String((p && p.texto) || '');
+  if (c.estado !== 'humano' || !t || t.length > 200 || !HORARIO_PREG_RE.test(t) || !/\?|^\s*(cu[aá]l|qu[eé]|cu[aá]ndo|a qu[eé]|hasta qu[eé])\b/i.test(t) || c.baja === 'si' || !c.consentimiento) return false;
+  const cache = CacheService.getScriptCache(), k = 'horario_' + c.wa_id;
+  try { if (cache.get(k)) return false; cache.put(k, '1', 21600); } catch (e) {}
+  logError_(c.wa_id, 'horario_humano', '', short_(t, 150));
+  botText_(ctx, txt_('horario_equipo'));
+  return true;
+}
 function sinMedicacion_(ctx, p) {
   const c = ctx.c, t = String((p && p.texto) || '');
   if (!t || !SIN_MED_RE.test(t) || c.baja === 'si' || !c.consentimiento) return false;
