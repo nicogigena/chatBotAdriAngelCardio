@@ -93,7 +93,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.528';
+const BOT_VERSION = '1.9.529';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5623,22 +5623,23 @@ function rcRevisarRepetidos_(c, meds) {
     'La misma droga en otra dosis SÍ es el mismo remedio si una viene de la indicación y la otra de lo escrito o la caja (el médico escribe la dosis de la toma). Si no hay repetidos, grupos vacío.';
   const lista = meds.map(function (x, i) { return (i + 1) + '. ' + [x.droga, x.mg, x.forma, x.principio ? 'droga: ' + x.principio : ''].filter(String).join(' | ') + ' (de ' + fuente(x) + ')'; }).join('\n');
   const r = iaLlamar_(c.wa_id, gastoMes_() < topeMes_() * 0.9 ? IA_MODELOS.opus : IA_MODELOS.sonnet, sis, [herr], [{ role: 'user', content: lista }], 'receta_revision') || {};
-  const hechos = [], sacar = {};
+  const hechos = [], sacar = {}, frenados = [];
   (Array.isArray(r.grupos) ? r.grupos : []).forEach(function (g) {
     const ns = (Array.isArray(g.nros) ? g.nros : []).map(Number).filter(function (n, i, a) { return n >= 1 && n <= meds.length && !sacar[n] && a.indexOf(n) === i; }).sort(function (x, y) { return x - y; });
     if (ns.length < 2) return;
     const a = meds[ns[0] - 1], juntos = [];
     ns.slice(1).forEach(function (n) {
       const b = meds[n - 1];
-      if (!rcSePuedenJuntar_(a, b)) return; // la regla de las dosis manda sobre la IA
-      if (a.principio && b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio)) return; // dos drogas sabidas distintas: el catálogo o la caja mandan sobre la IA
+      if (!rcSePuedenJuntar_(a, b)) { frenados.push(rcNom_(a) + ' y ' + rcNom_(b) + ' (otra dosis)'); return; } // la regla de las dosis manda sobre la IA
+      if (a.principio && b.principio && rcPrinClave_(a.principio) !== rcPrinClave_(b.principio)) { frenados.push(rcNom_(a) + ' y ' + rcNom_(b) + ' (drogas distintas)'); return; } // dos drogas sabidas distintas: el catálogo o la caja mandan sobre la IA
       const antes = rcTexto_(b);
       rcNombreDeCaja_(a, b); rcJuntarPar_(a, b); sacar[n] = 1; juntos.push(antes);
     });
     if (juntos.length) hechos.push(rcTexto_(a) + ' = ' + juntos.join(' + ') + (g.motivo ? ' (' + short_(String(g.motivo), 80) + ')' : ''));
   });
   Object.keys(sacar).map(Number).sort(function (x, y) { return y - x; }).forEach(function (n) { meds.splice(n - 1, 1); });
-  if (hechos.length) logError_(c.wa_id, 'receta_revision', String(hechos.length), short_(hechos.join(' | '), 450));
+  // 1.9.529: queda registro de cada revisión, no solo cuando junta (con 0 en 30 días no se sabía si Opus no encontraba nada o si las reglas lo frenaban)
+  logError_(c.wa_id, 'receta_revision', 'juntó ' + hechos.length + ', frenó ' + frenados.length + (r && Array.isArray(r.grupos) ? '' : ', sin respuesta'), short_(hechos.concat(frenados.map(function (x) { return 'no se juntó: ' + x; })).join(' | ') || 'no encontró repetidos', 450));
   return hechos;
 }
 const RC_DE_IND = function (x) { return x.origen === 'indicación' || x.origen === 'receta'; };

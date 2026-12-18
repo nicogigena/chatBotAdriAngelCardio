@@ -12,7 +12,10 @@ archivos.forEach(a=>{
   const re=/logError_\([^,()]*(?:\([^()]*\))?[^,()]*,\s*'([a-z0-9_]+)'/g;
   while((m=re.exec(t))){
     let fn=''; for(const [i,n] of fns){ if(i<m.index) fn=n; else break; }
-    const k=m[1]; mapa[k]=mapa[k]||new Set(); mapa[k].add(fn+(a==='Code.gs'?'':' ('+a+')'));
+    // 1.9.529: un registro armado pegando un pedazo ('pregunta_anotado_' + (x ? 'frenada' : 'salio')) cuenta como los dos que puede dar
+    const resto=t.slice(re.lastIndex,re.lastIndex+120), pegado=/^\s*\+\s*\([^?]*\?\s*'([a-z0-9_]+)'\s*:\s*'([a-z0-9_]+)'\s*\)/.exec(resto);
+    const ks=m[1].endsWith('_')&&pegado?[m[1]+pegado[1],m[1]+pegado[2]]:[m[1]];
+    ks.forEach(k=>{ mapa[k]=mapa[k]||new Set(); mapa[k].add(fn+(a==='Code.gs'?'':' ('+a+')')); });
   }
 });
 const filas=Object.keys(mapa).sort().map(k=>[k,[...mapa[k]].sort().join(', ')]);
