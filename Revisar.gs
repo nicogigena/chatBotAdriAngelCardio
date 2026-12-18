@@ -147,3 +147,71 @@ function revTs_(x) {
 }
 function revN_(x) { return String(x == null ? '' : x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ\s]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function revTxt_(o) { return Object.keys(o).map(function (k) { return k.replace(/^(fam|vac)_/, '') + '=' + (o[k] || '(vacío)'); }).join(', '); }
+
+/**
+ * revisarCapita (1.9.525, Nico 18/12): después de pegar un padrón nuevo encima del viejo, recorre la hoja Fichas una por una y corrige la columna
+ * cobertura según el padrón nuevo: "cápita" si la persona está, "extra cápita" si no. Arma la hoja Revisar_capita con cada cambio (entró, salió,
+ * confirmado) y con lo que no tocó (un texto que puso el equipo, un parentesco que no coincide).
+ * Cómo decide si una ficha está en el padrón: mismo número de beneficio (12 números) y
+ *   - con parentesco en la ficha: ese parentesco está en el padrón; si no está pero el nombre coincide con otra persona de ese número, no se toca
+ *     (puede ser el parentesco mal anotado): va a revisar;
+ *   - sin parentesco: el nombre coincide con alguien de ese número, o hay una sola persona.
+ * Qué pisa: vacío, "cápita", "extra cápita" y "Cápita (Revisar)" (si ahora está, queda "cápita": se confirmó; si no, sigue a revisar).
+ * Lo demás que haya escrito el equipo no se pisa: va a la hoja como "texto del equipo". También sube PADRON_VER, así el bot relee el padrón nuevo.
+ */
+const CAP_HOJA = 'Revisar_capita';
+function revisarCapita() {
+  if (EX_SIN_ESCRIBIR) return;
+  try { PropertiesService.getScriptProperties().setProperty('PADRON_VER', String(Date.now())); } catch (e) {}
+  PADRON_MEM_ = null;
+  const pad = padron_();
+  if (!Object.keys(pad).length) { console.log('El padrón está vacío o no se pudo leer: no se cambió nada.'); return 'padrón vacío'; }
+  const ss = ss_(), sh = ss.getSheetByName('Fichas');
+  if (!sh || sh.getLastRow() < 2) { console.log('La hoja Fichas no tiene filas.'); return 'sin fichas'; }
+  const v = sh.getDataRange().getValues(), hd = v[0].map(function (x) { return String(x).trim(); });
+  const ia = hd.indexOf('nro_afiliado'), ip = hd.indexOf('par'), inom = hd.indexOf('nombre_apellido');
+  let ic = hd.indexOf('cobertura');
+  if (ia < 0) { console.log('Fichas no tiene la columna nro_afiliado.'); return 'sin columna'; }
+  if (ic < 0) { ic = hd.length; sh.getRange(1, ic + 1).setValue('cobertura').setFontWeight('bold'); }
+  const res = capRevisar_(v.slice(1).map(function (r) { return { afil: r[ia], par: ip >= 0 ? r[ip] : '', nombre: inom >= 0 ? r[inom] : '', cob: r[ic] }; }), pad);
+  const col = res.filas.map(function (x) { return [x.nueva]; });
+  if (res.cambios.length) sh.getRange(2, ic + 1, col.length, 1).setValues(col); // una sola escritura: la columna entera
+  const rep = ss.getSheetByName(CAP_HOJA) || ss.insertSheet(CAP_HOJA);
+  rep.clear();
+  const filas = [['fila de Fichas', 'nro_afiliado', 'par', 'nombre', 'antes', 'ahora', 'qué pasó']].concat(res.informe.map(function (x) { return [x.fila, x.afil, x.par, x.nombre, x.antes, x.ahora, x.que]; }));
+  rep.getRange(1, 1, filas.length, filas[0].length).setNumberFormat('@').setValues(filas);
+  rep.getRange(1, 1, 1, filas[0].length).setFontWeight('bold'); rep.setFrozenRows(1);
+  const msg = 'Fichas revisadas: ' + res.filas.length + '. Cambiadas: ' + res.cambios.length + ' (entraron ' + res.n.entro + ', salieron ' + res.n.salio + ', confirmadas ' + res.n.conf + '). Para revisar a mano: ' + res.n.revisar + '. Detalle en la hoja ' + CAP_HOJA + '.';
+  console.log(msg);
+  return msg;
+}
+/** La parte que decide, sin hojas (la usa la prueba). fichas: [{afil, par, nombre, cob}]; pad: el mapa de padron_(). */
+function capRevisar_(fichas, pad) {
+  const out = { filas: [], cambios: [], informe: [], n: { entro: 0, salio: 0, conf: 0, revisar: 0 } };
+  const conocida = function (c) { return !c || /^(extra )?c[aá]pita$/i.test(c) || /^c[aá]pita \(revisar\)$/i.test(c); };
+  fichas.forEach(function (f, i) {
+    const afil = String(f.afil || '').replace(/\D/g, '').slice(0, 12), par = String(f.par || '').replace(/\D/g, ''), parN = par ? ('0' + par).slice(-2) : '';
+    const antes = String(f.cob == null ? '' : f.cob).trim(), nombre = String(f.nombre || '').trim();
+    const fila = { fila: i + 2, afil: afil, par: parN, nombre: nombre, antes: antes, nueva: antes };
+    out.filas.push(fila);
+    if (afil.length !== 12) return;
+    const ps = pad[afil] || [];
+    const coincide = function (p) { const m = nombreFicha_(nombre, p.nombre); return nombre && m.n > 0 && m.n >= Math.min(2, m.total); };
+    let en = false, revisar = '';
+    if (ps.length) {
+      if (parN) { en = ps.some(function (p) { return p.par === parN; }); if (!en && ps.some(coincide)) revisar = 'el parentesco de la ficha (' + parN + ') no está en el padrón, pero el nombre coincide con otra persona de ese número'; }
+      else { en = ps.some(coincide) || ps.length === 1; if (!en) revisar = 'sin parentesco en la ficha y el nombre no coincide con nadie de ese número'; }
+    }
+    const reg = function (ahora, que) { fila.ahora = ahora; fila.que = que; out.informe.push(fila); };
+    if (revisar) { out.n.revisar++; reg(antes, 'revisar: ' + revisar); return; }
+    if (!conocida(antes)) { out.n.revisar++; reg(antes, 'no se tocó (texto del equipo); según el padrón nuevo: ' + (en ? 'cápita' : 'extra cápita')); return; }
+    const revisa = /revisar/i.test(antes);
+    const nueva = en ? 'cápita' : revisa ? antes : 'extra cápita';
+    if (nueva === antes) return;
+    fila.nueva = nueva; out.cambios.push(fila);
+    if (revisa && en) { out.n.conf++; reg(nueva, 'confirmado: ya figura en el padrón'); }
+    else if (en) { out.n.entro++; reg(nueva, antes ? 'entró a la cápita' : 'completado: está en el padrón'); }
+    else { out.n.salio++; reg(nueva, antes ? 'salió de la cápita' : 'completado: no está en el padrón'); }
+  });
+  return out;
+}
