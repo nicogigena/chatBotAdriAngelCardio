@@ -215,3 +215,58 @@ function capRevisar_(fichas, pad) {
   });
   return out;
 }
+
+/**
+ * podaRedes (1.9.527, Nico 18/12: "¿por qué siempre se suman filas y nunca se restan?"): cruza la lista de registros del código (REDES_LISTA,
+ * Redes.gs, generada por tests/redes_lista.js) con la hoja Errores de los últimos `dias` (30 por defecto) y arma la hoja Poda_redes: una fila por
+ * registro con cuántas veces saltó, la última vez y un ejemplo. Arriba, las redes que no saltaron nunca (candidatas a sacar, con su prueba);
+ * después, las que saltan mucho (señal de un problema de fondo, que conviene arreglar en la causa). Los errores de verdad van aparte.
+ * Una red que se sumó hace menos de `dias` días puede figurar en cero sin estar de más: mirar la versión en CLAUDE.md antes de sacarla.
+ * No cambia nada del bot.
+ */
+const PODA_HOJA = 'Poda_redes';
+function podaRedes(dias) {
+  if (EX_SIN_ESCRIBIR) return;
+  dias = Number(dias) > 0 ? Number(dias) : 30;
+  const ss = ss_(), sh = ss.getSheetByName('Errores');
+  const n = sh ? sh.getLastRow() - 1 : 0;
+  const filasE = n > 0 ? sh.getRange(2, 1, n, Math.min(5, sh.getLastColumn())).getValues() : [];
+  const res = podaCalcular_(REDES_LISTA, filasE, dias, Date.now());
+  const rep = ss.getSheetByName(PODA_HOJA) || ss.insertSheet(PODA_HOJA);
+  rep.clear();
+  const enc = ['qué hacer', 'registro', 'tipo', 'función', 'veces (' + dias + ' días)', 'veces (7 días)', 'última vez', 'ejemplo'];
+  const filas = [enc].concat(res.filas.map(function (x) { return [x.que, x.k, x.tipo, x.fn, x.n, x.n7, x.ult ? Utilities.formatDate(x.ult, TZ, 'dd/MM/yyyy HH:mm') : '', x.ej]; }));
+  rep.getRange(1, 1, filas.length, enc.length).setNumberFormat('@').setValues(filas.map(function (r) { return r.map(String); }));
+  rep.getRange(1, 1, 1, enc.length).setFontWeight('bold'); rep.setFrozenRows(1);
+  const msg = 'Redes: ' + res.cuenta.redes + ' (' + res.cuenta.cero + ' no saltaron nunca en ' + dias + ' días, ' + res.cuenta.mucho + ' saltan mucho). Errores: ' + res.cuenta.errores + '. Registros de Errores que ya no están en el código: ' + res.cuenta.viejos + '. Detalle en la hoja ' + PODA_HOJA + '.';
+  console.log(msg);
+  return msg;
+}
+/** La parte que cuenta, sin hojas (la usa la prueba). lista: [[registro, función]]; filasE: filas de Errores [fecha, wa, origen, código, detalle]. */
+function podaCalcular_(lista, filasE, dias, ahora) {
+  const desde = ahora - dias * 86400000, desde7 = ahora - 7 * 86400000;
+  const cnt = {};
+  filasE.forEach(function (r) {
+    const f = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime();
+    if (!(f >= desde)) return;
+    const k = String(r[2] || '').trim(); if (!k) return;
+    const x = cnt[k] = cnt[k] || { n: 0, n7: 0, ult: null, ej: '' };
+    x.n++; if (f >= desde7) x.n7++;
+    if (!x.ult || f > x.ult.getTime()) { x.ult = new Date(f); x.ej = short_([String(r[3] || ''), String(r[4] || '')].filter(String).join(' | '), 150); }
+  });
+  const enLista = {}; const filas = [];
+  const cuenta = { redes: 0, cero: 0, mucho: 0, errores: 0, viejos: 0 };
+  const mucho = Math.max(10, Math.round(dias / 2)); // más de una vez cada dos días
+  lista.forEach(function (l) {
+    const k = l[0]; enLista[k] = true;
+    const x = cnt[k] || { n: 0, n7: 0, ult: null, ej: '' };
+    const red = MET_NO_ERROR.test(k);
+    let que = '';
+    if (red) { cuenta.redes++; if (!x.n) { cuenta.cero++; que = '1. no saltó nunca: candidata a sacar'; } else if (x.n >= mucho) { cuenta.mucho++; que = '2. salta mucho: arreglar la causa'; } else que = '3. salta a veces: dejar'; }
+    else { cuenta.errores++; que = x.n ? '4. error: ' + (x.n >= mucho ? 'frecuente, mirar' : 'mirar si sigue') : '5. error sin casos'; }
+    filas.push({ que: que, k: k, tipo: red ? 'red' : 'error', fn: l[1], n: x.n, n7: x.n7, ult: x.ult, ej: x.ej });
+  });
+  Object.keys(cnt).forEach(function (k) { if (enLista[k]) return; cuenta.viejos++; const x = cnt[k]; filas.push({ que: '6. ya no está en el código (o lo deja otro archivo)', k: k, tipo: MET_NO_ERROR.test(k) ? 'red' : 'error', fn: '', n: x.n, n7: x.n7, ult: x.ult, ej: x.ej }); });
+  filas.sort(function (a, b) { return a.que.charAt(0) !== b.que.charAt(0) ? (a.que < b.que ? -1 : 1) : b.n - a.n || (a.k < b.k ? -1 : 1); });
+  return { filas: filas, cuenta: cuenta };
+}
