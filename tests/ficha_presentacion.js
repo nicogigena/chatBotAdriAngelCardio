@@ -65,5 +65,18 @@ eq(r.pasos[1].errs.indexOf('ficha_presentacion_leida')>=0,true,'queda el registr
 // Camino feliz: con la llave apagada, todo como antes
 r=correr('no',['Lunes a la mañana'],[IA1]);
 eq(/le pido que se presente/.test(r.pasos[0].sal.map(x=>x.x).join(' ')),false,'llave apagada: no hay presentación');
-eq(/\u2014/.test(R('presentacionPedir_.toString()+presentacionLeer_.toString()+txt_("ficha_presentacion")+txt_("ficha_presentacion_familiar")')),false,'sin la raya larga');
+// 1.9.531: la pregunta que sigue lleva la puerta abierta; un audio largo después se vuelve a leer (escudo); se esperan 60 s en la presentación
+r=correr('si',['Lunes a la mañana',relato],[IA1,IA2,IA2,IA2]);
+eq(/Si quiere agregar algo m[aá]s, puede mandarlo cuando quiera/.test(r.pasos[1].sal.map(x=>x.x).join(' ')),true,'"si quiere agregar algo más…" en el mismo mensaje de la pregunta siguiente');
+eq(r.pasos[1].sal.length,1,'un solo mensaje');
+R(`__OPUS=${JSON.stringify(Object.assign({},OPUS,{peso:'',altura:'',estado_civil:'',alergias:'Penicilina',relato:'Camina todos los días con una vecina.'}))}`);
+r=correr('si',['Lunes a la mañana',relato,'Ah y me olvidaba, soy alérgica a la penicilina y salgo a caminar todos los días con una vecina del barrio, eso me hace bien'],[IA1,IA2,IA2,IA2,IA2,IA2]);
+const pv3=r.chat.datos.primera_vez||{};
+eq(pv3.alergias,'Penicilina','segunda lectura: el audio largo que agrega datos también se anota');
+eq(/vecina/.test(pv3._relato||'') ,true,'y se suma al relato');
+eq(r.pasos[2].errs.indexOf('ficha_presentacion_leida')>=0,true,'registro de la segunda lectura');
+r=correr('si',['Lunes a la mañana',relato,'Femenino'],[IA1,IA2,IA2,IA2,IA2]);
+eq(r.pasos[2].errs.indexOf('ficha_presentacion_leida'),-1,'una respuesta corta a la pregunta no se relee');
+eq(/pd\.pres \? 60000/.test(R('iaDiferida_.toString()')),true,'en la presentación se esperan 60 segundos');
+eq(/\u2014/.test(R('presentacionPedir_.toString()+presentacionLeer_.toString()+txt_("ficha_presentacion")+txt_("ficha_presentacion_familiar")+txt_("ficha_presentacion_gracias")')),false,'sin la raya larga');
 console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;

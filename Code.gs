@@ -94,7 +94,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.530';
+const BOT_VERSION = '1.9.531';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -225,6 +225,7 @@ const TXT = {
   baja_ok: 'Listo, no le vamos a mandar más recordatorios. Si necesita algo, puede escribir cuando quiera.',
   borrar_ok: 'Recibimos su solicitud para borrar sus datos. Pablo lo gestiona y le confirma por este medio.',
   receta_tres_meses: 'Le aviso que ya pasaron los tres meses desde su primera receta por este chat: para seguir con las recetas necesita el turno de primera vez con la Dra. Si quiere que se lo pidamos, escríbame "turno".',
+  ficha_presentacion_gracias: 'Gracias por contarme. Si quiere agregar algo más, puede mandarlo cuando quiera.',
   ficha_presentacion_req: 'Tenemos que completar su ficha, es un requisito del consultorio para cualquier gestión.',
   ficha_presentacion: 'Para empezar, le pido que se presente, en un audio o por escrito, como si estuviera en la consulta:\n• Edad, peso y altura, y su estado civil\n• Qué enfermedades tiene, y si tuvo operaciones o internaciones\n• Qué remedios toma\n• Si en su familia directa hubo problemas del corazón, diabetes, cáncer o demencia\n• Cómo se maneja en el día a día (con quién vive, si sale de su casa sin ayuda)\n\nPuede agregar cualquier otra cosa que le parezca importante y la vamos a tener en cuenta.',
   ficha_presentacion_familiar: 'Para empezar, le pido que me presente a {NOMBRE}, en un audio o por escrito, como si estuviera en la consulta:\n• Edad, peso y altura, y su estado civil\n• Qué enfermedades tiene, y si tuvo operaciones o internaciones\n• Qué remedios toma\n• Si en su familia directa hubo problemas del corazón, diabetes, cáncer o demencia\n• Cómo se maneja en el día a día (con quién vive, si sale de su casa sin ayuda)\n\nPuede agregar cualquier otra cosa que le parezca importante y la vamos a tener en cuenta.',
@@ -1252,14 +1253,14 @@ function iaTurno_(pd) {
 function iaDiferida_(pd, lock) {
   try {
     if (!pd.ya) { try { paso_('esperar más mensajes'); } catch (x) {} }
-    if (!pd.ya) Utilities.sleep(pd.cons || pd.rcFotos ? esperaConsMs_() : pd.rc ? esperaRecetaMs_() : pd.larga ? esperaLargaMs_() : esperaMs_());
+    if (!pd.ya) Utilities.sleep(pd.pres ? 60000 : pd.cons || pd.rcFotos ? esperaConsMs_() : pd.rc ? esperaRecetaMs_() : pd.larga ? esperaLargaMs_() : esperaMs_());
     const cache = CacheService.getScriptCache();
     if (!pd.hub && cache.get('ult_' + pd.wa) !== pd.mid) return;
     const tLk = Date.now();
     // Candado POR PACIENTE: mientras la IA le contesta a uno (20 a 50 s), los demás pacientes siguen (antes había un solo candado para todos y se hacía fila)
     const tok = chatLock_(pd.wa, LOCK_ESPERA_MS);
     if (!tok) { // el mismo paciente todavía tiene un turno en curso: queda en la cola y lo contesta el disparador de cada minuto
-      const encIa = encolar_('ia', { wa: pd.wa, mid: pd.mid, cons: !!pd.cons, rcFotos: !!pd.rcFotos, larga: !!pd.larga, ya: true, fl: pd.fl || null });
+      const encIa = encolar_('ia', { wa: pd.wa, mid: pd.mid, cons: !!pd.cons, rcFotos: !!pd.rcFotos, larga: !!pd.larga, pres: !!pd.pres, ya: true, fl: pd.fl || null });
       met_({ wa_id: pd.wa, evento: 'iaDiferida', dur_ms: Date.now() - tLk, lock_ms: Date.now() - tLk, encolado: encIa, estado: encIa ? 'en_cola' : 'sin_lock', detalle: 'mid=' + pd.mid });
       if (encIa) logError_(pd.wa, 'lock', 'en cola', 'La respuesta de la IA quedó en cola por candado ocupado.');
       else { logError_(pd.wa, 'lock', 'sin procesar', 'La IA no llegó a contestar: ' + short_(pd.texto, 200)); alerta_('lock_' + pd.wa, 'Un mensaje no se pudo procesar', 'Paciente +' + pd.wa + ' y el bot no llegó a contestar. Respondele desde el hub.', 600); }
@@ -1635,8 +1636,9 @@ function onInbound_(ctx, m, p) {
   if (!p.texto) return; // stickers y similares
 
   const larga = seVieneMas_(p, ctx._ultBot);
-  if ((p.tipo === 'text' || larga) && ctx.pendientes && ctx.mid && esperaMs_() > 0) {
-    ctx.pendientes.push({ wa: String(c.wa_id), mid: ctx.mid, texto: p.texto, larga: larga, rc: c.tramite === 'receta' || !!rcEstado_(c) });
+  let pres = false; try { pres = !!datos_(c)._presPend && presentacionActiva_(); } catch (e) {} // 1.9.531: se está presentando (suele mandar varios audios): se esperan 60 s
+  if ((p.tipo === 'text' || larga || pres) && ctx.pendientes && ctx.mid && esperaMs_() > 0) {
+    ctx.pendientes.push({ wa: String(c.wa_id), mid: ctx.mid, texto: p.texto, larga: larga, pres: pres, rc: c.tramite === 'receta' || !!rcEstado_(c) });
     return;
   }
   diferirIA_(ctx); // botones y audios: también con el candado del paciente, no con el general
@@ -5013,14 +5015,20 @@ function presentacionPedir_(ctx, cat, respuesta) {
 }
 /** Antes de la IA: lee la presentación con Opus y anota lo que dijo claro. */
 function presentacionLeer_(ctx, cat, msgs) {
-  const c = ctx.c, d = datos_(c), t = c.tramite;
-  if (!d._presPend || d._presPend !== String(c.sesion_ts || '1') || (t !== FICHA_T && t !== 'primera_vez') || !cat[t]) return false;
+  const c = ctx.c, d = datos_(c), t = c.tramite, ses = String(c.sesion_ts || '1');
+  if ((t !== FICHA_T && t !== 'primera_vez') || !cat[t]) return false;
+  // Primera lectura: contestó la presentación. Segunda (1.9.531, escudo): ya en la ficha, manda otro audio o texto largo (15 palabras o más):
+  // es la continuación de la presentación, se vuelve a leer y se suma (hasta 3 veces por charla)
+  const primera = !!d._presPend && d._presPend === ses, mas = !primera && d._presMas === ses && (Number(d._presMasN) || 0) < 3;
+  if (!primera && !mas) return false;
   const ms = msgs || [], us = []; let i = ms.length - 1;
   for (; i >= 0 && ms[i].role === 'user'; i--) if (typeof ms[i].content === 'string') us.unshift(ms[i].content);
   if (i < 0 && us.length > 1) us.splice(0, us.length - 1); // el historial no trae la pregunta: solo lo último que escribió
   const u = us.join('\n').replace(/\[[^\]]*\]\s*/g, ' ').replace(/^\s*🎤\s*/gm, '').trim(); // sin las marcas del sistema ([escrito antes de…], [envió una foto])
-  delete d._presPend; c.datos = JSON.stringify(d); delete c._datos;
-  if (!u || norm_(u).split(' ').filter(Boolean).length < 6) { logError_(c.wa_id, 'ficha_presentacion_leida', '0', 'contó poco: sigue la ficha de siempre'); return false; }
+  const nPal = norm_(u).split(' ').filter(Boolean).length;
+  if (mas) { if (nPal < 15) return false; d._presMasN = (Number(d._presMasN) || 0) + 1; }
+  delete d._presPend; d._presMas = ses; c.datos = JSON.stringify(d); delete c._datos;
+  if (!u || nPal < 6) { logError_(c.wa_id, 'ficha_presentacion_leida', '0', 'contó poco: sigue la ficha de siempre'); return false; }
   const dt = d[t] || {}, campos = cat[t].campos.filter(function (f) { return PRES_CAMPOS.indexOf(f.campo) >= 0 && !String(dt[f.campo] || '').trim(); });
   if (!campos.length) return false;
   const props = {}; campos.forEach(function (f) {
@@ -5044,11 +5052,13 @@ function presentacionLeer_(ctx, cat, msgs) {
     nuevos[f.campo] = v; n++;
   });
   if (n) mergeDatos_(cat, d, t, nuevos);
-  const rel = String(r.relato || '').trim();
-  if (rel) { d[t] = d[t] || {}; d[t]._relato = short_(rel, 500); }
+  const rel = String(r.relato || '').trim(), relAnt = String((d[t] || {})._relato || '').trim();
+  if (rel) { d[t] = d[t] || {}; d[t]._relato = short_(relAnt && mas ? relAnt + ' ' + rel : rel, 600); }
+  // La pregunta que sigue lleva la puerta abierta, en el mismo mensaje (1.9.531): "si quiere agregar algo más, puede mandarlo cuando quiera"
+  if (primera) ctx._previo = [String(ctx._previo || '').trim(), txt_('ficha_presentacion_gracias')].filter(String).join('\n\n');
   c.datos = JSON.stringify(d); delete c._datos;
   c._anotoCodigo = (c._anotoCodigo || []).concat(Object.keys(nuevos));
-  logError_(c.wa_id, 'ficha_presentacion_leida', String(n), Object.keys(nuevos).join(', ') + (rel ? ' | relato: ' + short_(rel, 150) : ''));
+  logError_(c.wa_id, 'ficha_presentacion_leida', (mas ? 'segunda lectura: ' : '') + String(n), Object.keys(nuevos).join(', ') + (rel ? ' | relato: ' + short_(rel, 150) : ''));
   return n > 0;
 }
 function preguntaBloque_(c, cat, respuesta, forzar) { // forzar: la IA preguntó otro tema; si el que toca es alimentación o antecedentes familiares, va esa pregunta igual
