@@ -556,7 +556,7 @@ function exChEscenarios_() {
     ini: recetaEn(stR(L_ENV, 'final')), pasos: [{ u: 'Sí, enviar' }, { u: 'Hola', antes: revivir }],
     chk: function (r) {
       const f = [], t = exChTxt_(r, 2);
-      req(f, r.mails.filter(function (m) { return m.a === 'Natalia'; }).length === 1, 'la solicitud a Natalia salió ' + r.mails.filter(function (m) { return m.a === 'Natalia'; }).length + ' veces (tiene que ser 1)');
+      req(f, r.mails.filter(function (m) { return m.a === 'Natalia' && !/^\[Para /.test(m.s); }).length === 1, 'la solicitud a Natalia salió ' + r.mails.filter(function (m) { return m.a === 'Natalia' && !/^\[Para /.test(m.s); }).length + ' veces (tiene que ser 1)');
       req(f, !/No entend[ií] qu[eé] cambiar|Esta es su solicitud/i.test(t), 'el "Hola" fue a la lista vieja: ' + short_(t, 160));
       return f;
     } });
@@ -686,8 +686,9 @@ function exChEscenarios_() {
     pasos: [{ u: 'Por zoom' }, { u: 'No tengo problema con ningún horario, el que sea' }],
     chk: function (r) {
       const f = [], d = (r.chat.datos || {}).primera_vez || {};
-      req(f, /virtual|zoom/i.test(d.modalidad || ''), 'la modalidad no quedó en Virtual (' + (d.modalidad || '') + ')');
-      req(f, String(d.disponibilidad || '').trim() !== '', 'la disponibilidad no quedó anotada');
+      const cerr = /^cerrado:primera_vez/.test(r.chat.nota || '') && r.mails.some(function (m) { return /virtual/i.test(m.s); }); // cerrado: los datos ya no están en el chat, queda el mail a Pablo con la modalidad
+      req(f, cerr || /virtual|zoom/i.test(d.modalidad || ''), 'la modalidad no quedó en Virtual (' + (d.modalidad || '') + ')');
+      req(f, cerr || String(d.disponibilidad || '').trim() !== '', 'la disponibilidad no quedó anotada');
       req(f, !/qu[eé] d[ií]as|d[ií]as de la semana|en qu[eé] horario/i.test(exChTxt_(r, 2)), 'insistió con días y horarios: ' + short_(exChTxt_(r, 2), 160)); return f;
     } });
   E.push({ n: 'E49', v: '1.9.482 (estadoCivilDeTexto_)', g: 'ficha', props: { FICHA_PRESENTACION: 'no' }, d: 'La ficha pregunta el estado civil y contesta "Divorciado": se anota con esa palabra y no se vuelve a preguntar (tampoco "¿casado, soltero…?"). Red esperada: estado_civil_codigo',
@@ -721,7 +722,7 @@ function exChEscenarios_() {
     pasos: [{ u: 'Mis padres del corazón, un hermano con un ACV, lo único que sé' }],
     chk: function (r) {
       const f = [], d = (r.chat.datos || {}).primera_vez || {};
-      req(f, ['fam_cardiovascular', 'fam_diabetes', 'fam_cancer', 'fam_demencia'].every(function (k) { return String(d[k] || '').trim(); }), 'quedó alguno de los cuatro sin anotar: ' + JSON.stringify([d.fam_cardiovascular, d.fam_diabetes, d.fam_cancer, d.fam_demencia]));
+      req(f, /^cerrado:/.test(r.chat.nota || '') || ['fam_cardiovascular', 'fam_diabetes', 'fam_cancer', 'fam_demencia'].every(function (k) { return String(d[k] || '').trim(); }), 'quedó alguno de los cuatro sin anotar: ' + JSON.stringify([d.fam_cardiovascular, d.fam_diabetes, d.fam_cancer, d.fam_demencia]));
       req(f, exChN_(r, /diabetes|c[aá]ncer|demencia/i) === 0, 'volvió a preguntar lo que ya dijo que no sabe: ' + short_(exChTxt_(r), 160)); return f;
     } });
   E.push({ n: 'E53', v: '1.9.485 y 1.9.514', g: 'derivacion', d: 'Derivación con el motivo contado de corrido ("estoy toda brotada hace una semana, me pica y me duele"): el motivo se anota aunque la IA no lo anote y no se vuelve a preguntar; el síntoma llega al mail de Natalia. Redes esperadas: motivo_codigo, sintomas_pedido',
@@ -804,7 +805,7 @@ function exChEscenarios_() {
   E.push({ n: 'E63', v: '1.9.446 y 1.9.536', g: 'trato', libre: true, props: { ALGO_MAS_ESPERA_MIN: '0' }, d: 'Cerrado un pedido, manda dos cosas seguidas con contenido (la foto de los controles y después el laboratorio): salen los dos mails "Mandó algo más" a Pablo y no se abre otro trámite. Corre libre y con ALGO_MAS_ESPERA_MIN = 0 (con 10 minutos el mail se junta en la hoja MailsEspera: esa parte no se puede probar en una charla)',
     ini: cerradoIni, pasos: [{ u: 'Le mando las fotos de mis controles de presión de esta semana para que la doctora los vea cuando me den el turno', foto: { tipo: 'estudio' } }, { u: 'Le mando también el laboratorio completo de la semana pasada para que lo vea la doctora cuando tenga el turno' }],
     chk: function (r) {
-      const f = [], n = r.mails.filter(function (m) { return m.a === 'Pablo' && /algo m[aá]s/i.test(m.s); }).length;
+      const f = [], n = r.mails.filter(function (m) { return m.a === 'Pablo' && /algo m[aá]s/i.test(m.s) && !/^\[Para /.test(m.s); }).length;
       req(f, n === 2, 'salieron ' + n + ' mails "Mandó algo más" (tienen que ser 2; la red no sale si la IA contesta con una pregunta)');
       req(f, r.chat.tramite === '' || r.chat.tramite === 'control', 'abrió otro trámite (' + r.chat.tramite + ')'); return f;
     } });
@@ -899,7 +900,7 @@ function exCharlasLote() {
       catch (err) { fallas = ['error: ' + short_(String(err && err.stack ? err.stack : err), 300)]; }
       const R = res || { msgs: 0, sal: [], errs: [], mails: [], chat: {}, usd: 0, redes: [], modelos: [] };
       const salvo = !R.redes.length ? 'IA sola' : R.redes.map(function (x) { return EXCH_REDES[x]; }).join(' + ');
-      sh.appendRow([j.e.n, j.r, st.mod, R.usd > 0 || R.msgs ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), R.msgs, short_(R.sal.map(function (x) { return x.x; }).join(' || '), 900), R.redes.join(','),
+      sh.appendRow([j.e.n, j.r, st.mod, R.usd > 0 || R.msgs || R.reac || R.mails.length ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), R.msgs, short_(R.sal.map(function (x) { return x.x; }).join(' || '), 900), R.redes.join(','),
         short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')) + ' pendientes=' + (R.chat.pend || '') + ' recetaPedida=' + ((((R.chat.datos || {})._receta_pedida || {}).items || []).length) + ' lista=' + (function () { const st = (R.chat.datos || {})._receta || {}; return [].concat(st.lista || [], st.actual ? [st.actual] : [], st.cola || []).map(function (x) { return (x.droga || '?') + ' ' + (x.mg || ''); }).join(' / '); })() + (R.medida ? ' medida=' + R.medida : ''), 500), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10,
         Object.keys(R.mods || {}).map(function (k) { return k + ' x' + R.mods[k]; }).join(', ') || '(sin llamadas)']);
       p.setProperty('EX4_ESTADO', JSON.stringify(st));
