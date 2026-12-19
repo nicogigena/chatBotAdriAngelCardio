@@ -98,7 +98,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.571';
+const BOT_VERSION = '1.9.572';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -990,10 +990,14 @@ const COLA_HOJA = 'Cola';
  */
 let EN_TURNO_CHAT = false, G_HELD = 0;
 const CHAT_LOCK_TTL_MS = 300000; // un turno no dura más de 5 min: si quedó tomado (la ejecución murió), se libera solo
+/** 1.9.572: el candado general del script, en un solo lugar para que el examen de charlas lo cambie por uno propio. El examen corre en el mismo proyecto
+ *  que el bot real y compartía este candado: con un paciente en curso (hasta 30 s), procesar_ esperaba 25 s, no podía encolar (en el examen encolar_ no
+ *  encola) y la vuelta terminaba con el mail "Un mensaje no se pudo procesar" (BotHaiku10, EX-Q5 vuelta 5, 29 s). */
+function scriptLock_() { return LockService.getScriptLock(); }
 function chatLock_(wa, esperaMs) {
   const cache = CacheService.getScriptCache(), k = 'cl_' + wa, tok = (typeof Utilities.getUuid === 'function' ? Utilities.getUuid() : String(Math.random()).slice(2)), fin = Date.now() + (esperaMs || 0);
   while (true) {
-    const g = LockService.getScriptLock();
+    const g = scriptLock_();
     if (g.tryLock(Math.max(500, Math.min(8000, fin - Date.now())))) {
       let ok = false;
       try {
@@ -1009,13 +1013,13 @@ function chatLock_(wa, esperaMs) {
 }
 function chatUnlock_(wa, tok) {
   if (!tok) return;
-  const cache = CacheService.getScriptCache(), k = 'cl_' + wa, g = LockService.getScriptLock();
+  const cache = CacheService.getScriptCache(), k = 'cl_' + wa, g = scriptLock_();
   try { if (g.tryLock(10000)) { try { if (String(cache.get(k) || '').split('|')[0] === tok) cache.remove(k); } finally { g.releaseLock(); } } } catch (x) {}
 }
 /** Lo compartido (solicitudes, Pacientes, Fichas, guardar el chat): durante un turno con candado por paciente, se toma el general un momento. */
 function conCandado_(fn) {
   if (!EN_TURNO_CHAT || G_HELD) return fn();
-  const g = LockService.getScriptLock();
+  const g = scriptLock_();
   try { paso_('esperar el candado general'); } catch (x) {} 
   g.waitLock(30000);
   G_HELD++;
@@ -1213,7 +1217,7 @@ function doPostAdentro_(e) {
     } catch (x) { console.error('Receta foto: ' + x); }
     try { if (m.type === 'audio' && prop_('GEMINI_KEY')) transcribirAudio_(m.from, (m.audio || {}).id); } catch (x) { console.error('Audio: ' + x); } // los audios también, antes del candado
   });
-  const lock = LockService.getScriptLock();
+  const lock = scriptLock_();
   const t0 = Date.now();
   if (!lock.tryLock(LOCK_ESPERA_MS)) {
     let enc = false;
@@ -2637,6 +2641,10 @@ function parInventado_(c, id, msgs) {
   const D = String(id.nro_afiliado || '').replace(/\D/g, '');
   if (D.length !== 14) return false;
   const a = D.slice(0, 12), p = D.slice(12);
+  // 1.9.572: el parentesco que quedó al validar (id.par, con en_padron ya puesto) no es inventado aunque el mensaje que lo trajo ya no esté en el historial: la IA
+  // a veces repite el número guardado con su parentesco, y se le sacaba (con titular y pareja en el mismo número, decidía el padrón). _parDicho no alcanza: puede
+  // venir de un parentesco que la IA inventó antes y se validó.
+  if (id.par === p && id.en_padron) return false;
   const dicho = (msgs || []).some(function (x) { return x.role === 'user' && typeof x.content === 'string' && x.content.replace(/\D/g, '').indexOf(a + p) >= 0; });
   if (dicho) return false;
   id.nro_afiliado = a;
@@ -4017,6 +4025,9 @@ function pasoIA_(ctx) {
       if (dDra._draPide === sesDra) { r.respuesta = txt_('consulta_dra'); logError_(c.wa_id, 'consulta_dra', 'segunda vez: se deriva', short_(String(r.motivo || ''), 200)); }
       else { dDra._draPide = sesDra; c.datos = JSON.stringify(dDra); delete c._datos; }
     }
+    if (r.derivar && r.derivar_a !== 'Soporte' && /\?/.test(String(r.respuesta || '')) && fichaFrenaDerivar_(c, cat, r, msgs)) { // 1.9.572: el pedido necesita la ficha: sin el mail, sigue la charla
+      logError_(c.wa_id, 'ficha_promesa_quitada', 'derivar con pregunta ' + String(c.tramite || r.tramite || ''), short_(String(r.motivo || '') + ' | ' + String(r.respuesta || ''), 200)); r.derivar = false;
+    }
     if (r.derivar && r.derivar_a !== 'Soporte' && /\?/.test(String(r.respuesta || ''))) {
       const destP = ['Pablo', 'Natalia', 'Adriana'].indexOf(r.derivar_a) >= 0 ? r.derivar_a : destinoActual_(c);
       notify_(ctx, 'Pide hablar con alguien del equipo (' + destP + ')', destP, 'Motivo: ' + (r.motivo || 'la IA lo quería derivar') + '. El bot sigue con la charla: no se pasó el chat al equipo.');
@@ -4298,7 +4309,7 @@ function pasoIA_(ctx) {
     else if ((c.tramite === 'primera_vez' || /^no/i.test(pcR)) && !/^(si|no)/.test(String(idA.atendido_dra || ''))) idA.atendido_dra = 'no (' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy') + ')';
   } catch (e) { console.error('atendido: ' + e); }
   const id = d[ID_TRAMITE] || {};
-  try { parInventado_(c, id, msgs); } catch (e) { console.error('par inventado: ' + e); }
+  try { if (r.datos && r.datos.nro_afiliado) parInventado_(c, id, msgs); } catch (e) { console.error('par inventado: ' + e); } // 1.9.572: solo si la IA lo anotó en este turno (examen BotHaiku10, EX-U8: saltaba en cada vuelta con el número guardado)
   if (r.datos && r.datos.nro_afiliado) {
     if (String(id.nro_afiliado).replace(/\D/g, '').length === 0) {
       const uAf = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop();
@@ -4470,6 +4481,8 @@ function pasoIA_(ctx) {
     if (r.derivar && r.derivar_a !== 'Soporte' && r.derivar_a !== 'Adriana') {
       const tReq = fichaRequisitoTxt_(c, cat, datos_(c));
       const uDv = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).map(function (x) { return x.content; }).pop() || '';
+      // 1.9.572: el pedido necesita la ficha y todavía no la empezó: la derivación se toma como listo (si falta un dato se pide y, si no, arranca la ficha)
+      if (!tReq && fichaFrenaDerivar_(c, cat, r, msgs) === 'sin_ficha') { logError_(c.wa_id, 'ficha_promesa_quitada', 'derivar sin ficha ' + String(c.tramite || ''), short_(String(r.respuesta || ''), 200)); r.derivar = false; r.listo = true; }
       if (tReq && !QUIERE_PERSONA_RE.test(uDv) && !FRUSTRA_RE.test(uDv) && !confusa_(uDv) && !SIN_MED_RE.test(uDv)) {
         const yaReq = msgs.some(function (x) { return x.role === 'assistant' && typeof x.content === 'string' && /requisito del consultorio/i.test(x.content); });
         const aDv = msgs.filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).map(function (x) { return x.content; }).pop() || '';
@@ -11588,6 +11601,19 @@ function fichaRequisitoTxt_(c, cat, d) {
   const quien = (cat && cat[esp] && cat[esp].destino && !/^(todos|adriana)$/i.test(cat[esp].destino)) ? cat[esp].destino : 'el equipo';
   const pedido = esp === 'receta' ? 'sus recetas' : esp === 'otra_orden' || esp === 'estudios' ? 'sus órdenes' : 'su solicitud de ' + etiquetaTramite_(esp);
   return txt_('ficha_requisito').replace('{PEDIDO}', pedido).replace('{QUIEN}', quien);
+}
+/** 1.9.572: la derivación a Natalia o a Pablo que la ficha obligatoria (1.9.488) frena. Además del pedido que ya espera la ficha (fichaRequisitoTxt_),
+ *  el pedido que la necesita y todavía no la empezó: examen BotHaiku10, E22 con Haiku, la derivación a cardiología pasó a Natalia en el primer turno,
+ *  sin ficha (con el modelo del bot no). No entran la Dra., Soporte, pedir una persona, la frustración, la confusión ni quedarse sin medicación. */
+function fichaFrenaDerivar_(c, cat, r, msgs) {
+  if (!r || !r.derivar || r.derivar_a === 'Soporte' || r.derivar_a === 'Adriana') return '';
+  const uDv = (msgs || []).filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).map(function (x) { return x.content; }).pop() || '';
+  if (QUIERE_PERSONA_RE.test(uDv) || FRUSTRA_RE.test(uDv) || confusa_(uDv) || SIN_MED_RE.test(uDv)) return '';
+  const d = datos_(c);
+  if (fichaRequisitoTxt_(c, cat, d)) return 'espera';
+  const t = String(c.tramite || r.tramite || '').trim();
+  if (FICHA_PARA.indexOf(t) < 0 || !cat[t] || !cat[FICHA_T] || d._espera) return '';
+  try { return fichaPendiente_(c, cat) ? 'sin_ficha' : ''; } catch (e) { return ''; }
 }
 // 1.9.497: "Solo la derivación, gracias" a mitad de la ficha: quiere el pedido sin la ficha (caso real, 15/12: el bot siguió con la ficha y recién lo aceptó a la segunda)
 const FICHA_SOLO_PEDIDO_RE = /^\s*(?:no,?\s*)?(?:solo|s[oó]lo|solamente|[uú]nicamente)\s+(?:(?:quiero|necesito|quer[ií]a|pido|quisiera)\s+)?(?:(?:la|las|el|los|una|mis)\s+)?(?:derivaci[oó]n(?:es)?|[oó]rden(?:es)?|recetas?|estudios?|pedido|solicitud)\b[^?]{0,40}$/i;

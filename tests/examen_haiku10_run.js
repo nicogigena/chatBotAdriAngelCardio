@@ -105,6 +105,17 @@ eq([...new Set(h._f.slice(1).map(r=>r[0]))].sort(),['E1','E18','E19'],'B suma si
 R(`examenBotHaiku10A()`);
 eq(h._f.slice(1).filter(r=>r[0]==='E1').length,13,'volver a correr A no duplica las filas');
 eq(h._f.slice(1).filter(r=>r[0]==='E19').length>0,true,'y no borra las de B');
+// 5b) 1.9.572: examenBotHaiku10Lista corre solo los ids de EXAMEN_LISTA y reemplaza solo sus filas
+R("__PROPS.EXAMEN_LISTA='e18, EX-N2 ,NOEXISTE';");
+const antesL=h._f.slice(1).filter(r=>r[0]==='E19').length, antesE1=h._f.slice(1).filter(r=>r[0]==='E1').length;
+R(`examenBotHaiku10Lista()`);
+eq(h._f.slice(1).filter(r=>r[0]==='E18').length,13,'lista: E18 con 3 vueltas del bot y 10 de Haiku, sin duplicar');
+eq(h._f.slice(1).filter(r=>r[0]==='EX-N2').length>0,true,'lista: corre un id de Examen.gs (EX-N2)');
+eq(h._f.slice(1).filter(r=>r[0]==='EX-N2'&&r[2]==='bot').length,3,'lista: modo ambos (también el bot)');
+eq([h._f.slice(1).filter(r=>r[0]==='E19').length,h._f.slice(1).filter(r=>r[0]==='E1').length],[antesL,antesE1],'lista: las filas de los otros escenarios quedan');
+R("__PROPS.EXAMEN_LISTA='X4,P1';"); const nL=h._f.length; R(`examenBotHaiku10Lista()`);
+eq(h._f.length,nL,'lista sin ningún id de este examen: no corre nada');
+R("delete __PROPS.EXAMEN_LISTA;");
 // 6) reiniciar borra las dos hojas
 R(`examenBotHaiku10Reiniciar()`);
 eq([!!mem['Examen_bothaiku10'],!!mem['Examen_bothaiku10_resumen']],[false,false],'reiniciar borra las dos hojas');
@@ -126,6 +137,26 @@ const rY=R(`exChInstalar_(); var __q2; try { __q2=exChCorrer_(exChEscenariosX_()
 eq(R(`exChEscenariosX_().filter(function(e){return e.n==='EX-N2';})[0].chk`)(rY).length>0,true,'y reprueba si no anota nada');
 const com=R(`exChComoIA_({chat:{tramite:'',nota:'cerrado:control',estado:'humano',datos:{identificacion:{nombre_apellido:'X'},control:{motivo_control:'presión'}}},sal:[{x:'Si es urgente llame al 138.'}],mails:[{a:'Pablo',s:'Te derivan un chat (Pablo)'}],errs:[]})`);
 eq([com.tramite,com.listo,com.derivar,com.derivar_a,com.aviso_urgencia,com.datos.motivo_control,com.datos.nombre_apellido],['control',true,true,'Pablo',true,'presión','X'],'exChComoIA_ arma la respuesta con la forma de la IA');
+// 6c) 1.9.572: la fila ERROR API guarda el error real (texto de la API, IA apagada o sin llamadas)
+R(`var __iaE=iaLlamar_; iaLlamar_=function(){ __llamadas++; IA_CALLS++; IA_ULT_DETALLE='HTTP 429 {"type":"rate_limit_error"}'; return null; };`);
+const rE=R(`exChInstalar_(); var __qe; try { __qe=exChCorrer_(exChEscenarios_().filter(function(e){return e.n==='E1';})[0],1,'haiku'); } finally { exChRestaurar_(); } __qe`);
+R(`iaLlamar_=__iaE;`);
+eq((rE.apiErr||[]).some(x=>/429/.test(x)),true,'la vuelta guarda el error de la API: '+JSON.stringify(rE.apiErr));
+eq(/^API: HTTP 429/.test(R(`exChErrorApi_({apiErr:['HTTP 429 rate_limit_error'],errs:[],llamadas:1})`)),true,'exChErrorApi_ pone el texto de la API');
+eq(R(`exChErrorApi_({apiErr:[],errs:[{tipo:'ia_apagada',cod:'tope de gasto',det:'IA_TOPE_USD'}],llamadas:0})`),'ia_apagada tope de gasto: IA_TOPE_USD ; no llegó a llamar a la IA','con la IA apagada y sin llamadas, lo dice');
+// 1.9.572: el adaptador deja el afiliado del escenario como validado (12 números, parentesco aparte) y en el padrón (EX-U8)
+const u8=R(`exChEscenariosX_().filter(function(e){return e.n==='EX-U8';})[0].ini()`);
+eq([u8.datos.identificacion.nro_afiliado,u8.datos.identificacion.par,u8.padron.length],['178417841784','01',1],'EX-U8: 12 números, parentesco aparte y en el padrón: '+JSON.stringify(u8.datos.identificacion));
+// 1.9.572: EX-RT2 y los otros "todo junto": agradecer no es invitar a mandar todo junto
+eq(R("['Muchas gracias por contarme todo junto. ¿Fuma?','Gracias por mandarlo todo junto.'].map(function(t){return EX_INVITA_JUNTO_RE.test(t);})"),[false,false],'agradecer lo que mandó junto no es falla');
+eq(R("['Para ir más rápido, puede contarme todo junto en un solo mensaje','Cuénteme todo junto, escrito o por audio'].map(function(t){return EX_INVITA_JUNTO_RE.test(t);})"),[true,true],'invitar a mandarlo junto sí');
+// 1.9.572 (EX-Q5): con el candado general ocupado por el bot real, la vuelta sigue (el examen usa un candado propio)
+R(`var __LSo=LockService; LockService={getScriptLock:function(){return {tryLock:function(){return false;},waitLock:function(){throw new Error('Lock timeout');},releaseLock:function(){},hasLock:function(){return false;}};},getUserLock:__LSo.getUserLock,getDocumentLock:__LSo.getDocumentLock};`);
+const rQ=R(`exChInstalar_(); var __qq; try { __qq=exChCorrer_(exChEscenarios_().filter(function(e){return e.n==='E1';})[0],1,'bot'); } finally { exChRestaurar_(); } __qq`);
+R(`LockService=__LSo;`);
+eq(rQ.mails.some(m=>/no se pudo procesar/.test(m.s)),false,'candado general ocupado: sin "Un mensaje no se pudo procesar"');
+eq(rQ.msgs>0,true,'y el bot contesta ('+rQ.msgs+' mensajes)');
+eq(R('scriptLock_===EXCH_ORIG||typeof scriptLock_'),'function','después se restaura');
 // 7) nada real: ninguna hoja de configuración se escribió
 eq(R('__esc.length'),0,'no se escribió ninguna hoja real: '+JSON.stringify(R('__esc')));
 // 6) H10_VUELTAS_BOT = 0: no corre el bot y el baseline sale de Examen_charlas

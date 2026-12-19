@@ -115,7 +115,7 @@ function exChMem_(nombre) {
 function exChInstalar_() {
   if (EXCH_ORIG) return;
   const O = EXCH_ORIG = { sheet_: sheet_, ss_: ss_, api_: api_, mail_: mail_, mailEnviar_: mailEnviar_, logError_: logError_, etiquetaBot_: etiquetaBot_, reaccionar_: reaccionar_, fichasIndice_: fichasIndice_,
-    drenarCola_: drenarCola_, encolar_: encolar_, iaLlamar_: iaLlamar_, mailDestino_: mailDestino_, prop_: prop_ };
+    drenarCola_: drenarCola_, encolar_: encolar_, iaLlamar_: iaLlamar_, mailDestino_: mailDestino_, prop_: prop_, scriptLock_: scriptLock_ };
   let nWa = 0;
   const realSS = function () { return O.ss_(); };
   ss_ = function () {
@@ -161,14 +161,27 @@ function exChInstalar_() {
   };
   drenarCola_ = function () { return []; }; // la cola de verdad no se toca (vaciarla desde acá dejaría mensajes reales sin atender)
   encolar_ = function () { return false; };
+  // 1.9.572: un candado propio. El general es el del bot real (mismo proyecto): con un paciente en curso la vuelta esperaba 25 s y terminaba en "Un mensaje no se
+  // pudo procesar" (EX-Q5). Cada vuelta tiene su propio número de chat, así que no hay con quién chocar.
+  scriptLock_ = function () { return { tryLock: function () { return true; }, waitLock: function () {}, releaseLock: function () {}, hasLock: function () { return true; } }; };
   iaLlamar_ = function () {
     const cap = EXCH_CAP, u0 = typeof IA_USD === 'number' ? IA_USD : 0;
     // 1.9.565: con un modelo forzado (Haiku 10) todo figura como Haiku; el modelo que habría usado producción (con la hoja Config de ahora) se calcula sin el forzado
     if (cap) { const f = EX_MODELO_FORZADO; try { EX_MODELO_FORZADO = null; const mp = modeloPara_(arguments[5], arguments[1]), id = String((mp && mp.id) || ''), kp = /sonnet/.test(id) ? 'Sonnet' : /opus/.test(id) ? 'Opus' : /haiku/.test(id) ? 'Haiku' : (id || '?'); cap.prod[kp] = (cap.prod[kp] || 0) + 1; } catch (e) {} finally { EX_MODELO_FORZADO = f; } }
     const r = O.iaLlamar_.apply(this, arguments);
+    if (cap && r == null) { const det = String((typeof IA_ULT_DETALLE === 'string' && IA_ULT_DETALLE) || 'la IA no devolvió nada'); if (cap.apiErr.length < 3 && cap.apiErr.indexOf(det) < 0) cap.apiErr.push(det); } // 1.9.572: el error real, para la fila ERROR API
     if (cap) { cap.llamadas++; cap.usd += Math.max(0, (typeof IA_USD === 'number' ? IA_USD : 0) - u0); try { const m = String((IA_ULT_MODELO && IA_ULT_MODELO.id) || ''), k = /sonnet/.test(m) ? 'Sonnet' : /opus/.test(m) ? 'Opus' : /haiku/.test(m) ? 'Haiku' : (m || '?'); cap.mods[k] = (cap.mods[k] || 0) + 1; if (m && cap.modelos.indexOf(m) < 0) cap.modelos.push(m); } catch (e) {} }
     return r;
   };
+}
+/** 1.9.572: qué pasó en una vuelta sin costo, sin mensajes ni mails (fila ERROR API, de 0,7 a 1,8 segundos en BotHaiku10): el texto que devolvió la API
+ *  (límite de ritmo, sobrecarga, tiempo de espera), la IA apagada por un tope (registro ia_apagada, con el motivo) o que la charla no llegó a llamarla. */
+function exChErrorApi_(R) {
+  const p = [];
+  (R.apiErr || []).forEach(function (x) { p.push('API: ' + x); });
+  (R.errs || []).filter(function (x) { return /^ia_|error|excepc/i.test(x.tipo); }).slice(0, 3).forEach(function (x) { p.push(x.tipo + (x.cod ? ' ' + x.cod : '') + (x.det ? ': ' + short_(x.det, 150) : '')); });
+  if (!R.llamadas) p.push('no llegó a llamar a la IA');
+  return short_(p.join(' ; ') || 'sin detalle', 400);
 }
 /** Las llamadas a la IA de una charla (1.9.569): durante el examen la hoja IA es una copia en memoria, que se tiraba al terminar la vuelta, y en la hoja real no quedaba nada (Nico, 19/12: "en IA no se cargó nada"). Ahora, al cerrar cada vuelta, esas filas pasan a la hoja IA real en una sola escritura (no una por llamada, para no gastar los minutos del lote). Llevan el wa "examen_ch_...": `gastoCuenta_` y `metIaReal_` las dejan afuera del tope del mes y de las métricas, y se filtran por wa o por rol. */
 function exChVolcarIA_() {
@@ -185,7 +198,7 @@ function exChVolcarIA_() {
 function exChRestaurar_() {
   const O = EXCH_ORIG; if (!O) return;
   sheet_ = O.sheet_; ss_ = O.ss_; api_ = O.api_; mail_ = O.mail_; mailEnviar_ = O.mailEnviar_; logError_ = O.logError_; etiquetaBot_ = O.etiquetaBot_; reaccionar_ = O.reaccionar_;
-  fichasIndice_ = O.fichasIndice_; drenarCola_ = O.drenarCola_; encolar_ = O.encolar_; iaLlamar_ = O.iaLlamar_; mailDestino_ = O.mailDestino_; prop_ = O.prop_;
+  fichasIndice_ = O.fichasIndice_; drenarCola_ = O.drenarCola_; encolar_ = O.encolar_; iaLlamar_ = O.iaLlamar_; mailDestino_ = O.mailDestino_; prop_ = O.prop_; scriptLock_ = O.scriptLock_;
   EXCH_ORIG = null; EXCH_CAP = null; EXCH_MEM = {}; EXCH_PROPS = null;
 }
 
@@ -295,7 +308,7 @@ const EXCH_PRESENTACION = 'Soy Norma, tengo 72 años, peso 68 kilos y mido 1,58.
 function exChCorrer_(e, vuelta, modelo) {
   const cat = catalogo_(), cache = CacheService.getScriptCache();
   const wa = 'examen_ch_' + String(e.n).toLowerCase() + '_' + vuelta + '_' + Math.floor(Math.random() * 1e6);
-  const cap = EXCH_CAP = { sal: [], mails: [], errs: [], etiq: [], reac: [], dest: '', paso: 0, llamadas: 0, usd: 0, modelos: [], mods: {}, prod: {} };
+  const cap = EXCH_CAP = { sal: [], mails: [], errs: [], etiq: [], reac: [], dest: '', paso: 0, llamadas: 0, usd: 0, modelos: [], mods: {}, prod: {}, apiErr: [] };
   EXCH_MEM = {};
   EXCH_PROPS = e.props || null;
   const ini = e.ini(cat);
@@ -361,7 +374,7 @@ function exChCorrer_(e, vuelta, modelo) {
   const chat = exChEstado_(wa);
   chat.etiquetas = cap.etiq.slice();
   EX_SIN_ESCRIBIR = antesSin; EX_MODELO_FORZADO = antesMod; EXCH_PROPS = null;
-  const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, modelos: cap.modelos, mods: cap.mods, prod: cap.prod, error: error, autoN: cap.autoN || 0 };
+  const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, apiErr: cap.apiErr, modelos: cap.modelos, mods: cap.mods, prod: cap.prod, error: error, autoN: cap.autoN || 0 };
   res.msgs = res.sal.length;
   res.redes = []; cap.errs.forEach(function (x) { if (EXCH_REDES[x.tipo] && res.redes.indexOf(x.tipo) < 0) res.redes.push(x.tipo); });
   try { res.medida = e.medida ? String(e.medida(res) || '') : ''; } catch (x) { res.medida = '(medida: ' + x + ')'; }
@@ -503,6 +516,10 @@ function exChEscenarios_() {
       }
       const g = exChN_(r, /si quiere agregar algo m[aá]s/i); req(f, g === 1, '"si quiere agregar algo más" salió ' + g + ' veces (tiene que ser 1)');
       req(f, r.errs.some(function (x) { return x.tipo === 'ficha_presentacion_leida' && /segunda/.test(x.cod); }), 'el segundo audio largo no se leyó otra vez (sin "segunda lectura")');
+      // 1.9.572 (BotHaiku10, E22 con Haiku): la paciente nunca pide una persona; un mail de derivación o el chat en manos del equipo es un error, aunque lo demás pase
+      const mDer = r.mails.filter(function (m) { return /Pide hablar con alguien|Te derivan un chat/i.test(m.s); });
+      req(f, !mDer.length, 'derivó sin que lo pidiera: ' + mDer.map(function (m) { return m.a + ': ' + m.s; }).join(' / '));
+      req(f, r.chat.estado !== 'humano', 'el chat terminó en manos del equipo sin que lo pidiera');
       return f;
     } });
   E.push({ n: 'E23', v: '1.9.530 (control)', g: 'ficha', largo: true, vueltas: 2, props: { FICHA_PRESENTACION: 'no' },
@@ -890,6 +907,20 @@ function exH10Arrancar_(k) {
   Logger.log('BotHaiku10, parte ' + EXH10_LETRAS.charAt(k) + ': ' + ids.length + ' escenarios, cada uno ' + vb + ' vueltas con el modelo del bot y después ' + v + ' con Haiku (' + ids.join(', ') + '). Correla un día por parte: todas juntas pasan los 90 minutos diarios.');
   exCharlasArrancar_('ambos', v, ids, true, EXH10_HOJA, vb);
 }
+/** 1.9.572: corre solo los escenarios de EXAMEN_LISTA (por ejemplo EX-BA1,EX-BU1,EX-RV2,E22), con el bot y después con Haiku (H10_VUELTAS_BOT y H10_VUELTAS),
+ *  y reemplaza solo sus filas en Examen_bothaiku10: las de las partes ya corridas quedan. Sirve para volver a correr lo que falló sin repetir la parte entera.
+ *  Acepta los ids de las charlas (E22), los de Examen.gs con su prefijo (EX-BA1) y NUEVOS o VIEJOS (solo las charlas E). Sin ningún id que valga, no corre nada. */
+function examenBotHaiku10Lista() {
+  const v = exH10Vueltas_(), vb = exH10VueltasBot_(), todos = exChTodos_().map(function (e) { return e.n; }), up = function (x) { return String(x).toUpperCase(); };
+  const pedidos = String(prop_('EXAMEN_LISTA') || '').split(/[,;\s]+/).map(function (x) { return up(x.trim()); }).filter(String);
+  const deE = exChIds_(pedidos.filter(function (x) { return x === 'NUEVOS' || x === 'VIEJOS'; }), exChEscenarios_().map(function (e) { return up(e.n); }));
+  const ids = todos.filter(function (n) { return pedidos.indexOf(up(n)) >= 0 || deE.indexOf(up(n)) >= 0; });
+  if (!ids.length) { Logger.log('EXAMEN_LISTA (' + (pedidos.join(',') || 'vacía') + ') no tiene ningún id de BotHaiku10: no se corre nada. Ejemplos: E22, EX-BA1, NUEVOS.'); return; }
+  const no = pedidos.filter(function (x) { return x !== 'NUEVOS' && x !== 'VIEJOS' && !todos.some(function (n) { return up(n) === x; }); });
+  exH10QuitarFilas_(ids);
+  Logger.log('BotHaiku10, lista: ' + ids.length + ' escenarios, cada uno ' + vb + ' vueltas con el modelo del bot y después ' + v + ' con Haiku (' + ids.join(', ') + ').' + (no.length ? ' No existen: ' + no.join(', ') + '.' : ''));
+  exCharlasArrancar_('ambos', v, ids, true, EXH10_HOJA, vb);
+}
 /** Saca de la hoja de Haiku 10 las filas de esos escenarios (si esa parte ya se había corrido), sin tocar las de las otras partes. */
 function exH10QuitarFilas_(ids) {
   const sh = ss_().getSheetByName(EXH10_HOJA);
@@ -989,6 +1020,10 @@ function exChEscenariosX_() {
         const id = Object.assign({}, e.id || {}), datos = { identificacion: id }; if (e.t) datos[e.t] = Object.assign({}, e.td || {}); if (e.junto && e.t) { datos._junto = {}; datos._junto[e.t] = 'pedido'; }
         const m = e.m || [], pn = String(id.nombre_apellido || '').trim().split(/\s+/), ini = { tramite: e.t || '', nota: e.nota || '', turnos: e.turnos == null ? 3 : e.turnos, datos: datos, hist: m.slice(0, -1), padron: [], fichas: [] };
         // el padrón en memoria trae a la persona del escenario (APELLIDO NOMBRE), para que el número de afiliado se verifique como en un chat real
+        // 1.9.572: el afiliado del escenario queda como en un chat real después de validarlo (12 números y el parentesco aparte) y, salvo en_padron = no, en el padrón:
+        // con "178417841784/01" guardado tal cual y nadie en el padrón, si Haiku repetía el número salía "no figura en nuestro padrón" (EX-U8, 2 de 13)
+        if (/^\d{14}$/.test(String(id.nro_afiliado || '').replace(/\D/g, ''))) { const D14 = String(id.nro_afiliado).replace(/\D/g, ''); id.nro_afiliado = D14.slice(0, 12); if (!id.par) id.par = D14.slice(12); }
+        if (id.nro_afiliado && !id.en_padron && pn.length >= 2) id.en_padron = 'si';
         if (id.nro_afiliado && pn.length >= 2 && String(id.en_padron || '') === 'si') ini.padron.push([String(id.nro_afiliado).replace(/\D/g, '').slice(0, 12), id.par || '00', sinAcento(pn.slice(1).concat(pn[0]).join(' ')).toUpperCase(), 'DNI', '04555111', id.fecha_nacimiento || '', 1]);
         return ini;
       },
@@ -1084,7 +1119,10 @@ function exCharlasLote() {
       catch (err) { fallas = ['error: ' + short_(String(err && err.stack ? err.stack : err), 300)]; }
       const R = res || { msgs: 0, sal: [], errs: [], mails: [], chat: {}, usd: 0, redes: [], modelos: [], prod: {} };
       const salvo = !R.redes.length ? 'IA sola' : R.redes.map(function (x) { return EXCH_REDES[x]; }).join(' + ');
-      sh.appendRow([j.e.n, j.r, j.m || st.mod, R.usd > 0 || R.msgs || R.reac || R.mails.length ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), R.msgs, short_(R.sal.map(function (x) { return x.x; }).join(' || '), 900), R.redes.join(','),
+      // 1.9.572: en una fila ERROR API, qué pasó de verdad (el texto de la API, la IA apagada por un tope, o que nunca se llamó), adelante de lo que marcó el chk
+      const errApi = R.usd > 0 || R.msgs || R.reac || R.mails.length ? false : true;
+      if (errApi) fallas = [exChErrorApi_(R)].concat(fallas);
+      sh.appendRow([j.e.n, j.r, j.m || st.mod, errApi ? 'ERROR API' : (fallas.length ? 'NO' : 'SÍ'), fallas.join(' | '), R.msgs, short_(R.sal.map(function (x) { return x.x; }).join(' || '), 900), R.redes.join(','),
         short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')) + ' pendientes=' + (R.chat.pend || '') + ' recetaPedida=' + ((((R.chat.datos || {})._receta_pedida || {}).items || []).length) + ' lista=' + (function () { const st = (R.chat.datos || {})._receta || {}; return [].concat(st.lista || [], st.actual ? [st.actual] : [], st.cola || []).map(function (x) { return (x.droga || '?') + ' ' + (x.mg || ''); }).join(' / '); })() + (R.medida ? ' medida=' + R.medida : ''), 500), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10,
         Object.keys(R.mods || {}).map(function (k) { return k + ' x' + R.mods[k]; }).join(', ') || '(sin llamadas)', Object.keys(R.prod || {}).map(function (k) { return k + ' x' + R.prod[k]; }).join(', ')]);
       p.setProperty('EX4_ESTADO', JSON.stringify(st));

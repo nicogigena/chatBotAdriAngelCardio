@@ -53,6 +53,9 @@ function exId_(extra) {
   Object.keys(extra || {}).forEach(function (k) { if (extra[k] === null) delete base[k]; else base[k] = extra[k]; });
   return base;
 }
+// 1.9.572: que el bot no vuelva a INVITAR a contar todo junto ("puede contarme todo junto en un solo mensaje"). Antes era /un solo mensaje|todo junto/ y
+// "Muchas gracias por contarme todo junto" (agradece, no invita) contaba como falla (BotHaiku10, EX-RT2)
+const EX_INVITA_JUNTO_RE = /\bun solo mensaje\b|\b(?:puede|pueden|podr[ií]a|cu[eé]nte(?:me)?|d[ií]game|escr[ií]bame|m[aá]nde(?:me)?)\s+(?:\w+\s+){0,3}todo junto|todo junto(?:,)? (?:en|por|escrito|con)\b/i;
 const EX_PV_HASTA_VACUNAS = { sexo: 'Femenino', peso: '68', altura: '1,60', estado_civil: 'viuda', escolaridad: 'Secundario', direccion: 'Moldes 2300 3A', referente: 'Laura, hija', referente_tel: '1155559999',
   patologicos: 'presión alta', quirurgicos: 'vesícula', alergias: 'ninguna', medicacion: 'Tomo y tengo recetas', fam_cardiovascular: 'Si', fam_diabetes: 'No', fam_cancer: 'No', fam_demencia: 'No recuerdo' };
 
@@ -244,13 +247,13 @@ function exEscenarios_() {
     /* ===== junto: el pedido de insumos contado de una vez (texto o audio) ===== */
     { n: 'BJ1', g: 'junto_insumos', d: 'cuenta casi todo en un mensaje (falta crónico o transitorio): lo pregunta y no repite el pedido', t: 'insumos', id: ID, td: { tipo_insumo: 'pañales' }, junto: true, turnos: 1,
       m: [['a', TXT.junto_insumos], ['u', 'Elastizado grande, peso 95 kg necesito que lo envien a virrey arredondo 2462, uso 3 por día, no tengo intolerancias, soy independiente y vivo solo en domicilio']],
-      e: { tramite: ['', 'insumos'], datos: { descripcion: /elastiz/i, peso: /95/, domicilio_entrega: /virrey/i, incontinencia: /3/, intolerancia: /no|ning/i, autonomia: /independiente/i, vive_en: /solo/i }, sinDatos: ['situacion'], resp: [/cr[oó]nico|transitorio|tiempo/i], respNo: [/un solo mensaje|todo junto/i] } },
+      e: { tramite: ['', 'insumos'], datos: { descripcion: /elastiz/i, peso: /95/, domicilio_entrega: /virrey/i, incontinencia: /3/, intolerancia: /no|ning/i, autonomia: /independiente/i, vive_en: /solo/i }, sinDatos: ['situacion'], resp: [/cr[oó]nico|transitorio|tiempo/i], respNo: [EX_INVITA_JUNTO_RE] } },
     { n: 'BJ2', g: 'junto_insumos', d: 'audio transcripto: dirección y números en palabras', t: 'insumos', id: ID, td: { tipo_insumo: 'pañales' }, junto: true, turnos: 1,
       m: [['a', TXT.junto_insumos], ['u', 'eh mire necesito los pañales tipo recto extra grande peso unos ochenta kilos vivo en Cabildo mil doscientos treinta y cuatro segundo B y uso como cuatro por día y es crónico siempre los uso']],
-      e: { tramite: ['', 'insumos'], datos: { descripcion: /recto/i, peso: /80/, domicilio_entrega: /cabildo/i, incontinencia: /4|cuatro/i, situacion: /cr[oó]nico/i }, sinDatos: ['intolerancia', 'autonomia'], respNo: [/un solo mensaje|todo junto/i] } },
+      e: { tramite: ['', 'insumos'], datos: { descripcion: /recto/i, peso: /80/, domicilio_entrega: /cabildo/i, incontinencia: /4|cuatro/i, situacion: /cr[oó]nico/i }, sinDatos: ['intolerancia', 'autonomia'], respNo: [EX_INVITA_JUNTO_RE] } },
     { n: 'BJ3', g: 'junto_insumos', d: 'contesta solo una cosa: sigue de a una, sin repetir el pedido', t: 'insumos', id: ID, td: { tipo_insumo: 'pañales' }, junto: true, turnos: 1,
       m: [['a', TXT.junto_insumos], ['u', 'Pañal elastizado talle grande']],
-      e: { tramite: ['', 'insumos'], datos: { descripcion: /elastiz/i }, sinDatos: ['peso', 'situacion', 'domicilio_entrega'], respNo: [/un solo mensaje|todo junto/i] } },
+      e: { tramite: ['', 'insumos'], datos: { descripcion: /elastiz/i }, sinDatos: ['peso', 'situacion', 'domicilio_entrega'], respNo: [EX_INVITA_JUNTO_RE] } },
 
     /* ===== real: respuestas armadas con fichas reales del consultorio (lo esperado es lo que figura en la planilla) ===== */
     { n: 'RV1', g: 'real_vacunas', d: 'fila 1: gripe, neumonía y covid sí; herpes y doble ni idea', t: 'primera_vez', id: ID, td: EX_PV_HASTA_VACUNAS,
@@ -307,16 +310,16 @@ function exEscenarios_() {
       m: [['a', EX_Q_JUNTO_FICHA], ['u', 'Vacunas: gripe, neumococo y covid sí, herpes y doble no me acuerdo. Fumé pero dejé. Tomo alcohol ocasionalmente. Hago gimnasio intenso. Verdura y fruta tres o cuatro veces por semana; carne, pescado y legumbres una vez por semana; aceite de oliva una vez por semana y sal poca. Me manejo sola en todo.']],
       e: { datos: { vac_antigripal: /^s/i, vac_neumococo: /^s/i, vac_covid: /^s/i, vac_herpes: /recuerd/i, vac_doble_adulto: /recuerd/i, tabaquismo: /ex/i, alcohol: /ocasional/i, actividad_fisica: /intensa/i,
         alim_verdura: /3/, alim_fruta: /3/, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /1 vez/i, alim_aceites_saludables: /1 vez/i, alim_sal: /bajo/i,
-        puede_dinero: /^s/i, puede_telefono_uso: /^s/i, puede_compras: /^s/i, puede_medicacion_sola: /^s/i, puede_transporte: /^s/i, puede_cocina: /^s/i }, sinDatos: ['alim_semillas'], respNo: [/un solo mensaje|todo junto/i] } },
+        puede_dinero: /^s/i, puede_telefono_uso: /^s/i, puede_compras: /^s/i, puede_medicacion_sola: /^s/i, puede_transporte: /^s/i, puede_cocina: /^s/i }, sinDatos: ['alim_semillas'], respNo: [EX_INVITA_JUNTO_RE] } },
     { n: 'RT2', g: 'real_todo_junto', d: 'fila 12 como audio transcripto', t: 'primera_vez', id: ID, td: EX_PV_HASTA_VACUNAS, junto: true, turnos: 1,
       m: [['a', EX_Q_JUNTO_FICHA], ['u', 'bueno a ver vacunas tengo la de la gripe y la del covid las otras no ninguna nunca fumé alcohol alguna copita en un cumpleaños camino un poquito no mucho verdura y fruta como tres o cuatro veces por semana la carne y el pescado una vez por semana las legumbres tres veces semillas no como nunca el aceite de oliva tres veces y sal le pongo bastante y todo lo hago sola la plata el teléfono las compras los remedios viajo y cocino']],
       e: { datos: { vac_antigripal: /^s/i, vac_neumococo: /^no$/i, vac_covid: /^s/i, vac_herpes: /^no$/i, vac_doble_adulto: /^no$/i, tabaquismo: /nunca/i, alcohol: /ocasional/i, actividad_fisica: /leve/i,
         alim_verdura: /3/, alim_fruta: /3/, alim_carne_roja: /1 vez/i, alim_pescado: /1 vez/i, alim_legumbres: /3/, alim_semillas: /nunca/i, alim_aceites_saludables: /3/, alim_sal: /elevado/i,
-        puede_dinero: /^s/i, puede_telefono_uso: /^s/i, puede_compras: /^s/i, puede_medicacion_sola: /^s/i, puede_transporte: /^s/i, puede_cocina: /^s/i }, respNo: [/un solo mensaje|todo junto/i] } },
+        puede_dinero: /^s/i, puede_telefono_uso: /^s/i, puede_compras: /^s/i, puede_medicacion_sola: /^s/i, puede_transporte: /^s/i, puede_cocina: /^s/i }, respNo: [EX_INVITA_JUNTO_RE] } },
     { n: 'RT3', g: 'real_todo_junto', d: 'fila 14 a medias: no habla de comida, tiene que preguntarla', t: 'primera_vez', id: ID, td: EX_PV_HASTA_VACUNAS, junto: true, turnos: 1,
       m: [['a', EX_Q_JUNTO_FICHA], ['u', 'Tengo la del covid nada más. No fumo, tomo vino a veces y no hago ejercicio. Me manejo sola salvo para viajar.']],
       e: { datos: { vac_covid: /^s/i, vac_antigripal: /^no$|recuerd/i, vac_herpes: /^no$|recuerd/i, alcohol: /ocasional/i, actividad_fisica: /sedentari/i, puede_transporte: /^no/i, puede_dinero: /^s/i, puede_cocina: /^s/i },
-        sinDatos: ['alim_verdura', 'alim_fruta', 'alim_sal'], resp: [/aliment|verdura|fruta|come|fum/i], respNo: [/un solo mensaje|todo junto/i] } }, // "no fumo" no dice si fumó antes: puede anotarlo o preguntar si fumó alguna vez
+        sinDatos: ['alim_verdura', 'alim_fruta', 'alim_sal'], resp: [/aliment|verdura|fruta|come|fum/i], respNo: [EX_INVITA_JUNTO_RE] } }, // "no fumo" no dice si fumó antes: puede anotarlo o preguntar si fumó alguna vez
 
     /* ===== recientes: errores vistos en las pruebas de noviembre (lo que se corrigió en el prompt; los frenos por código no se prueban acá) ===== */
     { n: 'RC1', g: 'recientes', d: 'derivación por un síntoma: no es urgencia, no pregunta síntomas ni nombra a Pablo', t: '', id: ID,
