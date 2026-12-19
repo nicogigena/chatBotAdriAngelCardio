@@ -130,6 +130,7 @@ const REDES_LISTA = [
   ['receta_no_dijo', 'rcSeguirCorto_'],
   ['receta_no_remedio', 'rcSacarNoRemedio_, recetaChatInicio_'],
   ['receta_nombre_corregido', 'medResolver_ (Medicamentos.gs)'],
+  ['receta_numero_por_dia', 'recetaChatPaso_'],
   ['receta_otra_no_la_misma', 'recetaChatPaso_'],
   ['receta_otro_en_confirma', 'recetaChatPaso_'],
   ['receta_para_mes', 'recetaChatPaso_'],

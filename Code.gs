@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.558';
+const BOT_VERSION = '1.9.559';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -6376,7 +6376,7 @@ function rcNo_(t) { return /^\s*(no\b|no,|corregir|est[aá] mal)/i.test(String(t
 function rcIA_(c, modo, texto, base) {
   const props = { droga: { type: 'string' }, generico: { type: 'string' }, nombre_real: { type: 'string' }, ej_mg: { type: 'string' }, formas: { type: 'array', items: { type: 'string' } }, mg: { type: 'string' }, forma: { type: 'string' }, x_caja: { type: 'string' }, por_dia: { type: 'string' }, cajas: { type: 'string' } };
   const herr = { name: 'remedios', description: 'Remedios.', input_schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: props } }, termino: { type: 'boolean' }, otra_cosa: { type: 'boolean' } }, required: ['items'] } };
-  if (modo === 'corto') { props.indico = { type: 'string' }; herr.input_schema.properties.dias = { type: 'string' }; herr.input_schema.properties.pregunta = { type: 'string' }; herr.input_schema.required = ['items', 'pregunta']; } // pregunta (1.9.508): lo que preguntó además de contestar
+  if (modo === 'corto') { props.indico = { type: 'string' }; herr.input_schema.properties.dias = { type: 'string' }; herr.input_schema.properties.pregunta = { type: 'string', description: 'Solo si el paciente hace una pregunta de verdad, además de contestar. Vacío casi siempre: un número, un "no sé" o algo que cuenta no es una pregunta.' }; herr.input_schema.required = ['items', 'pregunta']; } // pregunta (1.9.508): lo que preguntó además de contestar
   if (modo === 'lista') herr.input_schema.properties.duda = { type: 'string' };
   // Los que nombró y quedaron afuera (los tomaba antes, ya tiene la receta, los compra, no los pide): el resumen se lo dice en una línea y Natalia los ve en el mail (1.9.458).
   // Obligatorio en el esquema: Haiku omite los campos opcionales
@@ -6641,12 +6641,15 @@ function rcFotoRepite_() { return !/^no/i.test(prop_('RECETA_FOTO_REPITE')); }
 const RC_FORMA_RE = /pastill|compr|c[aá]psul|gota|jarabe|suspensi|inhal|aerosol|puff|spray|crema|pomada|gel\b|parche|inyec|ampoll|tablet|gragea|sobre/i;
 const RC_BOTONES_REPETIR = [{ id: 'rc_rep_si', title: 'Sí, la misma' }, { id: 'rc_rep_no', title: 'Hubo cambios' }];
 const RC_QUE_CAMBIO = '¿Qué cambió? Puede ser un remedio nuevo, uno que dejó de tomar o una dosis distinta. Si es un remedio nuevo, mándeme la foto de la caja.';
+/** El mensaje pregunta algo: signo de pregunta o una palabra interrogativa al empezar una frase (1.9.559). "que" sin tilde no cuenta: suele ser
+ *  un relativo ("una por día, que la tomo a la noche"). */
+const RC_PREGUNTA_RE = /\?|(?:^|[.!,;\n]\s*)(?:y\s+)?(?:qué|c[oó]mo|cu[aá]ndo|d[oó]nde|cu[aá]nt[oa]s?|por\s*qu[eé]|para\s+qu[eé]|se\s+puede|puedo|hay\s+que|tengo\s+que|me\s+(?:podr[ií]a|puede)|ser[aá])(?![a-záéíóúñ])/i;
 const RC_SIS_CORTO = 'Ayudás a armar un pedido de recetas. Te paso los remedios del pedido (JSON, en orden: el primero es el 1) y la respuesta del paciente a lo que faltaba de cada uno. ' +
   'Devolvé en items TODOS los remedios de la lista, en el mismo orden y con los mismos campos, completando con lo que dijo: por_dia (cuántas toma o usa por día, en sus palabras), ' +
   'indico (quién se lo indicó: "Dra. Angel" si dice la doctora, la Dra., Angel, ella o ustedes; "médico de cabecera anterior" si dice su médico de cabecera de antes; si nombra otro médico o una especialidad, ese nombre o especialidad, por ejemplo "cardiólogo"), ' +
   'mg, forma, x_caja (cuántas trae cada caja, o los ml del envase) y cajas (cuántas cajas, frascos, goteros, pomos o ampollas usa por mes, solo el número: "2 goteros por mes" o "2 frascos" es cajas=2). Si dice "todos", "los dos", "cada uno" o "los demás", aplicalo a los que correspondan. ' +
   'Si habla de "el primero", "el 2" o "el último", es por el orden de la lista. Si nombra un remedio que no está en la lista, agregalo al final, salvo que el nombre se parezca a uno de la lista (un audio mal transcripto: "Lafax" es Elafax, "de Lipifen" puede llegar como "Delipidfen"): ese es el de la lista. Si dice que uno no lo necesita o ya no lo toma, no lo incluyas. ' +
-  'Si algo se usa cada varios meses o semanas (por ejemplo "una aplicación cada 6 meses"), poné cajas="1": no es por mes. No inventes datos: lo que no dijo queda como estaba. dias: para cuántos días le quedan remedios, en sus palabras, solo si lo dice. otra_cosa=true SOLO si el mensaje no contesta nada de esto (una pregunta, otro tema). Si contesta algo y además pregunta o cuenta otra cosa, anotá lo que contesta con otra_cosa=false y poné esa pregunta, en pocas palabras, en pregunta; si no pregunta nada, pregunta vacío. ' +
+  'Si algo se usa cada varios meses o semanas (por ejemplo "una aplicación cada 6 meses"), poné cajas="1": no es por mes. No inventes datos: lo que no dijo queda como estaba. dias: para cuántos días le quedan remedios, en sus palabras, solo si lo dice. otra_cosa=true SOLO si el mensaje no contesta nada de esto (una pregunta, otro tema). Si contesta algo y además hace una pregunta de verdad (con signo de pregunta o con qué, cómo, cuándo, dónde, cuánto, por qué, se puede…), anotá lo que contesta con otra_cosa=false y poné esa pregunta, en pocas palabras, en pregunta. Si no pregunta nada, pregunta va vacío: un número solo ("2"), un "no sé", "la de siempre" o algo que cuenta no son preguntas. ' +
   'EJEMPLOS (no los copies, son para ver cómo se reparte): ' +
   '1) Remedios: Losartán, Atorvastatina, Levotiroxina. "el 1 y el 2 uno por día, de la Dra.; el 3 dos por día, del cardiólogo. Me quedan 10 días" → Losartán por_dia="uno por día" indico="Dra. Angel"; Atorvastatina por_dia="uno por día" indico="Dra. Angel"; Levotiroxina por_dia="dos por día" indico="cardiólogo"; dias="10 días". ' +
   '2) Remedios: Colpotrophine, Coroval, Deblax. "De todos 1 caja y frasco o pomo por mes" → los tres con cajas="1" y nada más (no inventes por_dia). ' +
@@ -7789,6 +7792,15 @@ function recetaChatPaso_(ctx, texto, foto) {
       r = rcIA_(c, 'corto', texto, st.cola);
       if (!r.otra_cosa && !Array.isArray(r.items)) { logError_(c.wa_id, 'receta_ia_falla', short_(texto, 100), 'Falló la lectura de la respuesta: se repregunta'); rcSeguir_(ctx, st, 'Perdón, no le entendí bien.', true, 'respuesta no entendida'); return true; }
     }
+    // 1.9.559 (examen de recetas J1, 1 de 5): a "cuántas toma por día y quién se lo indicó" contestó solo "2" y el lector no devolvió por_dia: el bloque
+    // salía entero otra vez. Con un solo remedio en la cola y por día como único número pendiente, el número va ahí. Con dos remedios no se adivina.
+    try {
+      const itN = (st.cola || []).length === 1 ? st.cola[0] : null, fN = itN ? rcFaltasCorto_(itN) : [];
+      if (itN && /^\s*\d+(?:[.,]\d+)?\s*$/.test(String(texto || '')) && fN.indexOf('por_dia') >= 0 && !fN.some(function (k) { return k === 'mg' || k === 'x_caja' || k === 'cajas'; }) &&
+          !(Array.isArray(r.items) && r.items.some(function (x) { return String((x || {}).por_dia || '').trim(); }))) {
+        r.otra_cosa = false; r.items = [{ droga: itN.droga, por_dia: String(texto).trim() }]; logError_(c.wa_id, 'receta_numero_por_dia', rcNom_(itN), short_(texto, 40));
+      }
+    } catch (e) { console.error('numero por dia: ' + e); }
     if (r.otra_cosa || !Array.isArray(r.items) || !r.items.length) {
       // El lector dijo "no contesta nada" pero el mensaje nombra remedios (1.9.449). Caso real: con la lista mal armada, escribió "Los remedios son:
       // Daflon: un comprimido diario / Ampliar 40: un comprimido diario", el lector lo tomó como otro tema, la charla le contestó "Anoto Daflon y
@@ -7822,7 +7834,9 @@ function recetaChatPaso_(ctx, texto, foto) {
     // 1.9.508: contestó el bloque y además preguntó otra cosa (caso real, 16/12: "tomo uno por día, me lo cambió la Dra. Angel… ¿cómo hago
     // para que PAMI me dé el 100%?"). Antes todo el audio contaba como "otra cosa": no se anotaba nada y el bloque salía otra vez. Ahora se anota lo
     // contestado y la pregunta va como nota a Natalia, que es quien la puede contestar.
-    const pqC = String(r.pregunta || '').trim();
+    // 1.9.559 (examen de recetas J1 4 de 5, J6 2 de 5): con "pregunta" obligatorio en el esquema, Haiku lo llenaba aunque el paciente no preguntara
+    // nada ("2", "no sé los mg, la de siempre") y salía "Lo que me preguntó se lo paso a Natalia". Ahora vale solo si el mensaje pregunta algo.
+    const pqC = RC_PREGUNTA_RE.test(String(texto || '')) ? String(r.pregunta || '').trim() : '';
     let preC = preForma || '';
     if (pqC && nF() < antesF) { st.notas = (st.notas || []).concat(['Preguntó: ' + short_(pqC, 180)]).slice(-5); preC = (preC ? preC + ' ' : '') + txt_('receta_pregunta_nota'); logError_(c.wa_id, 'receta_pregunta_nota', short_(pqC, 150), short_(texto, 150)); }
     rcSeguir_(ctx, st, preC, nF() < antesF ? 'avance' : false);
