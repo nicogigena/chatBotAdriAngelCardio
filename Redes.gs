@@ -160,6 +160,7 @@ const REDES_LISTA = [
   ['turno_confirmar', 'turnoYaHecho_'],
   ['turno_de_otro', 'avisoTurnoEnCurso_'],
   ['turno_encolado_codigo', 'turnoSinCola_'],
+  ['turno_por_atendido', 'turnoPorAtendido_'],
   ['turno_sin_saber', 'pasoIA_'],
   ['turno_ya_hecho', 'turnoYaHecho_'],
   ['turno_ya_tiene', 'avisoTurnoEnCurso_'],

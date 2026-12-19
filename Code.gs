@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.540';
+const BOT_VERSION = '1.9.541';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3528,6 +3528,9 @@ function turnoDicho_(c, msgs) {
       const rs = ms.slice(iA + 1).map(function (m) { return typeof m.content === 'string' ? norm_(m.content) : ''; }).filter(function (x) { return x && x.split(' ').length <= 8; });
       if (rs.some(function (x) { return /^(no\b|nunca|(seria|es) (la )?primera|la primera|primera)/.test(x); })) { id.atendido_dra = 'no (' + hoy + ')'; cambio = true; logError_(c.wa_id, 'atendido_codigo', 'no', short_(rs.join(' / '), 80)); }
       else if (rs.some(function (x) { return /^(si\b|ya (me|se) atendi|ya la vi|ya fui)/.test(x); })) { id.atendido_dra = 'si (' + hoy + ')'; cambio = true; logError_(c.wa_id, 'atendido_codigo', 'si', short_(rs.join(' / '), 80)); }
+      // 1.9.540 (examen C1 y C2, 10 de 10 con Haiku y 5 de 5 con el modelo del bot): Haiku entiende ("su consulta es de control") pero no pone el
+      // trámite. Si la pregunta era la del turno, queda marcado cuál corresponde y turnoPorAtendido_ lo usa si la IA lo deja vacío.
+      if (cambio && /\bturno\b/.test(aB)) c._turnoPorAtendido = /^s/.test(id.atendido_dra) ? 'control' : 'primera_vez';
     }
   }
   // Fuera del padrón pero dice que ya eligió a la Dra. como médica de cabecera (1.9.524, Nico 18/12): PAMI tarda en actualizar el padrón. No se
@@ -4140,6 +4143,7 @@ function pasoIA_(ctx) {
   try { turnoSinCola_(c, d, cat, r, msgs); } catch (e) { console.error('turno sin cola: ' + e); }
   try { instruccionMantiene_(c, d, cat, r, msgs); } catch (e) { console.error('instrucción mantiene: ' + e); } // 1.9.538 (A74)
   try { colaPedidos_(c, d, cat, r); } catch (e) { console.error('cola de pedidos: ' + e); }
+  try { turnoPorAtendido_(c, d, cat, r); } catch (e) { console.error('turno por atendido: ' + e); } // 1.9.540
   try { pedidoDeCola_(c, d, cat, r); } catch (e) { console.error('pedido de la cola: ' + e); }
   // Cambio de trámite: el anterior queda guardado como pendiente si quedó a medias
   const nuevoT = String(r.tramite || '').trim();
@@ -4850,6 +4854,16 @@ function sinGeneroNombre_(texto, d) {
     if (noms.some(function (m) { return m.toLowerCase() === otro.toLowerCase(); })) return; // los dos nombres están (Mario y María)
     t = t.replace(new RegExp('(^|[^A-Za-zÁÉÍÓÚÑáéíóúñ])' + otro + '(?=$|[^A-Za-zÁÉÍÓÚÑáéíóúñ])', 'g'), '$1' + cap);
   });
+  // 1.9.540 (examen Q2): escribe la hija, dice el nombre de la mamá y la IA saluda "Gracias, Evelia" a la hija. Con un familiar o cuidador, el
+  // nombre del paciente no va como saludo: queda el de quien escribe si se sabe, o ninguno.
+  const qe = String(id.quien_escribe || '');
+  if (qe && !/^paciente/i.test(qe)) {
+    const pac = String(id.nombre_apellido || '').trim().split(/\s+/)[0] || '';
+    const esc0 = (qe.split(':')[1] || '').trim().split(/[\s,]+/)[0] || '';
+    if (pac.length >= 3 && norm_(pac) !== norm_(esc0)) {
+      t = t.replace(new RegExp('^(\\s*(?:muchas gracias|gracias|bien|perfecto|listo|muy bien|entendido))[,!.]?\\s+' + pac + '(?=[,.!:;]|\\s|$)[,.!]?', 'i'), function (m, a) { return a + (esc0 && esc0.length >= 3 ? ', ' + esc0.charAt(0).toUpperCase() + esc0.slice(1).toLowerCase() + '.' : '.'); });
+    }
+  }
   return t.replace(/\b(ayudar|atender|avisar|llamar|contactar|acompañar|orientar|asesorar)(l[oa])\b/gi, function (m, v) { return v + 'le'; });
 }
 function sinDisculpaSinMotivo_(texto, ult, anoto) {
@@ -8248,6 +8262,21 @@ function turnoSinCola_(c, d, cat, r, msgs) {
  *  primera_vez en la cola, el chat siguió en identificación y preguntó la fecha y el peso igual; el peso se descartaba (sin trámite) y la ficha nunca
  *  se creó en la hoja. Con el afiliado ya dado, arranca el primero de la cola; un turno, solo si ya se sabe si se atendió (y según eso, control o
  *  primera vez). Registro pedido_de_cola. */
+/** 1.9.540: contestó si ya se atendió a la pregunta del turno y la IA no puso el trámite (o lo metió dentro de datos): se pone el que marcó turnoDicho_.
+ *  Sin esto, lo que contesta después (el motivo, la modalidad) no tiene dónde guardarse y el turno no le llega a Pablo. Registro turno_por_atendido. */
+function turnoPorAtendido_(c, d, cat, r) {
+  const t = c._turnoPorAtendido;
+  if (!t || !cat[t] || r.derivar) return false;
+  const enDatos = r.datos && typeof r.datos.tramite === 'string' ? String(r.datos.tramite).trim() : '';
+  if (r.datos) delete r.datos.tramite;
+  if (String(r.tramite || '').trim()) return false;
+  if (c.tramite && c.tramite !== ID_TRAMITE && !esTurno_(c.tramite)) return false; // con otro pedido en curso, el turno queda para la cola
+  r.tramite = t;
+  const pend = pendientesList_(c).filter(function (x) { return !esTurno_(x); });
+  c.pendientes = pend.length ? JSON.stringify(pend) : '';
+  logError_(c.wa_id, 'turno_por_atendido', t, enDatos ? 'la IA lo puso dentro de datos' : 'la IA dejó el trámite vacío');
+  return true;
+}
 function pedidoDeCola_(c, d, cat, r) {
   if (String(r.tramite || '').trim() || r.derivar || r.listo || (c.tramite && c.tramite !== ID_TRAMITE)) return false;
   const id = d[ID_TRAMITE] || {};

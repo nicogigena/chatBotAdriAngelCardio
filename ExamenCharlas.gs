@@ -27,7 +27,7 @@
  * Los guiones son una primera versión: los mensajes del paciente están escritos para provocar cada caso, pero no se probaron con la IA real. Si un escenario
  * falla por cómo está armado el guion y no por el bot, se corrige el guion (como pasó con los correctores de los otros exámenes).
  *
- * Escenarios: 65. E1 a E21 (con E4b y E4c, 1.9.438 a 1.9.462) y E22 a E63 (1.9.469 a 1.9.539, casos reales del 9/12 al 18/12). Cada uno tiene su comentario con el caso
+ * Escenarios: 67. E1 a E21 (con E4b y E4c, 1.9.438 a 1.9.462), E22 a E63 (1.9.469 a 1.9.539, casos reales del 9/12 al 18/12) y E64 y E65 (1.9.541, Examen.gs C1 y C2). Cada uno tiene su comentario con el caso
  * real, la versión que cubre y la red que se espera que salte. Tres clases: de código (la respuesta sale de una red sin IA: salen siempre igual), de IA (el guion
  * provoca el caso y se mira si lo resuelve la IA sola o una red) y largos (E22 y E23: la ficha entera con y sin presentación, con un paciente simulado que contesta
  * solo, paso "auto", con tope de 30 respuestas y 215 segundos, 2 vueltas y arrancan solo si queda tiempo en el lote).
@@ -60,7 +60,7 @@ const EXCH_REDES = {
   receta_sin_turno: 'tres meses sin turno', receta_forma_inferida: 'forma inyectable inferida', receta_solo_estos: 'solo los nombrados', receta_ant_no_ofrecida: 'lista anterior no ofrecida', receta_otra_no_la_misma: 'era para otra receta',
   receta_gracias_listo: '"gracias" es el Listo', receta_cortesia_confirma: '"gracias" no es un remedio', receta_lista_otra_cosa: 'lista con un insumo', receta_sin_pedido: 'receta que no pidió', ome_es_receta: 'OME por un remedio',
   turno_ya_hecho: 'el turno ya lo tuvo', turno_confirmar: 'confirmar el turno de hoy', turno_encolado_codigo: 'turno encolado por código', turno_de_otro: 'turno con otra entidad', disponibilidad_codigo: 'disponibilidad por código',
-  estado_civil_codigo: 'estado civil por código', presencial_pregunta: 'presencial en pausa: pregunta', atendido_codigo: 'si se atendió por código', pedido_de_cola: 'pedido de la cola arranca',
+  estado_civil_codigo: 'estado civil por código', presencial_pregunta: 'presencial en pausa: pregunta', atendido_codigo: 'si se atendió por código', turno_por_atendido: 'turno puesto por código', pedido_de_cola: 'pedido de la cola arranca',
   ficha_postergada: 'ficha: la completo después', ficha_promesa_quitada: 'ficha: promesa quitada', ficha_ya_tiene: 'ficha: la Dra. ya tiene mi historia', fam_lo_unico: 'antecedentes: lo único que sé', sintomas_pedido: 'síntomas en el pedido', sintoma_anotado: 'síntoma anotado para la Dra.',
   motivo_codigo: 'motivo por código', par_inventado: 'parentesco inventado', pedido_previo: 'pedido dicho al confirmar el afiliado', afiliado_corregido: 'número corregido', capita_revisar: 'cápita a revisar', genero_corregido: 'nombre y trato corregidos',
   derivar_con_pregunta: 'derivó con una pregunta', empalme_quitado: 'una sola pregunta'
@@ -808,6 +808,17 @@ function exChEscenarios_() {
       req(f, n === 2, 'salieron ' + n + ' mails "Mandó algo más" (tienen que ser 2; la red no sale si la IA contesta con una pregunta)');
       req(f, r.chat.tramite === '' || r.chat.tramite === 'control', 'abrió otro trámite (' + r.chat.tramite + ')'); return f;
     } });
+  /* 1.9.541: el "Sí" o "No" a si ya se atendió, en un pedido de turno (Examen.gs C1 y C2: 10 de 10 con Haiku y 5 de 5 con el modelo del bot, la IA
+   * entiende pero deja el trámite vacío). Lo resuelve turnoPorAtendido_ (registro turno_por_atendido): se espera que salte. */
+  const PREG_ATENDIO = 'Bien, Pablo le va a asignar el turno. ¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?';
+  E.push({ n: 'E64', v: '1.9.541', g: 'turno', d: 'Pidió turno y contesta "Sí" a si ya se atendió: el trámite queda en control y sigue con lo que falta del control',
+    ini: function (cat) { return { tramite: '', datos: { identificacion: exChId_({ atendido_dra: '' }) }, previo: [PREG_ATENDIO] }; },
+    pasos: [{ u: 'Sí' }],
+    chk: function (r) { const f = []; req(f, r.chat.tramite === 'control', 'el trámite no quedó en control (tramite="' + r.chat.tramite + '")'); req(f, /^si/i.test(String((r.chat.datos.identificacion || {}).atendido_dra || '')), 'no quedó anotado que ya se atendió'); return f; } });
+  E.push({ n: 'E65', v: '1.9.541', g: 'turno', d: 'Pidió turno y contesta "No" a si ya se atendió: el trámite queda en primera vez',
+    ini: function (cat) { return { tramite: '', datos: { identificacion: exChId_({ atendido_dra: '' }) }, previo: [PREG_ATENDIO] }; },
+    pasos: [{ u: 'No' }],
+    chk: function (r) { const f = []; req(f, r.chat.tramite === 'primera_vez', 'el trámite no quedó en primera vez (tramite="' + r.chat.tramite + '")'); req(f, /^no/i.test(String((r.chat.datos.identificacion || {}).atendido_dra || '')), 'no quedó anotado que no se atendió'); return f; } });
   return E;
 }
 

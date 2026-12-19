@@ -40,7 +40,7 @@ const antes=nombres.map(n=>R(`${n}.toString()`));
 // 1) los escenarios: ids únicos, cada uno con guion, chequeo y estado inicial armado
 const esc=R('exChEscenarios_()'); const ids=esc.map(e=>e.n);
 eq(new Set(ids).size,ids.length,'ids únicos'); eq(ids.length>=19,true,'al menos los 19 pedidos ('+ids.length+')');
-eq(ids.length,65,'65 escenarios: E1 a E21 (con E4b y E4c) y E22 a E63 ('+ids.length+')');
+eq(ids.length,67,'67 escenarios: E1 a E21 (con E4b y E4c) y E22 a E65 ('+ids.length+')');
 eq(['E22','E23','E63'].every(n=>ids.indexOf(n)>=0),true,'los ids nuevos están');
 eq(esc.every(e=>e.pasos.length>=1&&typeof e.chk==='function'&&typeof e.ini==='function'&&e.d&&e.v),true,'cada uno con pasos, chequeo, estado inicial, descripción y versión');
 eq(R(`exChEscenarios_().every(function(e){ var i=e.ini(__CAT); return i && typeof i==='object'; })`),true,'todos los estados iniciales se arman');
@@ -129,7 +129,7 @@ eq(cmp&&/25 contra 40/.test(cmp[1]),true,'resumen: compara la ficha con y sin pr
 eq(fr.some(r=>/^E1$/.test(String(r[0]))&&r[1]==='1'&&String(r[2]).length===0)||fr.filter(r=>r[0]==='E1').length>=1,true,'E1 no aparece en la tabla de nuevos');
 // 13) EXAMEN_LISTA: ids sueltos, NUEVOS (E22 en adelante), VIEJOS y lo que no es de este examen
 const todosIds=R('exChEscenarios_().map(function(e){return e.n;})');
-eq(R(`exChIds_(['NUEVOS'],${JSON.stringify(todosIds)})`).length,42,'NUEVOS son E22 a E63 (42 escenarios)');
+eq(R(`exChIds_(['NUEVOS'],${JSON.stringify(todosIds)})`).length,44,'NUEVOS son E22 a E65 (44 escenarios)');
 eq(R(`exChIds_(['VIEJOS'],${JSON.stringify(todosIds)})`).length,23,'VIEJOS son los 23 de la primera versión (E1 a E21 con E4b y E4c)');
 eq(R(`exChIds_(['E22','NUEVOS','X4','E1'],${JSON.stringify(todosIds)})`).slice(0,2),['E22','E22'].slice(0,1).concat(['E23']),'sin repetir y en el orden pedido');
 eq(R(`exChIds_(['X4','P1'],${JSON.stringify(todosIds)})`),[],'ids de otro examen: ninguno (se corren todos)');
