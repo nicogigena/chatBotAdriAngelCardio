@@ -53,4 +53,21 @@ for (const listo of [true,false]) {
   eq(/^cerrado:/.test(r.chat.nota||''),false,'no se cierra (listo='+listo+')');
   eq(r.mails.length,0,'no sale ningún mail (listo='+listo+')');
 }
+// 1.9.552 (E47, 1 de 3 con la 1.9.548, la vuelta con una llamada a Sonnet de más): la IA marcó pregunta_campo = modalidad (ya cargada) y la red
+// "ya anotado" la rehacía con el modelo mayor, que pisaba turnos_pausa_antes. La segunda respuesta simulada trae otro texto: tiene que ganar la fija.
+R(`var __roles=[]; var __viejo=iaLlamar_; iaLlamar_=function(wa,mod,sis,herr,msgs,rol){ __roles.push(rol); return __viejo.apply(null,arguments); };`);
+const T2='Lamentablemente, hoy el turno presencial tarda más de un mes. Con eso Pablo le asigne el turno presencial. ¿Prefiere presencial o virtual?';
+for (const pc of ['modalidad','motivo_control']) {
+  R('__roles.length=0');
+  const r=R(`__resp.length=0; __resp.push({respuesta:${JSON.stringify(T)},listo:false,derivar:false,tramite:'control',pregunta_campo:'${pc}',datos:{modalidad:'Presencial'}}); for(var i=0;i<3;i++) __resp.push({respuesta:${JSON.stringify(T2)},listo:false,derivar:false,tramite:'control',datos:{}}); exChInstalar_(); var __r; try { __r=exChCorrer_(${esc},1,'bot'); } finally { exChRestaurar_(); } __r`);
+  const s=r.pasos[0].sal.map(x=>x.x).join(' | ');
+  eq(/^Para presencial no hay antes/.test(s),true,'gana turnos_pausa_antes con pregunta_campo='+pc+': '+s.slice(0,90));
+  eq(R('__roles.join(",")').indexOf('ya anotado'),-1,'no se llama a "ya anotado" ('+pc+')');
+  eq(r.pasos[0].errs.indexOf('pregunta_anotado'),-1,'sin registro pregunta_anotado ('+pc+')');
+}
+// camino feliz: sin respuesta fija, "ya anotado" sigue frenando la repregunta de un dato cargado
+R('__roles.length=0');
+const esc2=esc.replace("'Presencial. ¿Antes no hay?'","'Virtual'");
+const r3=R(`__resp.length=0; __resp.push({respuesta:'¿Cuál es el motivo del control?',listo:false,derivar:false,tramite:'control',pregunta_campo:'motivo_control',datos:{modalidad:'Virtual'}}); for(var i=0;i<3;i++) __resp.push({respuesta:'¿Qué días y en qué horario puede?',listo:false,derivar:false,tramite:'control',datos:{}}); exChInstalar_(); var __r; try { __r=exChCorrer_(${esc2},1,'bot'); } finally { exChRestaurar_(); } __r`);
+eq(r3.pasos[0].errs.indexOf('pregunta_anotado')>=0,true,'sin respuesta fija, la red de "ya anotado" sigue andando');
 console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;

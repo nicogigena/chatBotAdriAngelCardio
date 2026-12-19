@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.551';
+const BOT_VERSION = '1.9.552';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4229,7 +4229,7 @@ function pasoIA_(ctx) {
     if (presencialPreguntaAntes_(uP) && d._antesQ !== String(c.sesion_ts || 1)) {
       d._antesQ = String(c.sesion_ts || 1); c.datos = JSON.stringify(d); delete c._datos;
       logError_(c.wa_id, 'presencial_pregunta', c.tramite, short_(uP, 150));
-      r.respuesta = txt_('turnos_pausa_antes'); r.listo = false; // 1.9.548 (examen de charlas E47): con listo prendido, la red de "falta dato" volvía a llamar a la IA y su texto pisaba este
+      r.respuesta = txt_('turnos_pausa_antes'); r.listo = false; c._respFija = 'presencial_pregunta'; // 1.9.548 (examen de charlas E47): con listo prendido, la red de "falta dato" volvía a llamar a la IA y su texto pisaba este
     } else {
       turnoPresencialEspera_(ctx, c.tramite);
       return;
@@ -4279,6 +4279,9 @@ function pasoIA_(ctx) {
   }
   const pv = respuesta === txt_('afiliado_invalido') ? '' : preguntaVerif_(id);
   if (pv) { respuesta = txt_(pv); r.listo = false; r.derivar = false; r.pregunta_campo = ''; }
+  // 1.9.552 (examen de charlas E47, 1 de 3 con la 1.9.548): una respuesta fija del código (la pregunta de verificación, "¿Antes no hay?", el requisito de la
+  // ficha) no la rehace ninguna red de abajo. Antes "ya anotado" veía el pregunta_campo que había puesto la IA, la rehacía con Sonnet y pisaba turnos_pausa_antes.
+  const noTocar = function () { return !!pv || !!c._respFija; };
   let fichaSoporte = false;
   if (!pv) {
     const fv = fichaVincular_(c, id);
@@ -4438,7 +4441,7 @@ function pasoIA_(ctx) {
         const qDv = (frases_(aDv).filter(function (x) { return /\?\s*$/.test(x); }).pop() || '').trim();
         logError_(c.wa_id, 'ficha_promesa_quitada', 'derivar ' + String(datos_(c)._espera || ''), short_(String(r.respuesta || ''), 200));
         r.derivar = false; r.listo = false;
-        respuesta = yaReq && qDv ? 'Entiendo. ' + qDv : tReq; // el requisito una sola vez; después, la pregunta que quedó pendiente
+        respuesta = yaReq && qDv ? 'Entiendo. ' + qDv : tReq; c._respFija = 'ficha_requisito'; // el requisito una sola vez; después, la pregunta que quedó pendiente
       }
     }
   } catch (e) { console.error('ficha derivar: ' + e); }
@@ -4542,7 +4545,7 @@ function pasoIA_(ctx) {
     }
   } catch (e) { console.error('quien escribe: ' + e); }
   try { // la IA promete mandar el pedido con la ficha a medias (1.9.488): no sale nada hasta terminarla, se le dice la verdad
-    if (respuesta && !r.listo && !r.derivar && FICHA_PROMETE_RE.test(respuesta)) { const tPr = fichaRequisitoTxt_(c, cat, datos_(c)); if (tPr && !/\?/.test(respuesta)) { logError_(c.wa_id, 'ficha_promesa_quitada', String(datos_(c)._espera || ''), short_(respuesta, 200)); respuesta = tPr; } }
+    if (respuesta && !r.listo && !r.derivar && FICHA_PROMETE_RE.test(respuesta)) { const tPr = fichaRequisitoTxt_(c, cat, datos_(c)); if (tPr && !/\?/.test(respuesta)) { logError_(c.wa_id, 'ficha_promesa_quitada', String(datos_(c)._espera || ''), short_(respuesta, 200)); respuesta = tPr; c._respFija = 'ficha_requisito'; } }
   } catch (e) { console.error('ficha promesa: ' + e); }
   try { const sv = respuesta ? sinDisculpaVacia_(respuesta, c.ultimo_in_ts ? (Date.now() - Number(c.ultimo_in_ts)) / 1000 : null) : respuesta; if (sv !== respuesta) { logError_(c.wa_id, 'disculpa_quitada', 'vacia', short_(respuesta, 200)); respuesta = sv; } } catch (e) { console.error('sinDisculpaVacia_: ' + e); }
   try { const sg = respuesta ? sinGeneroNombre_(respuesta, datos_(c)) : respuesta; if (sg !== respuesta) { logError_(c.wa_id, 'genero_corregido', '', short_(respuesta, 200)); respuesta = sg; } } catch (e) { console.error('género: ' + e); } // 1.9.538 (A67)
@@ -4555,7 +4558,7 @@ function pasoIA_(ctx) {
   } catch (e) { console.error('disculpa sin motivo: ' + e); }
   // Red de seguridad: la respuesta pide un dato que ya está cargado (nombre completo, número de afiliado) o que el bot nunca pide (DNI). Se rehace una vez con el modelo mayor; si sigue igual, se le saca esa parte.
   try {
-    if (respuesta && !r.listo && !r.derivar && !pv && respuesta !== txt_('ficha_verif') && respuesta !== txt_('afiliado_invalido') && (pideDatoCargado_(respuesta, datos_(c), cat, c) || preguntaMedica_(respuesta))) {
+    if (respuesta && !r.listo && !r.derivar && !noTocar() && respuesta !== txt_('ficha_verif') && respuesta !== txt_('afiliado_invalido') && (pideDatoCargado_(respuesta, datos_(c), cat, c) || preguntaMedica_(respuesta))) {
       const dN = datos_(c), faltN = faltantes_(cat, dN, c.tramite);
       console.error('respuesta pide un dato ya cargado en ' + c.wa_id + ': ' + respuesta.slice(0, 120));
       logError_(c.wa_id, 'pide_dato_cargado', pideDatoCargado_(respuesta, datos_(c), cat, c) || (preguntaMedica_(respuesta) ? 'pregunta médica' : ''), respuesta.slice(0, 300));
@@ -4595,7 +4598,7 @@ function pasoIA_(ctx) {
     // el freno la sacaba y quedaba sin saber si necesita recetas (4 de los 7 registros de medicación eran eso)
     if (pc === 'medicacion' && c.tramite === 'primera_vez' && !/receta|no tom|ningun|nada/i.test(String(((datos_(c)[c.tramite]) || {}).medicacion || ''))) pc = '';
     const yaCargadoAntes = pc && c.tramite && String(((datos0Turno_ || {})[pc]) || '').trim() && !/\b(otr[oa]s?|algo m[aá]s|alguna m[aá]s|adem[aá]s|correg|confirm)/i.test(respuesta); // ya estaba anotado antes de este turno (salvo que pida sumar otro o confirmar)
-    if (respuesta && !r.listo && !r.derivar && !pv && pc && c.tramite && ((r.datos && String(r.datos[pc] || '').trim()) || yaCargadoAntes || (c._anotoCodigo && c._anotoCodigo[pc])) && String(((datos_(c)[c.tramite]) || {})[pc] || '').trim()) {
+    if (respuesta && !r.listo && !r.derivar && !noTocar() && pc && c.tramite && ((r.datos && String(r.datos[pc] || '').trim()) || yaCargadoAntes || (c._anotoCodigo && c._anotoCodigo[pc])) && String(((datos_(c)[c.tramite]) || {})[pc] || '').trim()) {
       const dQ = datos_(c), faltQ = faltantes_(cat, dQ, c.tramite);
       logError_(c.wa_id, 'pregunta_anotado', pc + ' = ' + String(((dQ[c.tramite]) || {})[pc] || '').slice(0, 80), respuesta.slice(0, 300));
       const sysQ = sysMas_(systemIA_(c, cat), 'IMPORTANTE: ' + pc + ' ya está anotado ("' + String(((dQ[c.tramite]) || {})[pc] || '').slice(0, 80) + '"): no lo preguntes de nuevo. ' + (faltQ.length ? 'Hacé solo la pregunta del próximo dato pendiente (' + faltQ[0].f.campo + ').' : 'No falta nada obligatorio: cerrá con listo=true.'));
@@ -4612,7 +4615,7 @@ function pasoIA_(ctx) {
   try { const uU = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(); respuesta = pulirRespuesta_(respuesta, c.tramite, datos_(c), cat, uU ? String(uU.content).split('\n').pop() : ''); } catch (e) {}
   // Derivación sin el motivo: la primera pregunta es para qué la necesita (de a una especialidad). Si la IA salta a quién la indicó o a la fecha, se cambia la pregunta.
   try {
-    if (respuesta && !r.listo && !r.derivar && !pv && c.tramite === 'derivacion_especialista') {
+    if (respuesta && !r.listo && !r.derivar && !noTocar() && c.tramite === 'derivacion_especialista') {
       try { const uE = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).pop(), dE = datos_(c); if (uE && espJuntas_(dE, uE.content)) { c.datos = JSON.stringify(dE); delete c._datos; logError_(c.wa_id, 'orden_derivacion_esp', '', String(dE.derivacion_especialista.especialidad)); } } catch (e) {}
       const rO = ordenDerivacion_(respuesta, datos_(c), cat, !Object.keys(datos0Turno_ || {}).length);
       if (rO.campo) { logError_(c.wa_id, 'orden_derivacion', String(r.pregunta_campo || ''), respuesta.slice(0, 300)); respuesta = rO.texto; r.pregunta_campo = rO.campo; }
@@ -4623,7 +4626,7 @@ function pasoIA_(ctx) {
   try {
     // Primera vez con la ficha sin completar: el aviso fijo (requisito, por única vez, los 4 temas) va antes de la primera pregunta, una vez por charla.
     // Lo que la IA haya escrito sobre la ficha o "para qué son los datos" se saca: si no, quedaba repetido.
-    if (respuesta && !r.derivar && !pv && c.tramite === 'primera_vez') {
+    if (respuesta && !r.derivar && !noTocar() && c.tramite === 'primera_vez') {
       const dI = datos_(c), sesI = String(c.sesion_ts || '1');
       const faltaFicha = faltantes_(cat, dI, 'primera_vez').some(function (x) { return x.tramite === 'primera_vez' && !/turno/i.test(String(x.f.tramo || '')); });
       // Solo cuando el turno de primera vez empieza en este mensaje: con la 1.9.353 salió en el medio de una ficha que ya venía de antes
@@ -4651,7 +4654,7 @@ function pasoIA_(ctx) {
       }
     }
     // La fecha de nacimiento se pide al final del turno: sola ("Listo. ¿Cuál es su fecha de nacimiento?") no se entendía para qué. Va con el porqué y un ejemplo.
-    if (respuesta && !r.derivar && !pv && esTurno_(c.tramite)) {
+    if (respuesta && !r.derivar && !noTocar() && esTurno_(c.tramite)) {
       const fN = faltantes_(cat, datos_(c), c.tramite)[0];
       if (fN && fN.f.campo === 'fecha_nacimiento' && /fecha de nacimiento|cu[aá]ndo naci/i.test(respuesta)) {
         const fam = !/^paciente/i.test(String((datos_(c)[ID_TRAMITE] || {}).quien_escribe || 'paciente'));
@@ -4660,7 +4663,7 @@ function pasoIA_(ctx) {
         r.pregunta_campo = 'fecha_nacimiento';
       }
     }
-    if (respuesta && !r.derivar && !pv && c.tramite === 'primera_vez') {
+    if (respuesta && !r.derivar && !noTocar() && c.tramite === 'primera_vez') {
       const fM = faltantes_(cat, datos_(c), 'primera_vez')[0];
       if (fM && fM.f.campo === 'modalidad' && !/consultorio|presencial|virtual|en persona/i.test(respuesta)) {
         // Sin otra llamada a la IA: en los exámenes la rehecha también fallaba la mitad de las veces, y la pregunta es siempre la misma
@@ -4672,7 +4675,7 @@ function pasoIA_(ctx) {
     // Presenciales en pausa: la pregunta de la modalidad va siempre con el texto de la pausa, también en control. La regla está en el prompt, pero la IA
     // a veces armaba la suya ("¿prefiere virtual o presencial? ... el presencial hoy tarda más de un mes") y el paciente elegía un presencial que no hay.
     const ultPausa = (msgs.filter(function (x) { return x.role === 'assistant'; }).map(function (x) { return typeof x.content === 'string' ? x.content : ''; }).pop() || '').indexOf(txt_('turnos_pausa_modalidad')) >= 0; // ya se la mandó: no se repite tal cual
-    if (respuesta && !r.listo && !r.derivar && !pv && !ultPausa && presencialPausa_() && esTurno_(c.tramite) && respuesta.indexOf(txt_('turnos_pausa_modalidad')) < 0) {
+    if (respuesta && !r.listo && !r.derivar && !noTocar() && !ultPausa && presencialPausa_() && esTurno_(c.tramite) && respuesta.indexOf(txt_('turnos_pausa_modalidad')) < 0) {
       const fP = faltantes_(cat, datos_(c), c.tramite)[0];
       if (fP && fP.f.campo === 'modalidad' && (r.pregunta_campo === 'modalidad' || /\b(presencial|virtual|consultorio|en persona)\b/i.test(respuesta))) {
         const antes = String(respuesta).split(/\s*\|\|\s*|(?<!\b(?:[Dd]ra?|[Ss]ra?|[Ll]ic|[Ii]ng|[Pp]rof|[Aa]v|[Nn]ro|[Nn][°º]|[Ee]tc)\.)(?<=[.!?])\s+/).filter(function (o) { return o && !/\?/.test(o) && !/presencial|virtual|consultorio|en persona|demora|semana|\bmes\b/i.test(o); }).join(' ').trim();
@@ -4684,7 +4687,7 @@ function pasoIA_(ctx) {
     // La modalidad repetida sin respuesta (1.9.444): la primera vez va completa; la segunda, corta, solo con las opciones; la tercera no se insiste y
     // pasa a Pablo como "turno sin cerrar". Caso real: el paciente contestaba otra cosa (o mandaba la credencial) y recibía el texto largo una y otra vez.
     // Si en su último mensaje preguntó algo, lo que la IA le contesta (las frases sin pregunta) se conserva adelante de la pregunta corta.
-    if (respuesta && !r.listo && !r.derivar && !pv && esTurno_(c.tramite)) {
+    if (respuesta && !r.listo && !r.derivar && !noTocar() && esTurno_(c.tramite)) {
       const fQ = faltantes_(cat, datos_(c), c.tramite)[0];
       if (fQ && fQ.f.campo === 'modalidad' && (r.pregunta_campo === 'modalidad' || (/\?/.test(respuesta) && /\b(presencial|virtual|consultorio|en persona)\b/i.test(respuesta)))) {
         const nQ = modalidadVez_(c);
@@ -4704,7 +4707,7 @@ function pasoIA_(ctx) {
     // respuestas que después no se podían repartir.
     // Pregunta de un tema que no toca: la IA saltó a alimentación con antecedentes familiares, vacunas y hábitos sin contestar (y el aviso de la
     // mitad no salía, porque la ficha seguía en salud). Si el que toca es un bloque armado por código, va esa pregunta; si no, lo rehace el modelo mayor.
-    if (respuesta && !r.listo && !r.derivar && !pv && (c.tramite === 'primera_vez' || c.tramite === FICHA_T)) {
+    if (respuesta && !r.listo && !r.derivar && !noTocar() && (c.tramite === 'primera_vez' || c.tramite === FICHA_T)) {
       try {
         const fO = faltantes_(cat, datos_(c), c.tramite)[0], ultO = String(respuesta).split(/\|\|?/).pop();
         const trO = function (k) { const f = cat[c.tramite].campos.filter(function (x) { return x.campo === k; })[0]; return f ? parseInt(f.tramo, 10) || 0 : 0; };
@@ -4728,7 +4731,7 @@ function pasoIA_(ctx) {
   // Pedido "todo junto": si hay un texto junto_<trámite> (hoja Textos), una sola vez se le pide contar todo el pedido en un mensaje (escrito o audio) y el modelo mayor lo reparte; lo que falte se pregunta de a uno
   try {
     const tJ = c.tramite, txJ = tJ ? txtOpt_('junto_' + tJ) : '';
-    if (txJ && cat[tJ] && respuesta && /\?/.test(respuesta) && !r.listo && !r.derivar && !pv && !fichaSoporte && respuesta !== txt_('ficha_verif') && respuesta !== txt_('afiliado_invalido')) {
+    if (txJ && cat[tJ] && respuesta && /\?/.test(respuesta) && !r.listo && !r.derivar && !noTocar() && !fichaSoporte && respuesta !== txt_('ficha_verif') && respuesta !== txt_('afiliado_invalido')) {
       const dJ = datos_(c);
       juntoSesion_(dJ, c);
       if (!(dJ._junto && dJ._junto[tJ])) {
