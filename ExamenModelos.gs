@@ -302,6 +302,18 @@ function exRecetasResultados_() {
   return Object.keys(M).map(function (n) { const o = M[n], h = o.m.haiku; o.haikuOk = !!h && h.n >= 10 && h.ok === h.n; return o; });
 }
 
+/** Qué modelo atiende hoy en producción (con la hoja Config de ahora) un rol de recetas o el sexo: lo que dice MODELO_<ROL> o el de base (1.9.564). */
+function exProdRol_(rol) {
+  try { const m = modeloPara_(rol, rol === 'sexo' ? iaModelo_() : rcModeloCorto_()); return /haiku/.test(m.id) ? 'Haiku' : /sonnet/.test(m.id) ? 'Sonnet' : /opus/.test(m.id) ? 'Opus' : String(m.id); } catch (e) { return '?'; }
+}
+/** Lo mismo para una situación de la charla (la que calcula exSituacion_): lo que dicen IA_ABIERTAS, IA_CAMBIO, IA_CAMINO e IA_BLOQUES en la hoja Config de ahora. */
+function exProdSituacion_(sit) {
+  if (sit === 'Haiku (ya hoy)') return 'Haiku';
+  const k = /^IA_ABIERTAS/.test(sit) ? 'IA_ABIERTAS' : sit, v = String(prop_(k) || '').toLowerCase().trim();
+  if (k === 'IA_ABIERTAS') return v === 'off' ? 'Haiku' : v === 'siempre' ? 'Sonnet' : v === 'dificiles' ? (/difíciles/.test(sit) ? 'Sonnet' : 'Haiku') : '(IA_ABIERTAS = ' + (v || 'vacío') + ')';
+  return v === 'off' ? 'Haiku' : 'Sonnet (' + k + ' = ' + (v || 'vacío') + ')';
+}
+
 /* =================== Resumen =================== */
 /** Arma la hoja Examen_10de10 con lo que haya de los dos exámenes. Se puede ejecutar en cualquier momento. */
 function examenModelosResumen() {
@@ -314,7 +326,7 @@ function examenModelosResumen() {
   // Charla
   const L = ex10Escenarios_();
   if (L.length) {
-    fila([]); fila(['CHARLA (turno del bot)', 'escenarios', 'Haiku 10/10', 'Haiku con guía 10/10', 'escenarios donde falla', 'Sonnet donde Haiku falla', 'qué hacer']);
+    fila([]); fila(['CHARLA (turno del bot)', 'escenarios', 'Haiku 10/10', 'Haiku con guía 10/10', 'escenarios donde falla', 'Sonnet donde Haiku falla', 'qué hacer', 'hoy en producción']);
     const PROP_OFF = { 'IA_CAMBIO': 'IA_CAMBIO = off', 'IA_CAMINO': 'IA_CAMINO = off', 'IA_BLOQUES': 'IA_BLOQUES = off', 'IA_ABIERTAS (simples)': 'IA_ABIERTAS = dificiles', 'IA_ABIERTAS (difíciles)': 'IA_ABIERTAS = off (solo si las simples también aprueban)' };
     const sits = []; L.forEach(function (o) { if (sits.indexOf(o.situacion) < 0) sits.push(o.situacion); });
     sits.sort().forEach(function (s) {
@@ -330,30 +342,30 @@ function examenModelosResumen() {
       else que = 'Dejar Sonnet';
       fila([s, g.length, h + ' de ' + g.length, hg + ' de ' + g.length,
         mal.map(function (o) { return o.n + ' (' + frac(o.m.haiku) + ' / guía ' + frac(o.m.haikug) + ')'; }).join(', '),
-        mal.map(function (o) { return o.n + ' ' + (frac(o.m.sonnet) || 'sin correr'); }).join(', '), que]);
+        mal.map(function (o) { return o.n + ' ' + (frac(o.m.sonnet) || 'sin correr'); }).join(', '), que, exProdSituacion_(s)]);
     });
   }
   // Recetas
   const R = exRecetasResultados_();
   if (R.length) {
-    fila([]); fila(['RECETAS', 'escenarios', 'Haiku 10/10', '', 'escenarios donde falla', 'Sonnet donde Haiku falla', 'qué hacer']);
-    ['receta_corta', 'receta_presentacion'].forEach(function (rol) {
+    fila([]); fila(['RECETAS Y SEXO', 'escenarios', 'Haiku 10/10', 'hoy en producción', 'escenarios donde falla', 'Sonnet donde Haiku falla', 'qué hacer']);
+    ['receta_corta', 'receta_presentacion', 'sexo'].forEach(function (rol) {
       const g = R.filter(function (o) { return o.e.rol === rol; }); if (!g.length) return;
       const h = g.filter(function (o) { return o.haikuOk; }).length, mal = g.filter(function (o) { return !o.haikuOk; });
       const sonnetMal = mal.filter(function (o) { const x = o.m.sonnet; return x && x.ok < x.n; });
       const prop = 'MODELO_' + rol.toUpperCase() + ' = haiku';
       let que = h === g.length ? 'Pasar a Haiku: ' + prop : (sonnetMal.length && sonnetMal.length === mal.length ? 'Sonnet también falla: revisar escenario o prompt' : 'Dejar Sonnet');
       if (h === g.length) cambios.push(prop);
-      fila([rol, g.length, h + ' de ' + g.length, '', mal.map(function (o) { return o.n + ' (' + frac(o.m.haiku) + ')'; }).join(', '), mal.map(function (o) { return o.n + ' ' + (frac(o.m.sonnet) || 'sin correr'); }).join(', '), que]);
+      fila([rol, g.length, h + ' de ' + g.length, exProdRol_(rol), mal.map(function (o) { return o.n + ' (' + frac(o.m.haiku) + ')'; }).join(', '), mal.map(function (o) { return o.n + ' ' + (frac(o.m.sonnet) || 'sin correr'); }).join(', '), que]);
     });
   }
   fila([]);
   const unicos = cambios.filter(function (x, i) { return cambios.indexOf(x) === i; });
   fila(['QUÉ CAMBIAR EN LA HOJA CONFIG', unicos.length ? unicos.join('  ·  ') : (L.length || R.length ? 'Nada: ninguna parte aprobó 10 de 10 todavía' : 'Todavía no hay resultados')]);
   // Detalle
-  fila([]); fila(['DETALLE', 'situación o rol', 'qué se prueba', 'Haiku', 'Haiku con guía', 'Sonnet', 'fallas más comunes de Haiku']);
-  L.forEach(function (o) { fila([o.n, o.situacion, o.e.d, frac(o.m.haiku), frac(o.m.haikug), frac(o.m.sonnet), topFallas(o.m.haiku) || topFallas(o.m.haikug)]); });
-  R.forEach(function (o) { fila([o.n, o.e.rol, o.e.d, frac(o.m.haiku), '', frac(o.m.sonnet), topFallas(o.m.haiku)]); });
+  fila([]); fila(['DETALLE', 'situación o rol', 'qué se prueba', 'Haiku', 'Haiku con guía', 'Sonnet', 'fallas más comunes de Haiku', 'hoy en producción']);
+  L.forEach(function (o) { fila([o.n, o.situacion, o.e.d, frac(o.m.haiku), frac(o.m.haikug), frac(o.m.sonnet), topFallas(o.m.haiku) || topFallas(o.m.haikug), exProdSituacion_(o.situacion)]); });
+  R.forEach(function (o) { fila([o.n, o.e.rol, o.e.d, frac(o.m.haiku), '', frac(o.m.sonnet), topFallas(o.m.haiku), exProdRol_(o.e.rol)]); });
   let sh = ss.getSheetByName('Examen_10de10');
   if (!sh) sh = ss.insertSheet('Examen_10de10'); else sh.clear();
   sh.getRange(1, 1, filas.length, ANCHO).setValues(filas);

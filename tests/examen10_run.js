@@ -120,6 +120,12 @@ const fRC = res10.filter(r => r[0] === 'receta_corta')[0], fRP = res10.filter(r 
 eq([fRC[2], /Dejar Sonnet/.test(fRC[6])], ['13 de 14', true], 'receta_corta: 13 de 14, sigue Sonnet (una falla alcanza)');
 eq([fRP[2], /Dejar Sonnet/.test(fRP[6])], ['5 de 6', true], 'receta_presentacion: sigue Sonnet');
 eq(/Nada: ninguna parte/.test(res10.filter(r => r[0] === 'QUÉ CAMBIAR EN LA HOJA CONFIG')[0][1]), true, 'no recomienda cambios');
+// 1.9.564: el resumen dice qué modelo atiende hoy en producción (rol por rol, situación por situación) y suma el rol sexo
+const fSexo = res10.filter(r => r[0] === 'sexo')[0];
+eq([fSexo && fSexo[1], fSexo && fSexo[3]], [6, 'Haiku'], 'sexo en el resumen, con Haiku en producción');
+eq(res10.filter(r => r[0] === 'receta_corta')[0][3], 'Sonnet', 'receta_corta: hoy en producción (sin MODELO_RECETA_CORTA, el mayor)');
+eq(res10.some(r => r[3] === 'hoy en producción'), true, 'encabezado "hoy en producción"');
+eq(res10.some(r => r[7] === 'hoy en producción'), true, 'columna "hoy en producción" en la charla y el detalle');
 eq(props.EX2_FIN, '1', 'terminó');
 eq(R("EX_MODELO_FORZADO === null && EX_SIN_ESCRIBIR === false"), true, 'deja todo como estaba');
 

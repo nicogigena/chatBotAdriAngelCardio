@@ -872,12 +872,13 @@ function examenHaiku10Resumen() {
     const out = {}, h = ss.getSheetByName(hoja); if (!h || h.getLastRow() < 2) return out;
     h.getRange(2, 1, h.getLastRow() - 1, 14).getValues().forEach(function (r) {
       if (String(r[2]) !== mod || r[3] === 'ERROR API') return;
-      const n = String(r[0]), o = out[n] || (out[n] = { tot: 0, ok: 0, msgs: 0, fallas: {}, salvo: {}, redes: {}, sonnet: 0, usd: 0 });
+      const n = String(r[0]), o = out[n] || (out[n] = { tot: 0, ok: 0, msgs: 0, fallas: {}, salvo: {}, redes: {}, sonnet: 0, usd: 0, mods: {} });
       o.tot++; o.msgs += Number(r[5]) || 0; o.usd += Number(r[11]) || 0;
       if (r[3] === 'SÍ') o.ok++; else String(r[4] || '').split(' | ').filter(String).forEach(function (f) { const k = short_(f, 90); o.fallas[k] = (o.fallas[k] || 0) + 1; });
       o.salvo[String(r[10])] = (o.salvo[String(r[10])] || 0) + 1;
       String(r[7] || '').split(',').filter(String).forEach(function (c) { o.redes[c] = (o.redes[c] || 0) + 1; });
       const m = /Sonnet x(\d+)/.exec(String(r[13] || '')); if (m) o.sonnet += Number(m[1]);
+      String(r[13] || '').split(', ').forEach(function (x) { const q = /^(\S+) x(\d+)$/.exec(x); if (q) o.mods[q[1]] = (o.mods[q[1]] || 0) + Number(q[2]); });
     });
     return out;
   };
@@ -885,16 +886,16 @@ function examenHaiku10Resumen() {
   const top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, 2).map(function (k) { return k + ' (' + o[k] + ')'; }).join(' · '); };
   const r1 = function (x) { return Math.round(x * 10) / 10; };
   const orden = Object.keys(esc).filter(function (n) { return H[n]; }), redes = {}; let cand = 0, mal = 0, mas = 0, usd = 0;
-  const filas = [['QUÉ CAMBIAR EN LA HOJA CONFIG', '', '', '', '', '', '', '', '', '', ''], [], ['escenario', 'qué se prueba', 'Haiku aprobó', 'mensajes con Haiku', 'el bot aprobó', 'mensajes con el bot', 'diferencia de mensajes', 'llamadas a Sonnet por charla (bot)', 'quién lo salvó (Haiku)', 'fallas más comunes (Haiku)', 'veredicto']];
+  const filas = [['QUÉ CAMBIAR EN LA HOJA CONFIG', '', '', '', '', '', '', '', '', '', ''], [], ['escenario', 'qué se prueba', 'Haiku aprobó', 'mensajes con Haiku', 'el bot aprobó', 'mensajes con el bot', 'diferencia de mensajes', 'en producción hoy (llamadas por charla en la corrida del bot)', 'quién lo salvó (Haiku)', 'fallas más comunes (Haiku)', 'veredicto']];
   orden.forEach(function (n) {
     const h = H[n], b = B[n], mh = h.msgs / h.tot, mb = b && b.tot ? b.msgs / b.tot : null, dif = mb == null ? null : r1(mh - mb);
     let ver;
     if (h.ok < h.tot) { ver = 'Sigue como está (falló ' + (h.tot - h.ok) + ' de ' + h.tot + ')'; mal++; }
     else if (dif != null && dif > 0.3) { ver = 'Aprueba pero suma ' + dif + ' mensajes: revisar'; mas++; }
-    else { ver = 'Candidato a Haiku' + (h.tot < 10 ? ' (solo ' + h.tot + ' vueltas)' : '') + (mb == null ? ' (sin corrida del bot para comparar)' : ''); cand++; }
+    else { const ahorro = b && b.tot ? b.sonnet / b.tot : 0; ver = 'Candidato a Haiku' + (h.tot < 10 ? ' (solo ' + h.tot + ' vueltas)' : '') + (mb == null ? ' (sin corrida del bot para comparar)' : '') + (ahorro > 0 ? ': ahorraría ' + r1(ahorro) + ' llamadas a Sonnet por charla (unos US$ ' + Math.round(ahorro * 0.018 * 1000) / 1000 + ')' : (mb != null ? ': en producción ya corre con Haiku, no cambia nada' : '')); cand++; }
     usd += h.usd;
     Object.keys(h.redes).forEach(function (c) { redes[c] = (redes[c] || 0) + h.redes[c]; });
-    filas.push([n, ((esc[n] || {}).d || '') + ((esc[n] || {}).nota ? ' [' + esc[n].nota + ']' : ''), h.ok + ' de ' + h.tot, r1(mh), b && b.tot ? b.ok + ' de ' + b.tot : '(sin corrida)', mb == null ? '' : r1(mb), dif == null ? '' : dif, b && b.tot ? r1(b.sonnet / b.tot) : '', top(h.salvo), top(h.fallas), ver]);
+    filas.push([n, ((esc[n] || {}).d || '') + ((esc[n] || {}).nota ? ' [' + esc[n].nota + ']' : ''), h.ok + ' de ' + h.tot, r1(mh), b && b.tot ? b.ok + ' de ' + b.tot : '(sin corrida)', mb == null ? '' : r1(mb), dif == null ? '' : dif, b && b.tot ? Object.keys(b.mods).map(function (k) { return k + ' ' + r1(b.mods[k] / b.tot); }).join(' · ') : '(sin corrida del bot)', top(h.salvo), top(h.fallas), ver]);
   });
   const hechas = exH10Partes_(exH10Vueltas_()).map(function (ids, k) { return ids.every(function (n) { return H[n]; }) ? 'ABC'.charAt(k) : ''; }).join('') || 'ninguna completa';
   filas[0] = ['QUÉ DICE ESTO', cand + ' candidatos a Haiku, ' + mas + ' aprueban pero suman mensajes, ' + mal + ' siguen como están', 'partes completas: ' + hechas, 'costo de Haiku US$ ' + Math.round(usd * 100) / 100, 'Candidato = 10 de 10 con las redes y sin más mensajes que el bot. Un mensaje de más cuesta US$ 0,026.', '', '', '', '', '', ''];
