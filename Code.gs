@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.538';
+const BOT_VERSION = '1.9.539';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -478,7 +478,9 @@ function configHoja_() {
   return o;
 }
 /** Lo que se queda en Propiedades: las claves secretas, lo que necesita el bot antes de abrir la planilla y lo que escribe el código solo. */
-const PROP_QUEDAN = /^(ANTHROPIC_KEY|GEMINI_KEY|BREVO_KEY|WA_TOKEN|VERIFY_TOKEN|SHEET_ID|HUB_USERS|CLAVE_[A-Z_]+|ADJ_FOLDER_ID|COLA_VISTA_TS|PADRON_VER|VERSION_GUARDADA|FMT_TEXTO|WA_VENTANA_PRUEBA|IA_GASTO_\d{6}|IA_ALERTA_(TOPE|80)_\d{6}|EX_[A-Z_]+|EX2_[A-Z_]+)$/;
+// 1.9.539: MAIL_CUENTA se queda en Propiedades: colaWebhook la lee en cada vuelta (cada minuto) y, si estaba en Config, abría la planilla cada 2 minutos
+// solo para eso (1 a 2 s de los 90 minutos diarios de disparadores).
+const PROP_QUEDAN = /^(ANTHROPIC_KEY|GEMINI_KEY|BREVO_KEY|WA_TOKEN|VERIFY_TOKEN|SHEET_ID|HUB_USERS|MAIL_CUENTA|CLAVE_[A-Z_]+|ADJ_FOLDER_ID|COLA_VISTA_TS|PADRON_VER|VERSION_GUARDADA|FMT_TEXTO|WA_VENTANA_PRUEBA|IA_GASTO_\d{6}|IA_ALERTA_(TOPE|80)_\d{6}|EX_[A-Z_]+|EX2_[A-Z_]+)$/;
 /**
  * Ejecutalo una vez: libera Propiedades.
  *  - Borra lo viejo que escribe el código: el gasto y las alertas de meses anteriores (el gasto queda igual en la hoja IA).

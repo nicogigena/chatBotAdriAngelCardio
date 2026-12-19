@@ -286,7 +286,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
 - **6 minutos por ejecución, 30 ejecuciones simultáneas, 20.000 UrlFetch por día, 50.000 lecturas o escrituras de propiedades por día.**
 - **Máximo 50 propiedades del script.** Se llegó al tope. Ahora:
   - **`prop_(k)` busca primero en Propiedades y, si no está, en la hoja Config.** La hoja se lee en caché por 120 s (`configHoja_`).
-  - **`propiedadesOrdenar`** pasa a Config las que no son secretas. Se quedan en Propiedades (`PROP_QUEDAN`): secretos, `SHEET_ID`, `HUB_USERS`, `CLAVE_*`, las que maneja el código y las `EX_*` de los exámenes.
+  - **`propiedadesOrdenar`** pasa a Config las que no son secretas. Se quedan en Propiedades (`PROP_QUEDAN`): secretos, `SHEET_ID`, `HUB_USERS`, `MAIL_CUENTA` (desde la 1.9.539), `CLAVE_*`, las que maneja el código y las `EX_*` de los exámenes.
   - **`PROPS_MEMO`:** las propiedades se leen **una vez por ejecución** (`getProperties`), no una por `prop_`.
   - **`PROP_FRESCA`:** claves que cambian durante la ejecución y se leen siempre en el momento, **nunca de Config** (`IA_GASTO_*`, `IA_ALERTA_*`, `COLA_VISTA_TS`, `PADRON_VER`, `VERSION_GUARDADA`, `WA_VENTANA_PRUEBA`, `FMT_TEXTO`, `EX_*`, `EX2_*`). Una `EX_*` vieja en Config rompía el examen.
   - **Cada propiedad nueva** se agrega a `LISTA_PROPS_` y a la lista del encabezado de `Code.gs`, con su valor por defecto y qué hace.
@@ -520,7 +520,7 @@ diff <(cut -d'|' -f1,2 /tmp/antes.txt) <(cut -d'|' -f1,2 /tmp/despues.txt)
 - Que Meta apruebe `gestion_lista`, `receta_emitida` y `orden_emitida` (Utilidad, Spanish (ARG), sin botones). Los cuerpos están en `AVISO_LISTO_TXT`, `AVISO_RECETA_TXT` y `AVISO_ORDEN_TXT`.
 - Cambios de Config recomendados: `IA_ABIERTAS` = dificiles, `MODELO_RECETA_CORTA` = haiku. (`LIMITE_IA_DIA` = 150 y `LIMITE_USD_CLIENTE_DIA` = 1.5 ya son los valores de base desde la 1.9.362; al llegar al tope, el aviso va a Soporte.)
 - Ficha en menos mensajes, y todos los mensajes de un turno en uno solo.
-- **Bajar el consumo de `colaWebhook`** (90 min diarios de disparadores): corre cada minuto y tarda 2 a 3 s aunque no tenga nada, unos 60 min por día. Propuesto y aceptado en principio, pero Nico lo dejó para después: vía rápida que mira solo marcas de la caché antes de abrir la planilla, y `MAIL_CUENTA` sin leer Config cada 2 minutos. Si no alcanza, pasarlo a cada 2 minutos.
+- **Bajar el consumo de `colaWebhook`** (90 min diarios de disparadores): corre cada minuto y tarda 2 a 3 s aunque no tenga nada, unos 60 min por día. **Hecho (1.9.539, 19/12):** `MAIL_CUENTA` está en Propiedades (Nico la pasó) y en `PROP_QUEDAN`, así la vuelta sin nada que hacer ya no abre la hoja Config cada 2 minutos. Falta medir: si no alcanza, juntar los "por las dudas" de las colas en una sola mirada cada 15 minutos y, último recurso, pasarlo a cada 2 minutos. Las esperas largas de la cola (`lock`, hasta 6 minutos el 18/12) son otro problema: el candado ocupado por un turno de IA.
 - **Separar la hoja Mensajes por mes.** Nico lo quiere hacer, pero dijo "no lo hagamos aún" (2 de diciembre). No arrancarlo sin que lo pida.
 - Revisar `IA_CAMBIO` = off (cambio de tema con Haiku), junto con Nico.
 
