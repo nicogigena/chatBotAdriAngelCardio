@@ -13,7 +13,7 @@ const ctx={console,JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,
  Logger:{log(){}},
  Utilities:{formatDate:(d,tz,f)=>f==='u'?'1':f==='dd/MM'?'30/11':'2026-11-30 23:00'}};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname,'..','Code.gs'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'..','ExamenRecetasNuevo.gs'),'utf8'),ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'..','Code.gs'),'utf8')+'\n'+['Examen.gs','ExamenModelos.gs','ExamenCharlas.gs','ExamenRecetasNuevo.gs'].map(f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8')).join('\n'),ctx);
 ctx.__hojas=hojas; ctx.__mk=mkHoja;
 vm.runInContext(`
  txt_=function(k){return TXT[k]||k;};
@@ -65,4 +65,19 @@ props.EX_FILTRO_RN='J1,J2,J3,J4,J5,J6,J7,J8,J9,J10,R13,R14'; limpiar(); R('exame
 eq(hojas['Examen_recetas_nuevo'].filas.length-1,12,'las 12 charlas viejas dejan su fila'); eq(hojas['Examen_recetas_nuevo'].filas.slice(1).some(r=>/ERROR/.test(String(r[4]))&&!/faltó|no /.test(String(r[4]))),false,'ninguna tira error de código');
 // Frenar
 triggers.push({getHandlerFunction:()=>'exRecetasNuevoLote'}); R('examenRecetasNuevoFrenar()'); eq(triggers.length,0,'Frenar saca el disparador');
+// Parte R de Haiku 10 (1.9.567): las 22 charlas con Haiku forzado, en la hoja de Haiku 10 con sus 15 columnas, mensajes salientes y el modelo que habría usado producción
+limpiar(); delete props.EX_FILTRO_RN; delete props.EX_FILTRO_RC; props.H10_VUELTAS='1';
+R("var __f0=[]; var __ia0=iaLlamar_; iaLlamar_=function(){ __f0.push(EX_MODELO_FORZADO&&EX_MODELO_FORZADO.id||''); IA_ULT_MODELO=EX_MODELO_FORZADO||{id:'claude-sonnet-5-5'}; return __ia0.apply(this,arguments); };"); R('PROPS_MEMO=null');
+R('examenHaiku10R()');
+const hh=hojas['Examen_haiku10']; eq(!!hh,true,'la parte R escribe en la hoja de Haiku 10'); eq(hh.filas[0].length,15,'las 15 columnas de Haiku 10');
+eq(hh.filas.length-1,22,'una fila por charla de recetas con 1 vuelta (22)'); eq(hh.filas.slice(1).every(r=>r[2]==='haiku'),true,'todas con el modelo haiku');
+eq(hh.filas.slice(1).every(r=>typeof r[5]==='number'),true,'mensajes salientes contados');
+eq(hh.filas.slice(1).some(r=>/Haiku x\d+/.test(r[13])),true,'modelos usados: Haiku'); eq(hh.filas.slice(1).some(r=>/(Haiku|Sonnet) x\d+/.test(r[14])),true,'la columna en producción dice qué hubiera usado el bot');
+eq(R('__f0.length>0&&__f0.every(function(x){return /haiku/.test(x);})'),true,'con el modelo forzado en todas las llamadas');
+eq(R('EX_MODELO_FORZADO'),null,'deja el modelo forzado como estaba'); eq(props.EXRN_ESTADO,undefined,'sin estado al terminar');
+eq(!!hojas['Examen_haiku10_resumen'],true,'deja el resumen de Haiku 10'); eq(hojas['Examen_haiku10_resumen'].filas.some(r=>String(r[0])==='N3'),true,'el resumen incluye las charlas de recetas');
+eq(/partes completas: R/.test(String(hojas['Examen_haiku10_resumen'].filas[0].join('|'))),true,'marca la parte R como completa');
+eq(hojas['Examen_recetas_nuevo']===undefined,true,'no toca la hoja del examen de recetas del modelo del bot');
+// volver a correr R reemplaza solo sus filas
+R('examenHaiku10R()'); eq(hojas['Examen_haiku10'].filas.length-1,22,'volver a correr R no duplica las filas'); delete props.H10_VUELTAS;
 console.log(ok+' ok, '+fa+' fallas (examen de recetas con IA simulada)'); if(fa) process.exitCode=1;

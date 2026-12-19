@@ -301,12 +301,21 @@ function exChCorrer_(e, vuelta, modelo) {
   let error = '';
   try {
     const ctx0 = upsertChat_(wa, 'Examen Charlas'), c0 = ctx0.c;
-    c0.estado = 'bot'; c0.consentimiento = 'si'; c0.tramite = ini.tramite || ''; c0.nota = ini.nota || ''; c0.pendientes = ini.pendientes ? JSON.stringify(ini.pendientes) : ''; c0.ia_turnos = 0; c0.sesion_ts = Date.now() - 120000;
+    c0.estado = 'bot'; c0.consentimiento = 'si'; c0.tramite = ini.tramite || ''; c0.nota = ini.nota || ''; c0.pendientes = ini.pendientes ? JSON.stringify(ini.pendientes) : ''; c0.ia_turnos = ini.turnos != null ? ini.turnos : 0; c0.sesion_ts = Date.now() - 120000;
     c0.datos = JSON.stringify(ini.datos || {}); delete c0._datos;
     saveChat_(ctx0);
     // iaHistorial_ descarta todo lo que está antes del primer mensaje del paciente (la IA pide que arranque con un "user"): sin este saludo, la pregunta
     // sembrada del bot no llegaba a la IA ni a las redes que miran "qué preguntó el bot" (peso_codigo, estado_civil_codigo, indicado_codigo...), y esas
     // redes nunca podían saltar (1.9.540: peso_codigo daba 0 en todas las corridas)
+    // 1.9.566: ini.hist = la charla anterior entera, en orden ([['u'|'a', texto], ...]); es la de los escenarios que vienen de Examen.gs
+    if ((ini.hist || []).length) {
+      const hs = ini.hist.slice(); if (hs[0][0] !== 'u') hs.unshift(['u', 'Hola']);
+      hs.forEach(function (x, i) {
+        const pac = x[0] === 'u';
+        logMsg_({ ts: Date.now() - 95000 + i * 1000, wa_id: wa, dir: pac ? 'in' : 'out', autor: pac ? 'paciente' : 'bot', tipo: 'text', texto: x[1], msg_id: 'wamid.hist' + i, estado: pac ? '' : 'sent', tramite: ini.tramite || '' });
+        if (!pac) { try { cache.put('ultbot_' + wa, String(x[1]).slice(-250), 21600); } catch (y) {} }
+      });
+    }
     if ((ini.previo || []).length) logMsg_({ ts: Date.now() - 95000, wa_id: wa, dir: 'in', autor: 'paciente', tipo: 'text', texto: 'Hola', msg_id: 'wamid.seedin', estado: '', tramite: '' });
     (ini.previo || []).forEach(function (t, i) {
       logMsg_({ ts: Date.now() - 90000 + i * 1000, wa_id: wa, dir: 'out', autor: 'bot', tipo: 'text', texto: t, msg_id: 'wamid.seed' + i, estado: 'sent', tramite: ini.tramite || '' });
@@ -837,10 +846,13 @@ function exChEscenarios_() {
  * Los escenarios largos tienen tope de 2 vueltas (e.vueltas): para ellos "aprobó 2 de 2" es lo máximo que se mide. Propiedad: H10_VUELTAS (10 por defecto).
  * Costo: Haiku forzado, de centavos a pocos dólares por parte; lo que más pesa son los minutos de disparadores. */
 const EXH10_HOJA = 'Examen_haiku10';
-/** Reparte los escenarios en tres partes parejas por duración estimada (una charla larga pesa como 15 cortas). Devuelve [[ids de A], [ids de B], [ids de C]]. */
+/** Cuántas partes (una por día): A a F. Las charlas enteras y los 124 de Examen.gs corridos por el bot completo no entran en menos de 90 minutos diarios. */
+const EXH10_PARTES = 6;
+/** Reparte todos los escenarios (las charlas enteras y los de Examen.gs) en partes parejas por duración estimada: una charla larga pesa como 15 cortas y un escenario de
+ *  Examen.gs (un solo turno) como 0,4. Devuelve [[ids de A], [ids de B], ...]. */
 function exH10Partes_(v) {
-  const partes = [[], [], []], carga = [0, 0, 0];
-  exChEscenarios_().map(function (e, i) { return { n: e.n, i: i, w: Math.min(v, e.vueltas || v) * (e.largo ? 15 : 1) }; })
+  const partes = [], carga = []; for (let k = 0; k < EXH10_PARTES; k++) { partes.push([]); carga.push(0); }
+  exChTodos_().map(function (e, i) { return { n: e.n, i: i, w: Math.min(v, e.vueltas || v) * (e.largo ? 15 : (e.x ? 0.4 : 1)) }; })
     .sort(function (a, b) { return b.w - a.w || a.i - b.i; })
     .forEach(function (x) { const k = carga.indexOf(Math.min.apply(null, carga)); partes[k].push(x); carga[k] += x.w; });
   return partes.map(function (p) { return p.sort(function (a, b) { return a.i - b.i; }).map(function (x) { return x.n; }); });
@@ -849,15 +861,22 @@ function exH10Vueltas_() { return Math.max(1, Math.min(10, Number(prop_('H10_VUE
 function examenHaiku10A() { exH10Arrancar_(0); }
 function examenHaiku10B() { exH10Arrancar_(1); }
 function examenHaiku10C() { exH10Arrancar_(2); }
+function examenHaiku10D() { exH10Arrancar_(3); }
+function examenHaiku10E() { exH10Arrancar_(4); }
+function examenHaiku10F() { exH10Arrancar_(5); }
 /** Empieza una de las tres partes. Si esa parte ya se había corrido, sus filas viejas se sacan de la hoja para no duplicar; las otras partes quedan. */
 function exH10Arrancar_(k) {
-  const v = exH10Vueltas_(), ids = exH10Partes_(v)[k], ss = ss_(), sh = ss.getSheetByName(EXH10_HOJA);
-  if (sh && sh.getLastRow() > 1) {
-    const filas = sh.getRange(1, 1, sh.getLastRow(), EXCH_CABECERA.length).getValues().filter(function (r, i) { return i === 0 || ids.indexOf(String(r[0])) < 0; });
-    sh.clear(); sh.getRange(1, 1, filas.length, EXCH_CABECERA.length).setValues(filas); sh.setFrozenRows(1);
-  }
-  Logger.log('Haiku 10, parte ' + 'ABC'.charAt(k) + ': ' + ids.length + ' escenarios x ' + v + ' vueltas, todo con Haiku (' + ids.join(', ') + '). Correla un día por parte: los tres juntos pasan los 90 minutos diarios.');
+  const v = exH10Vueltas_(), ids = exH10Partes_(v)[k];
+  exH10QuitarFilas_(ids);
+  Logger.log('Haiku 10, parte ' + 'ABCDEF'.charAt(k) + ': ' + ids.length + ' escenarios x ' + v + ' vueltas, todo con Haiku (' + ids.join(', ') + '). Correla un día por parte: todas juntas pasan los 90 minutos diarios.');
   exCharlasArrancar_('haiku', v, ids, true, EXH10_HOJA);
+}
+/** Saca de la hoja de Haiku 10 las filas de esos escenarios (si esa parte ya se había corrido), sin tocar las de las otras partes. */
+function exH10QuitarFilas_(ids) {
+  const sh = ss_().getSheetByName(EXH10_HOJA);
+  if (!sh || sh.getLastRow() < 2) return;
+  const filas = sh.getRange(1, 1, sh.getLastRow(), EXCH_CABECERA.length).getValues().filter(function (r, i) { return i === 0 || ids.indexOf(String(r[0])) < 0; });
+  sh.clear(); sh.getRange(1, 1, filas.length, EXCH_CABECERA.length).setValues(filas); sh.setFrozenRows(1);
 }
 /** Borra las dos hojas de Haiku 10 y frena el lote, para empezar todo de cero. */
 function examenHaiku10Reiniciar() {
@@ -868,8 +887,9 @@ function examenHaiku10Reiniciar() {
 /** Hoja Examen_haiku10_resumen: una fila por escenario con Haiku contra el bot, y el veredicto. Se puede ejecutar en cualquier momento. */
 function examenHaiku10Resumen() {
   const ss = ss_(), sh = ss.getSheetByName(EXH10_HOJA);
-  if (!sh || sh.getLastRow() < 2) { Logger.log('Todavía no hay resultados: corré examenHaiku10A, B o C.'); return; }
-  const esc = {}; exChEscenarios_().forEach(function (e) { esc[e.n] = e; });
+  if (!sh || sh.getLastRow() < 2) { Logger.log('Todavía no hay resultados: corré examenHaiku10A a F o la R.'); return; }
+  const esc = {}; exChTodos_().forEach(function (e) { esc[e.n] = e; });
+  if (typeof exRnEscenarios_ === 'function') exRnEscenarios_().forEach(function (e) { esc[e.id] = { n: e.id, d: e.desc, nota: 'recetas' }; }); // parte R (1.9.567)
   const leer = function (hoja, mod) { // por escenario: vueltas, aprobadas, mensajes, fallas, quién lo salvó, redes, llamadas a Sonnet y costo
     const out = {}, h = ss.getSheetByName(hoja); if (!h || h.getLastRow() < 2) return out;
     h.getRange(2, 1, h.getLastRow() - 1, EXCH_CABECERA.length).getValues().forEach(function (r) {
@@ -900,7 +920,8 @@ function examenHaiku10Resumen() {
     Object.keys(h.redes).forEach(function (c) { redes[c] = (redes[c] || 0) + h.redes[c]; });
     filas.push([n, ((esc[n] || {}).d || '') + ((esc[n] || {}).nota ? ' [' + esc[n].nota + ']' : ''), h.ok + ' de ' + h.tot, r1(mh), b && b.tot ? b.ok + ' de ' + b.tot : '(sin corrida)', mb == null ? '' : r1(mb), dif == null ? '' : dif, Object.keys(h.prod).length ? Object.keys(h.prod).map(function (k) { return k + ' ' + r1(h.prod[k] / h.tot); }).join(' · ') : (b && b.tot ? Object.keys(b.mods).map(function (k) { return k + ' ' + r1(b.mods[k] / b.tot); }).join(' · ') : '(sin dato)'), top(h.salvo), top(h.fallas), ver]);
   });
-  const hechas = exH10Partes_(exH10Vueltas_()).map(function (ids, k) { return ids.every(function (n) { return H[n]; }) ? 'ABC'.charAt(k) : ''; }).join('') || 'ninguna completa';
+  const idsR = typeof exRnEscenarios_ === 'function' ? exRnEscenarios_().map(function (e) { return e.id; }) : [];
+  const hechas = (exH10Partes_(exH10Vueltas_()).map(function (ids, k) { return ids.every(function (n) { return H[n]; }) ? 'ABCDEF'.charAt(k) : ''; }).join('') + (idsR.length && idsR.every(function (n) { return H[n]; }) ? 'R' : '')) || 'ninguna completa';
   filas[0] = ['QUÉ DICE ESTO', cand + ' candidatos a Haiku, ' + mas + ' aprueban pero suman mensajes, ' + mal + ' siguen como están', 'partes completas: ' + hechas, 'costo de Haiku US$ ' + Math.round(usd * 100) / 100, 'Candidato = 10 de 10 con las redes y sin más mensajes que el bot. Un mensaje de más cuesta US$ 0,026.', '', '', '', '', '', ''];
   filas.push([]); filas.push(['RED', 'veces que saltó con Haiku', 'qué hace', '', '', '', '', '', '', '', '']);
   Object.keys(EXCH_REDES).forEach(function (c) { filas.push([c, redes[c] || 0, EXCH_REDES[c], '', '', '', '', '', '', '', '']); });
@@ -911,6 +932,40 @@ function examenHaiku10Resumen() {
   shR.getRange(1, 1, datos.length, ancho).setValues(datos);
   shR.getRange(3, 1, 1, ancho).setFontWeight('bold'); shR.setFrozenRows(3);
   try { shR.autoResizeColumns(1, ancho); } catch (e) {}
+}
+
+/* ===== Los escenarios de Examen.gs por el bot completo (1.9.566) =====
+ * Examen.gs prueba la IA sola en un turno (más unos arreglos de texto): no ve las redes de pasoIA_. Acá cada uno de sus escenarios (trámite, identificación, datos del
+ * trámite, la charla y qué se espera) se siembra como un chat en memoria, la charla anterior se carga como mensajes y el último mensaje del paciente entra por el mismo camino
+ * que uno real (procesar_ e iaDiferida_). Lo que salió se convierte a la forma de la respuesta de la IA (exChComoIA_) y se corrige con el mismo exCorregir_ de Examen.gs.
+ * No se pueden observar desde afuera: el campo que preguntó la IA (campo) ni si marcó otro paciente (nuevo): se saltean. Ids: EX-<id de Examen.gs>. */
+function exChTodos_() { return exChEscenarios_().concat(exChEscenariosX_()); }
+/** La respuesta del bot completo con la forma de lo que devuelve la IA, para corregirla con exCorregir_. */
+function exChComoIA_(res) {
+  const chat = res.chat || {}, d = chat.datos || {}, datos = {}, texto = res.sal.map(function (x) { return x.x; }).join('\n');
+  Object.keys(d).forEach(function (k) { if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && k.charAt(0) !== '_') Object.keys(d[k]).forEach(function (c) { datos[c] = d[k][c]; }); });
+  const cerro = /^cerrado:(.+)$/.exec(String(chat.nota || '')), mailD = res.mails.filter(function (m) { return /derivan/i.test(m.s); })[0];
+  return { respuesta: texto, datos: datos, tramite: cerro ? cerro[1] : String(chat.tramite || ''), listo: !!cerro, derivar: chat.estado === 'humano' || !!mailD, derivar_a: mailD ? String(mailD.a || '') : '',
+    aviso_urgencia: /\b138\b/.test(texto) || res.errs.some(function (x) { return /urgencia/.test(x.tipo); }), nuevo_paciente: false, pregunta_campo: '' };
+}
+function exChEscenariosX_() {
+  const sinAcento = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  return exEscenarios_().map(function (e) {
+    return { n: 'EX-' + e.n, v: 'Examen.gs ' + (e.g || ''), d: e.d || '', x: true,
+      ini: function () {
+        const id = Object.assign({}, e.id || {}), datos = { identificacion: id }; if (e.t) datos[e.t] = Object.assign({}, e.td || {}); if (e.junto && e.t) { datos._junto = {}; datos._junto[e.t] = 'pedido'; }
+        const m = e.m || [], pn = String(id.nombre_apellido || '').trim().split(/\s+/), ini = { tramite: e.t || '', nota: e.nota || '', turnos: e.turnos == null ? 3 : e.turnos, datos: datos, hist: m.slice(0, -1), padron: [], fichas: [] };
+        // el padrón en memoria trae a la persona del escenario (APELLIDO NOMBRE), para que el número de afiliado se verifique como en un chat real
+        if (id.nro_afiliado && pn.length >= 2 && String(id.en_padron || '') === 'si') ini.padron.push([String(id.nro_afiliado).replace(/\D/g, '').slice(0, 12), id.par || '00', sinAcento(pn.slice(1).concat(pn[0]).join(' ')).toUpperCase(), 'DNI', '04555111', id.fecha_nacimiento || '', 1]);
+        return ini;
+      },
+      pasos: [{ u: String(((e.m || []).slice(-1)[0] || [])[1] || '') }],
+      chk: function (res) {
+        const e2 = Object.assign({}, e, { e: Object.assign({}, e.e || {}) }); delete e2.e.campo; delete e2.e.nuevo; // no se ven desde afuera
+        const r = exChComoIA_(res), nota = exCorregir_(e2, r);
+        return nota.fallas;
+      } };
+  });
 }
 
 /* ===================== Lotes y hojas ===================== */
@@ -950,7 +1005,7 @@ function examenCharlasSonnet() {
 }
 function exCharlasArrancar_(modelo, vueltas, ids, seguir, hoja) {
   examenCharlasFrenar();
-  const esc = exChEscenarios_().filter(function (e) { return !ids.length || ids.indexOf(e.n.toUpperCase()) >= 0; });
+  const esc = (hoja ? exChTodos_() : exChEscenarios_()).filter(function (e) { return !ids.length || ids.indexOf(e.n.toUpperCase()) >= 0; });
   if (!esc.length) { Logger.log('Ningún escenario para correr. Los ids son: ' + exChEscenarios_().map(function (e) { return e.n; }).join(', ')); return; }
   if (!seguir) { const sh = ss_().getSheetByName(EXCH_HOJA); if (sh) ss_().deleteSheet(sh); }
   PropertiesService.getScriptProperties().setProperty('EX4_ESTADO', JSON.stringify({ pos: 0, mod: modelo, v: vueltas, hoja: hoja || '', ids: esc.map(function (e) { return e.n; }) }));
@@ -964,7 +1019,7 @@ function exCharlasLote() {
   let st = null; try { st = JSON.parse(p.getProperty('EX4_ESTADO') || 'null'); } catch (e) {}
   if (!st) { Logger.log('No hay un examen de charlas en curso (examenCharlas para empezar).'); return; }
   if (!prop_('ANTHROPIC_KEY')) throw new Error('Falta ANTHROPIC_KEY.');
-  const ss = ss_(), todos = exChEscenarios_(), esc = st.ids.map(function (n) { return todos.filter(function (e) { return e.n === n; })[0]; }).filter(Boolean);
+  const ss = ss_(), todos = exChTodos_(), esc = st.ids.map(function (n) { return todos.filter(function (e) { return e.n === n; })[0]; }).filter(Boolean);
   const hojaN = st.hoja || EXCH_HOJA; // 1.9.563: Haiku 10 vueltas escribe en su propia hoja
   let sh = ss.getSheetByName(hojaN);
   if (!sh) { sh = ss.insertSheet(hojaN); sh.getRange(1, 1, 1, EXCH_CABECERA.length).setValues([EXCH_CABECERA]).setFontWeight('bold'); sh.setFrozenRows(1); }

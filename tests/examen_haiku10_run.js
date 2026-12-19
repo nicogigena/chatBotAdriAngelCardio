@@ -20,7 +20,7 @@ const ctx={console:{log(){},error(){}},JSON,Date,Math,Number,String,Object,Array
  MailApp:{sendEmail(){throw new Error('nada real: MailApp');}},GmailApp:{sendEmail(){throw new Error('nada real: GmailApp');}},
  Logger:{log(){}},Session:{getActiveUser:()=>({getEmail:()=>'x@x'}),getEffectiveUser:()=>({getEmail:()=>'x@x'}),getScriptTimeZone:()=>'America/Argentina/Buenos_Aires'},
  SpreadsheetApp:{openById(){throw new Error('nada real: SpreadsheetApp');}}};
-vm.createContext(ctx); ['Code.gs','ExamenCharlas.gs'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),ctx));
+vm.createContext(ctx); ['Code.gs','Examen.gs','ExamenCharlas.gs'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),ctx));
 ctx.__reales=hojasReales; ctx.__esc=escrituras;
 vm.runInContext(`
 var __PROPS={PHONE_ID:'111',ANTHROPIC_KEY:'k',GEMINI_KEY:'g',IA_ABIERTAS:'siempre'};
@@ -45,15 +45,17 @@ ctx.__mem=mem; ctx.__mk=mk;
 R(`ss_=function(){ return { getSheetByName:function(n){ return __reales[n]||__mem[n]||null; }, insertSheet:function(n){ return __mem[n]=__mk(n); }, deleteSheet:function(h){ delete __mem[h._n]; } }; };`);
 
 // 1) las tres partes: sin repetir, cubren todo, parejas y con las charlas largas repartidas
-const ids=R('exChEscenarios_().map(function(e){return e.n;})');
+const ids=R('exChTodos_().map(function(e){return e.n;})');
+eq(ids.length,67+124,'67 charlas enteras y 124 de Examen.gs ('+ids.length+')');
 const partes=R('exH10Partes_(10)');
-eq(partes.length,3,'tres partes');
-eq([].concat(...partes).sort(),ids.slice().sort(),'las tres partes juntas son todos los escenarios, sin repetir');
+eq(partes.length,6,'seis partes (A a F)');
+eq([].concat(...partes).sort(),ids.slice().sort(),'las partes juntas son todos los escenarios, sin repetir');
 eq(partes.every(p=>p.length>=10),true,'ninguna parte queda chica: '+partes.map(p=>p.length));
-const peso=R(`exH10Partes_(10).map(function(p){ return p.reduce(function(a,n){ var e=exChEscenarios_().filter(function(x){return x.n===n;})[0]; return a+Math.min(10,e.vueltas||10)*(e.largo?15:1); },0); })`);
+const peso=R(`exH10Partes_(10).map(function(p){ return p.reduce(function(a,n){ var e=exChTodos_().filter(function(x){return x.n===n;})[0]; return a+Math.min(10,e.vueltas||10)*(e.largo?15:(e.x?0.4:1)); },0); })`);
 eq(Math.max(...peso)-Math.min(...peso)<=30,true,'cargas parejas: '+peso);
-const largos=R('exChEscenarios_().filter(function(e){return e.largo;}).map(function(e){return e.n;})');
-eq(partes.map(p=>p.filter(n=>largos.indexOf(n)>=0).length).every(n=>n<=Math.ceil(largos.length/3)+1),true,'las charlas largas no quedan todas juntas: '+partes.map(p=>p.filter(n=>largos.indexOf(n)>=0).length));
+eq(peso.every(x=>x<=260),true,'ninguna parte pasa de unos 45 minutos estimados: '+peso);
+const largos=R('exChTodos_().filter(function(e){return e.largo;}).map(function(e){return e.n;})');
+eq(partes.map(p=>p.filter(n=>largos.indexOf(n)>=0).length).every(n=>n<=Math.ceil(largos.length/6)+1),true,'las charlas largas no quedan todas juntas: '+partes.map(p=>p.filter(n=>largos.indexOf(n)>=0).length));
 eq(R("exH10Vueltas_()"),10,'10 vueltas por defecto');
 R("__PROPS.H10_VUELTAS='3';"); eq(R("exH10Vueltas_()"),3,'H10_VUELTAS cambia las vueltas'); R("delete __PROPS.H10_VUELTAS;");
 eq(R(`/\\u2014/.test(exH10Arrancar_.toString()+examenHaiku10Resumen.toString()+exH10Partes_.toString())`),false,'sin la raya larga');
@@ -67,7 +69,7 @@ R(`__forzado.length=0; exChInstalar_(); try { exChCorrer_(exChEscenarios_().filt
 eq(R('__forzado.every(function(x){return !x;})'),true,'con el modelo del bot no se fuerza ninguno');
 
 // 3) una parte de punta a punta (con pocos escenarios): escribe en Examen_haiku10, no toca Examen_charlas y arma el resumen
-R(`exH10Partes_=function(v){ return [['E1','E18'],['E19'],['E3']]; };`);
+R(`exH10Partes_=function(v){ return [['E1','E18'],['E19'],['E3'],['EX-N2'],[],[]]; };`);
 // la corrida del bot ya existe (Examen_charlas) para comparar
 const ec=mk('Examen_charlas'); mem['Examen_charlas']=ec;
 ec._f.push(ctx.EXCH_CABECERA||R('EXCH_CABECERA'));
@@ -104,6 +106,24 @@ eq(h._f.slice(1).filter(r=>r[0]==='E19').length>0,true,'y no borra las de B');
 // 6) reiniciar borra las dos hojas
 R(`examenHaiku10Reiniciar()`);
 eq([!!mem['Examen_haiku10'],!!mem['Examen_haiku10_resumen']],[false,false],'reiniciar borra las dos hojas');
+// 6b) el adaptador de Examen.gs: cada escenario por el bot completo, corregido con exCorregir_
+const X=R('exChEscenariosX_()');
+eq(X.length,R('exEscenarios_().length'),'un escenario por cada uno de Examen.gs');
+eq(new Set(X.map(e=>e.n)).size,X.length,'ids únicos'); eq(X.every(e=>/^EX-/.test(e.n)),true,'ids con prefijo EX-');
+eq(X.every(e=>e.pasos.length===1&&e.pasos[0].u&&typeof e.chk==='function'&&e.x===true),true,'cada uno con su mensaje, chequeo y marca');
+eq(R(`exChEscenariosX_().every(function(e){ var i=e.ini(); return i && i.datos && i.datos.identificacion && Array.isArray(i.hist); })`),true,'todos los estados iniciales se arman');
+const n2=R(`exChEscenariosX_().filter(function(e){return e.n==='EX-N2';})[0].ini()`);
+eq([n2.hist.length,n2.hist[0][0],n2.padron.length],[1,'a',0],'N2: la pregunta del bot sembrada y, sin en_padron, nadie en el padrón: '+JSON.stringify(n2.hist)+' '+JSON.stringify(n2.padron));
+R(`var __ia64=iaLlamar_; iaLlamar_=function(wa,mod,sis,herr,msgs,rol){ __llamadas++; IA_CALLS++; IA_USD+=0.002; IA_ULT_MODELO=mod; return __resp.length?__resp.shift():{respuesta:'Listo.',listo:false,derivar:false,datos:{}}; }; __resp.length=0; __resp.push({respuesta:'Listo, gracias. ¿Algo más?',listo:false,derivar:false,datos:{fecha_nacimiento:'12/03/1948'}})`);
+const rX=R(`exChInstalar_(); var __q; try { __q=exChCorrer_(exChEscenariosX_().filter(function(e){return e.n==='EX-N2';})[0],1,'haiku'); } finally { exChRestaurar_(); } __q`);
+eq(rX.error,'','EX-N2 sin error del arnés: '+rX.error);
+const fX=R(`exChEscenariosX_().filter(function(e){return e.n==='EX-N2';})[0].chk`)(rX);
+eq(fX,[],'EX-N2 aprueba con una IA que anota la fecha: '+JSON.stringify(fX));
+R(`__resp.length=0; __resp.push({respuesta:'Muy bien.',listo:false,derivar:false,datos:{}})`);
+const rY=R(`exChInstalar_(); var __q2; try { __q2=exChCorrer_(exChEscenariosX_().filter(function(e){return e.n==='EX-N2';})[0],1,'haiku'); } finally { exChRestaurar_(); } __q2`);
+eq(R(`exChEscenariosX_().filter(function(e){return e.n==='EX-N2';})[0].chk`)(rY).length>0,true,'y reprueba si no anota nada');
+const com=R(`exChComoIA_({chat:{tramite:'',nota:'cerrado:control',estado:'humano',datos:{identificacion:{nombre_apellido:'X'},control:{motivo_control:'presión'}}},sal:[{x:'Si es urgente llame al 138.'}],mails:[{a:'Pablo',s:'Te derivan un chat (Pablo)'}],errs:[]})`);
+eq([com.tramite,com.listo,com.derivar,com.derivar_a,com.aviso_urgencia,com.datos.motivo_control,com.datos.nombre_apellido],['control',true,true,'Pablo',true,'presión','X'],'exChComoIA_ arma la respuesta con la forma de la IA');
 // 7) nada real: ninguna hoja de configuración se escribió
 eq(R('__esc.length'),0,'no se escribió ninguna hoja real: '+JSON.stringify(R('__esc')));
 console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;
