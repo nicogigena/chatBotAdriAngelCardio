@@ -1,8 +1,10 @@
 /**
  * EXAMEN DE LA REVISIÓN DE REMEDIOS REPETIDOS (1.9.411, rcRevisarRepetidos_): listas armadas a mano, con la IA real, sin charla ni WhatsApp.
  *
- * Cómo usarlo: elegí examenRevision y tocá Ejecutar. Resultado en la hoja "Examen_revision": arriba el resumen, después un renglón por escenario
- * y abajo cada vuelta con la lista que vio el modelo y lo que juntó.
+ * Cómo usarlo: elegí examenRevision y tocá Ejecutar. Corre en lotes de unos 4 minutos que se relanzan solos con un disparador (como ExamenCharlas),
+ * así no se corta por tiempo. Resultado en dos hojas: "Examen_revision" (una fila por vuelta: la lista que vio el modelo, qué juntó y por qué, lo que
+ * propuso, si lo frenó una regla, modelos, costo y segundos) y "Examen_revision_resumen" (una fila por escenario: aprobó X de N, juntó de más, no juntó,
+ * quién lo frenó, y abajo los casos graves). examenRevisionResumen la rearma en cualquier momento; examenRevisionFrenar corta el lote en curso.
  *
  * Qué mide: dado un conjunto de remedios que vienen de fuentes distintas (escrito, caja leída por la máquina, indicación del médico),
  * ¿junta los que son el mismo con otro nombre y deja separados los que no? Hay dos errores y no pesan igual:
@@ -20,7 +22,7 @@
  *  EX_REV_MODELO    opus, sonnet o haiku para obligar a ese modelo (sirve para comparar). Vacío = el que usaría el bot (Opus, o el de MODELO_RECETA_REVISION).
  * En cada vuelta se ve también lo que PROPUSO el modelo y si una regla del código lo frenó (dosis distintas, drogas sabidas distintas): así se mide al modelo solo,
  * no a las reglas que lo cubren.
- * Corta a los 5 minutos, con escenarios completos, y dice cuáles faltaron: se vuelve a correr con EX_FILTRO_REV.
+ * Costo: unos US$ 0,02 por vuelta con Opus (17 escenarios x 2 vueltas, menos los 2 que no llaman a la IA: unos US$ 0,6 y 5 a 8 minutos).
  */
 
 function exRevEscenarios_() {
@@ -71,67 +73,121 @@ function exRevEscenarios_() {
   ];
 }
 
+const EXREV_HOJA = 'Examen_revision'; var EXREV_MIN_POR_LOTE = 3.8; // var: la prueba lo baja para forzar el corte del lote
+const EXREV_COLS = ['escenario', 'vuelta', 'modelo', 'tipo', 'aprueba', 'qué falló', 'lista que vio el modelo', 'qué juntó y por qué', 'lo que propuso el modelo', 'regla', 'llamadas', 'costo US$', 'segundos', 'modelos usados'];
+
+/** Arranca el examen: borra las hojas viejas y deja el estado del lote. Opcionales: EX_REPETICIONES (2), EX_FILTRO_REV (ids), EX_REV_MODELO (opus, sonnet o haiku). */
 function examenRevision() {
-  const inicio = Date.now(), reps = Number(prop_('EX_REPETICIONES')) || 2;
-  const filtro = String(prop_('EX_FILTRO_REV') || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(String);
-  const modX = IA_MODELOS[String(prop_('EX_REV_MODELO') || '').toLowerCase().trim()] || null;
-  const esc = exRevEscenarios_().filter(function (e) { return !filtro.length || filtro.indexOf(e.id) >= 0; });
+  const reps = Math.max(1, Math.min(10, Number(prop_('EX_REPETICIONES')) || 2));
+  const filtro = String(prop_('EX_FILTRO_REV') || '').split(/[,;\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(String);
+  const esc = exRevEscenarios_().filter(function (e) { return !filtro.length || filtro.indexOf(e.id.toUpperCase()) >= 0; });
+  if (!esc.length) { Logger.log('Ningún escenario para correr. Los ids son: ' + exRevEscenarios_().map(function (e) { return e.id; }).join(', ')); return; }
+  examenRevisionFrenar();
+  const ss = ss_(); [EXREV_HOJA, EXREV_HOJA + '_resumen'].forEach(function (n) { const h = ss.getSheetByName(n); if (h) ss.deleteSheet(h); });
+  PropertiesService.getScriptProperties().setProperty('EXREV_ESTADO', JSON.stringify({ pos: 0, v: reps, mod: String(prop_('EX_REV_MODELO') || '').toLowerCase().trim(), ids: esc.map(function (e) { return e.id; }) }));
+  Logger.log('Revisión de repetidos: ' + esc.length + ' escenarios x ' + reps + ' vueltas.');
+  exRevLote();
+}
+function examenRevisionFrenar() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'exRevLote') ScriptApp.deleteTrigger(t); });
+}
+/** Un lote de unos 4 minutos; si no termina, se relanza solo en un minuto. No lleva guion bajo: es manejadora de disparador. */
+function exRevLote() {
+  const inicio = Date.now(), p = PropertiesService.getScriptProperties();
+  examenRevisionFrenar();
+  let st = null; try { st = JSON.parse(p.getProperty('EXREV_ESTADO') || 'null'); } catch (e) {}
+  if (!st) { Logger.log('No hay un examen de la revisión en curso (examenRevision para empezar).'); return; }
+  if (!prop_('ANTHROPIC_KEY')) throw new Error('Falta ANTHROPIC_KEY.');
+  const ss = ss_(), todos = exRevEscenarios_(), esc = st.ids.map(function (id) { return todos.filter(function (e) { return e.id === id; })[0]; }).filter(Boolean);
+  let sh = ss.getSheetByName(EXREV_HOJA);
+  if (!sh) { sh = ss.insertSheet(EXREV_HOJA); sh.getRange(1, 1, 1, EXREV_COLS.length).setValues([EXREV_COLS]); sh.setFrozenRows(1); sh.getRange(1, 1, 1, EXREV_COLS.length).setFontWeight('bold'); }
+  const modX = IA_MODELOS[st.mod] || null, trabajos = [];
+  esc.forEach(function (e) { for (let r = 1; r <= st.v; r++) trabajos.push({ e: e, r: r }); });
   const origLog = logError_, origIA = iaLlamar_;
-  let llamadas = 0, hechosLog = [], ultimaIA = null;
+  let hechosLog = [], ultimaIA = null, llam = 0, usd = 0, mods = {};
   logError_ = function (w, t, a, b) { hechosLog.push(String(b || '')); };
-  iaLlamar_ = function () { llamadas++; ultimaIA = origIA.apply(this, arguments); return ultimaIA; }; // se guarda lo que propuso el modelo, para ver aparte lo que frenó una regla
-  const filas = [], porEsc = [], faltaron = [];
+  iaLlamar_ = function () { // guarda lo que propuso el modelo (para ver aparte lo que frenó una regla), las llamadas, el costo y el modelo de cada una
+    const u0 = typeof IA_USD === 'number' ? IA_USD : 0;
+    ultimaIA = origIA.apply(this, arguments); llam++; usd += Math.max(0, (typeof IA_USD === 'number' ? IA_USD : 0) - u0);
+    try { const m = String((IA_ULT_MODELO && IA_ULT_MODELO.id) || ''), k = /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : /haiku/.test(m) ? 'Haiku' : (m || '?'); mods[k] = (mods[k] || 0) + 1; } catch (e) {}
+    return ultimaIA;
+  };
   EX_SIN_ESCRIBIR = true; if (modX) EX_MODELO_FORZADO = modX;
   try {
-    for (let i = 0; i < esc.length; i++) {
-      const e = esc[i];
-      if (Date.now() - inicio > 5 * 60 * 1000) { faltaron.push(e.id); continue; }
-      const esperado = {}; e.juntar.forEach(function (g) { g.slice(1).forEach(function (n) { esperado[n] = 1; }); });
-      let bien = 0, deMas = 0, deMenos = 0, llam = 0, juntoAlgo = 0, propuso = 0;
-      for (let r = 1; r <= reps; r++) {
-        const M = e.meds.map(function (x, k) { return Object.assign({}, x, { _n: k + 1 }); });
-        const lista = M.map(function (x, k) { return (k + 1) + '. ' + [x.droga, x.mg, x.principio ? 'droga: ' + x.principio : ''].filter(String).join(' | ') + ' (de ' + (x.origen === 'indicación' ? 'indicación' : x.foto === 'si' ? 'caja' : 'escrito') + ')'; }).join(' / ');
-        hechosLog = []; ultimaIA = null; const antes = llamadas; let err = '';
-        try { rcRevisarRepetidos_({ wa_id: 'examen_rev' }, M); } catch (x) { err = 'ERROR: ' + x; }
-        const quedan = {}; M.forEach(function (x) { quedan[x._n] = 1; });
-        const sacados = e.meds.map(function (x, k) { return k + 1; }).filter(function (n) { return !quedan[n]; });
-        const demas = sacados.filter(function (n) { return !esperado[n]; });
-        const faltan = Object.keys(esperado).map(Number).filter(function (n) { return quedan[n]; });
-        const llamo = llamadas - antes;
-        if (sacados.length) juntoAlgo++;
-        llam += llamo;
-        let res = 'sí';
-        if (err) res = 'NO (' + err + ')';
-        else if (e.sinLlamada && llamo) res = 'NO (llamó a la IA sin necesidad)';
-        else if (e.gris) res = sacados.length ? 'gris: juntó' : 'gris: no juntó';
-        else if (demas.length) res = 'NO, JUNTÓ DE MÁS';
-        else if (faltan.length) res = 'NO, no juntó lo que debía';
-        if (!e.gris) { if (res === 'sí') bien++; else if (demas.length) deMas++; else deMenos++; }
-        // Lo que PROPUSO el modelo, antes de las reglas del código: si propone juntar y no se junta, lo frenó una regla (dosis distintas, drogas sabidas distintas)
-        const prop = (ultimaIA && Array.isArray(ultimaIA.grupos) ? ultimaIA.grupos : []).filter(function (g) { return g && Array.isArray(g.nros) && g.nros.length > 1; });
-        if (prop.length) propuso++;
-        const txtProp = !llamo ? '(no se llamó)' : prop.length ? 'propuso juntar ' + prop.map(function (g) { return g.nros.join('+'); }).join(' y ') : 'no propuso juntar nada';
-        filas.push([e.id, r, lista, hechosLog.join(' | ') || (sacados.length ? '(juntó sin anotar)' : '(no juntó nada)'), res, txtProp, prop.length && !sacados.length ? 'lo frenó una regla del código' : '']);
+    while (st.pos < trabajos.length) {
+      if (Date.now() - inicio > EXREV_MIN_POR_LOTE * 60000) {
+        p.setProperty('EXREV_ESTADO', JSON.stringify(st));
+        ScriptApp.newTrigger('exRevLote').timeBased().after(60 * 1000).create();
+        Logger.log('Pausa: ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
+        return;
       }
-      porEsc.push([e.id, e.gris ? 'gris' : e.juntar.length ? 'debe juntar' : 'no debe juntar', e.desc, e.gris ? '(no cuenta)' : bien + ' de ' + reps, e.gris ? juntoAlgo + ' de ' + reps + ' juntó' : deMas, e.gris ? '' : deMenos, llam + ' llamadas, el modelo propuso juntar en ' + propuso]);
+      const j = trabajos[st.pos++], e = j.e, t0 = Date.now();
+      hechosLog = []; ultimaIA = null; llam = 0; usd = 0; mods = {};
+      const esperado = {}; e.juntar.forEach(function (g) { g.slice(1).forEach(function (n) { esperado[n] = 1; }); });
+      const M = e.meds.map(function (x, k) { return Object.assign({}, x, { _n: k + 1 }); });
+      const lista = M.map(function (x, k) { return (k + 1) + '. ' + [x.droga, x.mg, x.principio ? 'droga: ' + x.principio : ''].filter(String).join(' | ') + ' (de ' + (x.origen === 'indicación' ? 'indicación' : x.foto === 'si' ? 'caja' : 'escrito') + ')'; }).join(' / ');
+      let err = '';
+      try { rcRevisarRepetidos_({ wa_id: 'examen_rev' }, M); } catch (x) { err = 'ERROR: ' + x; }
+      const quedan = {}; M.forEach(function (x) { quedan[x._n] = 1; });
+      const sacados = e.meds.map(function (x, k) { return k + 1; }).filter(function (n) { return !quedan[n]; });
+      const demas = sacados.filter(function (n) { return !esperado[n]; });
+      const faltan = Object.keys(esperado).map(Number).filter(function (n) { return quedan[n]; });
+      let ap = 'SÍ', falla = '';
+      if (err) { ap = 'NO'; falla = err; }
+      else if (e.sinLlamada && llam) { ap = 'NO'; falla = 'llamó a la IA sin necesidad'; }
+      else if (e.gris) { ap = 'GRIS'; falla = sacados.length ? 'juntó ' + sacados.join('+') : 'no juntó'; }
+      else if (demas.length) { ap = 'NO'; falla = 'JUNTÓ DE MÁS (' + demas.join('+') + ')'; }
+      else if (faltan.length) { ap = 'NO'; falla = 'no juntó lo que debía (' + faltan.join('+') + ')'; }
+      const prop = (ultimaIA && Array.isArray(ultimaIA.grupos) ? ultimaIA.grupos : []).filter(function (g) { return g && Array.isArray(g.nros) && g.nros.length > 1; });
+      const txtProp = !llam ? '(no se llamó)' : prop.length ? 'propuso juntar ' + prop.map(function (g) { return g.nros.join('+'); }).join(' y ') : 'no propuso juntar nada';
+      sh.appendRow([e.id, j.r, modX ? modX.id : 'bot', e.gris ? 'gris' : e.juntar.length ? 'debe juntar' : 'no debe juntar', ap, falla, short_(lista, 600),
+        short_(hechosLog.join(' | ') || (sacados.length ? '(juntó sin anotar)' : '(no juntó nada)'), 600), txtProp, prop.length && !sacados.length ? 'lo frenó una regla del código' : '', llam,
+        Math.round(usd * 10000) / 10000, Math.round((Date.now() - t0) / 100) / 10, Object.keys(mods).map(function (k) { return k + ' x' + mods[k]; }).join(', ') || '(sin llamadas)']);
+      p.setProperty('EXREV_ESTADO', JSON.stringify(st));
     }
   } finally { logError_ = origLog; iaLlamar_ = origIA; EX_SIN_ESCRIBIR = false; EX_MODELO_FORZADO = null; }
-
-  const ss = ss_();
-  let sh = ss.getSheetByName('Examen_revision');
-  if (!sh) sh = ss.insertSheet('Examen_revision');
-  sh.clear();
-  const nCuenta = porEsc.filter(function (x) { return x[1] !== 'gris'; }), graves = nCuenta.reduce(function (n, x) { return n + (Number(x[4]) || 0); }, 0);
-  const dMenos = nCuenta.reduce(function (n, x) { return n + (Number(x[5]) || 0); }, 0);
-  const out = [['Examen de la revisión de repetidos', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'), 'versión ' + BOT_VERSION, (modX ? 'modelo ' + modX.id : 'modelo del bot'), reps + ' vueltas', llamadas + ' llamadas a la IA', ''],
-    ['JUNTÓ DE MÁS (el error grave)', graves, 'no juntó lo que debía (tolerable)', dMenos, faltaron.length ? 'Cortó por tiempo, faltaron: ' + faltaron.join(', ') : '', '', ''],
-    ['', '', '', '', '', '', ''], ['escenario', 'tipo', 'qué prueba', 'bien', 'juntó de más', 'no juntó', 'llamadas']];
-  porEsc.forEach(function (x) { out.push(x); });
-  out.push(['', '', '', '', '', '', '']); out.push(['escenario', 'vuelta', 'lista que vio el modelo', 'qué juntó y por qué', 'resultado', 'lo que propuso el modelo', 'regla']);
-  filas.forEach(function (f) { out.push(f); });
-  sh.getRange(1, 1, out.length, 7).setValues(out);
-  sh.getRange(1, 1, 1, 7).setFontWeight('bold'); sh.getRange(2, 1, 1, 7).setFontWeight('bold'); sh.getRange(4, 1, 1, 7).setFontWeight('bold');
-  sh.setColumnWidth(3, 420); sh.setColumnWidth(4, 360);
-  sh.getRange(1, 1, out.length, 7).setWrap(true).setVerticalAlignment('top');
-  console.log('Juntó de más: ' + graves + '. No juntó lo que debía: ' + dMenos + '. ' + llamadas + ' llamadas. Detalle en la hoja Examen_revision.' + (faltaron.length ? ' Faltaron por tiempo: ' + faltaron.join(', ') : ''));
+  p.deleteProperty('EXREV_ESTADO');
+  examenRevisionResumen();
+  Logger.log('Examen de la revisión terminado: hoja ' + EXREV_HOJA + '_resumen.');
 }
+
+/** Hoja Examen_revision_resumen: una fila por escenario, el total de errores graves arriba y, abajo, cada vuelta que juntó de más. Se puede ejecutar en cualquier momento. */
+function examenRevisionResumen() {
+  const ss = ss_(), sh = ss.getSheetByName(EXREV_HOJA);
+  if (!sh || sh.getLastRow() < 2) { Logger.log('Todavía no hay resultados.'); return; }
+  const desc = {}; exRevEscenarios_().forEach(function (e) { desc[e.id] = e.desc; });
+  const M = {}, orden = [], graves = []; let usdT = 0, llamT = 0, segT = 0, modelo = '';
+  sh.getRange(2, 1, sh.getLastRow() - 1, EXREV_COLS.length).getValues().forEach(function (r) {
+    const id = String(r[0]); modelo = String(r[2]);
+    if (!M[id]) { M[id] = { tipo: String(r[3]), tot: 0, ok: 0, deMas: 0, deMenos: 0, gris: [], llam: 0, prop: 0, frenada: 0, mods: {} }; orden.push(id); }
+    const o = M[id]; o.tot++; o.llam += Number(r[10]) || 0; usdT += Number(r[11]) || 0; llamT += Number(r[10]) || 0; segT += Number(r[12]) || 0;
+    if (/propuso juntar/.test(String(r[8]))) o.prop++; if (String(r[9])) o.frenada++;
+    String(r[13] || '').split(', ').forEach(function (x) { const m = /^(\S+) x(\d+)$/.exec(x); if (m) o.mods[m[1]] = (o.mods[m[1]] || 0) + Number(m[2]); });
+    if (r[4] === 'GRIS') o.gris.push(String(r[5])); else if (r[4] === 'SÍ') o.ok++;
+    else if (/JUNTÓ DE MÁS/.test(String(r[5]))) { o.deMas++; graves.push([id, r[1], r[6], r[7], r[8], r[9]]); } else o.deMenos++;
+  });
+  let tDeMas = 0, tDeMenos = 0, bien = 0, mal = 0;
+  orden.forEach(function (id) { const o = M[id]; if (o.tipo === 'gris') return; tDeMas += o.deMas; tDeMenos += o.deMenos; if (o.ok === o.tot) bien++; else mal++; });
+  const ancho = 9, filas = [
+    ['EXAMEN DE LA REVISIÓN DE REPETIDOS', 'versión ' + BOT_VERSION, 'modelo ' + modelo, exRevFecha_(), '', '', '', '', ''],
+    ['JUNTÓ DE MÁS (el error grave)', tDeMas, 'no juntó lo que debía (tolerable)', tDeMenos, bien + ' escenarios sin fallas, ' + mal + ' con fallas', 'costo US$ ' + Math.round(usdT * 100) / 100, llamT + ' llamadas', Math.round(segT) + ' s', ''],
+    [], ['escenario', 'tipo', 'qué prueba', 'aprobó', 'juntó de más', 'no juntó', 'el modelo propuso juntar / lo frenó una regla', 'llamadas por modelo', 'gris: qué hizo']];
+  orden.forEach(function (id) {
+    const o = M[id], g = o.tipo === 'gris';
+    filas.push([id, o.tipo, desc[id] || '', g ? '(no cuenta)' : o.ok + ' de ' + o.tot, g ? '' : o.deMas, g ? '' : o.deMenos, o.prop + ' de ' + o.tot + ' / ' + o.frenada,
+      Object.keys(o.mods).map(function (k) { return k + ' x' + o.mods[k]; }).join(', ') || '(sin llamadas)', g ? o.gris.join(' | ') : '']);
+  });
+  if (graves.length) {
+    filas.push([]); filas.push(['VUELTAS QUE JUNTARON DE MÁS', 'vuelta', 'lista que vio el modelo', 'qué juntó y por qué', 'lo que propuso', 'regla', '', '', '']);
+    graves.forEach(function (g) { filas.push([g[0], g[1], g[2], g[3], g[4], g[5], '', '', '']); });
+  }
+  const datos = filas.map(function (f) { const x = f.slice(); while (x.length < ancho) x.push(''); return x.slice(0, ancho); });
+  let shR = ss.getSheetByName(EXREV_HOJA + '_resumen');
+  if (!shR) shR = ss.insertSheet(EXREV_HOJA + '_resumen'); else shR.clear();
+  try { shR.getRange(1, 1, datos.length, 2).setNumberFormat('@'); } catch (e) {}
+  shR.getRange(1, 1, datos.length, ancho).setValues(datos);
+  shR.getRange(4, 1, 1, ancho).setFontWeight('bold'); shR.getRange(1, 1, 2, ancho).setFontWeight('bold'); shR.setFrozenRows(4);
+  try { shR.setColumnWidth(3, 420); shR.getRange(1, 1, datos.length, ancho).setWrap(true).setVerticalAlignment('top'); } catch (e) {}
+  Logger.log('Juntó de más: ' + tDeMas + '. No juntó lo que debía: ' + tDeMenos + '. ' + llamT + ' llamadas, US$ ' + Math.round(usdT * 100) / 100 + '. Detalle en la hoja ' + EXREV_HOJA + '_resumen.');
+}
+function exRevFecha_() { return Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'); }
