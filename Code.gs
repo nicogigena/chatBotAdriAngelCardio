@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.545';
+const BOT_VERSION = '1.9.546';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3148,7 +3148,10 @@ function ctxCharla_(c, cat, msgs) {
   }
   if (uU0 && uU0.role === 'user' && /\b(particular(mente)?|la pago yo|lo pago yo|pagando|sin pami|por fuera de pami)\b/i.test(txt(uU0)) && !/\ben particular\b|algo particular/i.test(txt(uU0))) out.push('- Pide atención particular, fuera de PAMI (la paga la persona): eso no lo toma el asistente. No empieces un turno ni la ficha: derivá a Pablo (derivar=true, derivar_a=Pablo, motivo "consulta particular").');
   // Ya dijo en su mensaje si es primera vez o control ("tengo un turno con la doctora, es 1 vez"): no se le vuelve a preguntar
-  if (esTurno_(c.tramite) && uU0 && uU0.role === 'user' && RE_AVISO_TURNO.test(norm_(txt(uU0))) && turnoDeOtro_(norm_(txt(uU0)))) out.push('- Lo que cuenta de un turno ("' + short_(txt(uU0), 80) + '") es con otra entidad, un especialista o un estudio, NO con la Dra. Angel: no es que ya tenga turno con ella. El pedido de turno sigue: tomalo como un día u horario en que no puede y sumalo a la disponibilidad, sin preguntar por ese otro turno.');
+  // 1.9.546 (Examen.gs T3, 0 de 5 con el modelo del bot): "Tengo turno con el traumatólogo el martes y no tengo cómo ir" es un traslado. La línea
+  // de abajo le decía a la IA que lo tomara como un día que no puede, y eso pisaba la regla TRASLADOS: anotaba "el martes no puede" o repetía la modalidad.
+  if (esTurno_(c.tramite) && uU0 && uU0.role === 'user' && RE_AVISO_TURNO.test(norm_(txt(uU0))) && turnoDeOtro_(norm_(txt(uU0))) && TRASLADO_RE.test(norm_(txt(uU0)))) out.push('- Lo que cuenta ("' + short_(txt(uU0), 80) + '") es un turno con otro médico o para un estudio al que no puede ir por sus propios medios: es un TRASLADO (regla TRASLADOS). Poné tramite=traslado ahora, sin preguntar si lo quiere y sin seguir con la pregunta anterior; anotá turno_detalle y motivo_traslado con lo que dijo y pedí la foto de la orden de ese turno. Lo que ya dio del turno con la Dra. queda guardado.');
+  else if (esTurno_(c.tramite) && uU0 && uU0.role === 'user' && RE_AVISO_TURNO.test(norm_(txt(uU0))) && turnoDeOtro_(norm_(txt(uU0)))) out.push('- Lo que cuenta de un turno ("' + short_(txt(uU0), 80) + '") es con otra entidad, un especialista o un estudio, NO con la Dra. Angel: no es que ya tenga turno con ella. El pedido de turno sigue: tomalo como un día u horario en que no puede y sumalo a la disponibilidad, sin preguntar por ese otro turno.');
   try { // "OME por un medicamento" (1.9.483): es una receta
     if ((!c.tramite || ['otra_orden', 'estudios', 'derivacion_especialista', 'insumos'].indexOf(c.tramite) >= 0) && uU0 && uU0.role === 'user' && omeEsRemedio_(txt(uU0))) out.push('- Pide una "orden" u "OME" para un medicamento: lo que necesita es la RECETA de ese remedio. Es el trámite receta (no otra_orden ni estudios).');
   } catch (e) {}
@@ -3427,6 +3430,8 @@ const RE_PRIMERA_VEZ = /\b(es (la |mi )?(1|1ra|1era|primera)( vez| consulta)?|(1
 const RE_CONTROL = /\b(ya me atendi|soy paciente|ya soy paciente|me atiendo con (ella|la doctora|la dra)|es (un )?control|para control|me controla)\b/;
 const RE_AVISO_TURNO = /\b(tengo|ya tengo|me dieron|me asignaron|me sacaron|me dio|tengo dado)( un| el| mi)? turno\b|\btengo (consulta|cita) (con|el|para)\b|\bmi turno (es|con|para)\b/;
 const RE_PIDE_TURNO = /\b(quiero|quisiera|necesito|pedir|pido|sacar|solicitar|darme|conseguir|cambiar|cancelar|suspender|reprogramar|no puedo ir)\b/;
+/** No puede ir por sus propios medios a un turno: es un traslado (1.9.546). */
+const TRASLADO_RE = /\bno (tengo|tiene|hay) (como|con que|en que|quien (me|lo|la) (lleve|acompane)) ir\b|\bno (tengo|tiene) (como|con que|en que) ir\b|\bno (tengo|tiene|hay) quien (me|lo|la) (lleve|acompane)\b|\bno (puedo|puede) (ir|movilizar|moverme|moverse|caminar)\b|\b(necesito|necesita|pedir) (un )?traslado\b|\bno (me|se) (puedo|puede) (mover|movilizar)\b/;
 /** "El martes 15 tengo turno en la agencia de PAMI": un turno con otra entidad, un especialista o un estudio no es un turno con la Dra. (1.9.482).
  *  Caso real: con el control en curso, eso se tomó como "ya tiene turno" y el pedido se dejó de gestionar. Es un día en que no puede.
  *  true si todo lo que dice de turnos es de otro lado; si nombra a la Dra. o no dice con quién, sigue como antes. t: texto normalizado. */

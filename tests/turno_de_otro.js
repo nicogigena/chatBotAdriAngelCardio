@@ -22,6 +22,13 @@ eq(run('El martes 15 tengo turno en la agencia de PAMI, otro día puedo'),[false
 eq(run('Ya tengo turno con la Dra. el 18').slice(1),['','turno_ya_tiene'],'con la Dra.: sigue como antes');
 // contexto para la IA
 eq(R(`/otra entidad/.test(ctxCharla_({tramite:'control',datos:'{}'},{},[{role:'assistant',content:'¿Qué días puede?'},{role:'user',content:'El martes 15 tengo turno en la agencia de PAMI'}]).join('\\n'))`),true,'aviso a la IA');
+// 1.9.546 (Examen.gs T3): turno con otro médico al que no puede ir: es un traslado, no un día que no puede
+const CX=u=>R(`ctxCharla_({tramite:'control',datos:'{}'},{},[{role:'assistant',content:'¿Prefiere virtual o presencial?'},{role:'user',content:${JSON.stringify(u)}}]).join('\\n')`);
+eq(/TRASLADO/.test(CX('Tengo turno con el traumatólogo el martes y no tengo cómo ir')),true,'T3: aviso de traslado');
+eq(/día u horario en que no puede/.test(CX('Tengo turno con el traumatólogo el martes y no tengo cómo ir')),false,'T3: no lo manda a la disponibilidad');
+eq(/TRASLADO/.test(CX('El jueves tengo turno para la ecografía y no tengo quien me lleve')),true,'sin quien la lleve: traslado');
+eq(/TRASLADO/.test(CX('El martes 15 tengo turno en la agencia de PAMI')),false,'sin problema para ir: sigue siendo un día que no puede');
+eq(/otra entidad/.test(CX('El martes 15 tengo turno en la agencia de PAMI')),true,'el aviso de siempre sigue');
 // síntomas al mail
 const S=(u,fa)=>R(`(function(){ LOG=[]; var d={control:{motivo_control:'control'}}; sintomasTurno_({wa_id:'549',tramite:'control'},d,[{role:'assistant',content:'¿Para qué es el control?'},{role:'user',content:${JSON.stringify(u)}}],${fa||'null'}); return d.control._sintomas||''; })()`);
 eq(S('Para control. Hace una semana que estoy con mareos y me falta el aire al caminar.'),'Hace una semana que estoy con mareos y me falta el aire al caminar.','síntomas anotados');
