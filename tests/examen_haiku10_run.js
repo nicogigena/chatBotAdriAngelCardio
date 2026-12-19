@@ -137,4 +137,9 @@ R("delete __PROPS.H10_VUELTAS_BOT; delete __PROPS.H10_VUELTAS;");
 // 1.9.570: los escenarios de Examen.gs corren con FICHA_PRESENTACION = no (arrancan con la ficha empezada; con la llave en si el bot pedía presentarse y tapaba la pregunta del escenario)
 const xp=R("exChEscenariosX_().map(function(e){return e.props&&e.props.FICHA_PRESENTACION;})");
 eq(xp.length>100&&xp.every(function(v){return v==='no';}),true,'EX-: todos llevan FICHA_PRESENTACION = no');
+// 1.9.571: el resumen no rompe el lote si Google corta con "timed out": reintenta y, si no puede, deja un disparador (uno solo)
+const rsg=R("var __n=0, __orig=examenBotHaiku10Resumen; examenBotHaiku10Resumen=function(){ __n++; if(__n<3) throw new Error('Service Spreadsheets timed out'); }; var __r1=exH10ResumenSeguro_(); var __a=__n; __n=-100; var __r2=exH10ResumenSeguro_(); var __b=__n; examenBotHaiku10Resumen=function(){ throw new Error('timed out'); }; var __r3=exH10ResumenSeguro_(); var __r4=exH10ResumenSeguro_(); var __tr=ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction&&t.getHandlerFunction()==='examenBotHaiku10Resumen';}).length; examenBotHaiku10Resumen=__orig; ({r1:__r1,a:__a,r3:__r3,r4:__r4,tr:__tr})");
+eq([rsg.r1,rsg.a],[true,3],'resumen: falla 2 veces, a la tercera sale (3 intentos)');
+eq([rsg.r3,rsg.r4],[false,false],'resumen: si no puede nunca, no tira error');
+eq(rsg.tr<=1,true,"resumen: queda un solo disparador de reintento ("+rsg.tr+")");
 console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;

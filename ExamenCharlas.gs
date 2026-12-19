@@ -903,6 +903,19 @@ function examenBotHaiku10Reiniciar() {
   PropertiesService.getScriptProperties().deleteProperty('EX4_ESTADO');
   [EXH10_HOJA, EXH10_HOJA + '_resumen'].forEach(function (n) { const sh = ss_().getSheetByName(n); if (sh) ss_().deleteSheet(sh); });
 }
+/** Arma el resumen sin romper nunca el lote (1.9.571): Google a veces corta con "Service Spreadsheets timed out" al leer las hojas grandes, y como la llamada del final no tenía try, la parte que ya había terminado salía con error y sin resumen (19/12, parte A). Reintenta 3 veces con espera; si no puede, deja un disparador para armarlo en 2 minutos (uno solo) y sigue. El resumen también se puede correr a mano: examenBotHaiku10Resumen. */
+function exH10ResumenSeguro_() {
+  for (let i = 1; i <= 3; i++) {
+    try { examenBotHaiku10Resumen(); return true; }
+    catch (e) { Logger.log('Resumen BotHaiku10: intento ' + i + ' falló (' + short_(String(e), 120) + ')'); if (i < 3) Utilities.sleep(4000 * i); }
+  }
+  try {
+    ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'examenBotHaiku10Resumen') ScriptApp.deleteTrigger(t); });
+    ScriptApp.newTrigger('examenBotHaiku10Resumen').timeBased().after(2 * 60 * 1000).create();
+    Logger.log('Resumen BotHaiku10: no se pudo ahora, se arma solo en 2 minutos (o corré examenBotHaiku10Resumen).');
+  } catch (e) {}
+  return false;
+}
 /** Hoja Examen_bothaiku10_resumen: una fila por escenario con Haiku contra el bot, y el veredicto. Se puede ejecutar en cualquier momento. */
 function examenBotHaiku10Resumen() {
   const ss = ss_(), sh = ss.getSheetByName(EXH10_HOJA);
@@ -1052,7 +1065,7 @@ function exCharlasLote() {
     while (st.pos < trabajos.length) {
       if (Date.now() - inicio > EXCH_MIN_POR_LOTE * 60000) {
         p.setProperty('EX4_ESTADO', JSON.stringify(st));
-        if (st.hoja) { try { examenBotHaiku10Resumen(); } catch (e) {} } // el avance se ve en la hoja de resumen en cada pausa
+        if (st.hoja) exH10ResumenSeguro_(); // el avance se ve en la hoja de resumen en cada pausa
         ScriptApp.newTrigger('exCharlasLote').timeBased().after(60 * 1000).create();
         Logger.log('Pausa: ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
         return;
@@ -1060,7 +1073,7 @@ function exCharlasLote() {
       // Una charla larga (la ficha entera, hasta unos 4 minutos) solo arranca si queda tiempo: Apps Script corta a los 6 minutos por ejecución
       if (trabajos[st.pos].e.largo && Date.now() - inicio > 40000) {
         p.setProperty('EX4_ESTADO', JSON.stringify(st));
-        if (st.hoja) { try { examenBotHaiku10Resumen(); } catch (e) {} }
+        if (st.hoja) exH10ResumenSeguro_();
         ScriptApp.newTrigger('exCharlasLote').timeBased().after(60 * 1000).create();
         Logger.log('Pausa antes de una charla larga (' + trabajos[st.pos].e.n + '): ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
         return;
@@ -1078,7 +1091,7 @@ function exCharlasLote() {
     }
   } finally { exChRestaurar_(); }
   p.deleteProperty('EX4_ESTADO');
-  if (st.hoja) { examenBotHaiku10Resumen(); Logger.log('Parte terminada: hoja ' + EXH10_HOJA + '_resumen.'); return; }
+  if (st.hoja) { exH10ResumenSeguro_(); Logger.log('Parte terminada: hoja ' + EXH10_HOJA + '_resumen.'); return; }
   examenCharlasResumen();
   Logger.log('Examen de charlas terminado: hoja ' + EXCH_HOJA + '_resumen.');
 }
