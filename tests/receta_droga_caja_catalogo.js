@@ -34,4 +34,10 @@ it('la droga sola (sin marca) también', y.droga==='Atorvastatina');
 R(`MED_DROGAS=[];`);
 y=JSON.parse(R(`var yy={droga:'Lipitor'}; rcDrogaDeFoto_(yy,{droga:'Lipitor (atorvastatin)',genFoto:true,foto:'si'}); JSON.stringify(yy)`));
 it('sin catálogo no toca nada', /atorvastatin\)/.test(y.droga) && !y.drogaConf);
+// 1.9.554 (examen de recetas N4): el catálogo de PAMI dice "atorvastatín"; la caja ya dice "Atorvastatina" en castellano y no se cambia
+R(`medTabla_=function(){ return [{droga:'ATORVASTATÍN'},{droga:'GABAPENTINA'}]; }; MED_DROGAS=null;`);
+y=JSON.parse(R(`var x={droga:'Atorvastatina',genFoto:true,principio:'Atorvastatina'}; rcDrogaCatFoto_(x); JSON.stringify(x)`));
+it('la caja en castellano queda: '+y.droga, y.droga==='Atorvastatina' && !y.drogaConf);
+y=JSON.parse(R(`var x={droga:'Gabapentin',genFoto:true,principio:'gabapentin'}; rcDrogaCatFoto_(x); JSON.stringify(x)`));
+it('camino feliz: la del inglés sigue pasando a la del catálogo: '+y.droga, y.droga==='Gabapentina');
 console.log(ok+' ok, '+mal+' mal'); if(mal) process.exitCode=1;

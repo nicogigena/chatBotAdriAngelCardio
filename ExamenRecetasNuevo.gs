@@ -138,7 +138,7 @@ function rnEscenarios_() {
       { u: 'No la tengo', ok: /no hay problema|solicitud de recetas|d[ií]as/i, no: /psicof[aá]rmaco/i }
     ] },
     { id: 'N4', desc: 'Remedio de un especialista: la indicación se pide sin exigirla', pasos: [
-      { foto: 'TIPO: caja\nMEDICO:\n | Atorvastatina | 20 mg | comprimidos | 30 |  | tomar', ok: /atorvastatina/i },
+      { foto: 'TIPO: caja\nMEDICO:\n | Atorvastatina | 20 mg | comprimidos | 30 |  | tomar', ok: /atorvastat(ina|[ií]n)/i }, // 1.9.554: el catálogo de PAMI dice "atorvastatín"
       Object.assign({ ok: /por d[ií]a/i }, LISTO),
       { u: 'una por día, me la dio el cardiólogo, me quedan 10 días', ok: /si tiene la (indicaci[oó]n|receta o la hoja)[\s\S]*(no hay problema|no la tengo)/i, no: /necesita (la indicaci|ver la receta)|psicof/i },
       { u: 'No la tengo', ok: /no hay problema|solicitud de recetas/i }
@@ -150,7 +150,7 @@ function rnEscenarios_() {
     ] },
     { id: 'N6', desc: '"Losarcor 50 mg" + "Listo" juntos: el remedio entra', pasos: [
       { foto: 'TIPO: caja\nMEDICO:\nRovartal | Rosuvastatina | 10 mg | comprimidos | 30 |  | tomar', ok: /rovartal|rosuvastatina/i },
-      { u: 'Losarcor 50 mg\nListo', ok: /losarcor|losart[aá]n/i, st: function (st) { return (st.cola || []).length + (st.lista || []).length + (st.actual ? 1 : 0) >= 2 ? '' : 'quedó 1 solo remedio'; } } // puede preguntar "¿Es Losartán?": está bien, el remedio no se perdió
+      { u: 'Losarcor 50 mg\nListo', ok: /losarcor|losacor|losart[aá]n/i, st: function (st) { return (st.cola || []).length + (st.lista || []).length + (st.actual ? 1 : 0) >= 2 ? '' : 'quedó 1 solo remedio'; } } // puede preguntar "¿Es Losartán?": está bien, el remedio no se perdió
     ] },
     { id: 'N7', desc: 'Gotas y ampollas: frascos y ampollas, sin cajas ni ml', pasos: [
       { u: 'uso krytantek ofteno gotas para el glaucoma', ok: /anotado/i },
