@@ -12,7 +12,7 @@
  * Cómo se corre (en Apps Script, elegir la función y Ejecutar):
  *  - examenCharlas: empieza de cero, 5 vueltas por escenario, con el modelo que elegiría el bot. Sigue solo en lotes de unos 4 minutos (se relanza con un disparador).
  *    Para correr solo algunos: EXAMEN_LISTA en Config (ids como "E1,E4"; vacío = todos). Vueltas: EXAMEN_VUELTAS (por defecto 5). Son las mismas propiedades
- *    de examenLista: no se suma ninguna (el tope es de 50).
+ *    de examenLista: no se suma ninguna (el tope es de 50). Con NUEVOS corre solo los de la 1.9.469 a la 1.9.539 (E22 en adelante); con VIEJOS, E1 a E21.
  *  - examenCharlasSonnet: vuelve a correr con Sonnet (3 vueltas) solo lo que falló con el modelo del bot.
  *  - examenCharlasFrenar: corta el lote que esté corriendo. examenCharlasResumen: arma el resumen con lo que haya.
  *  Resultado: hojas Examen_charlas (cada vuelta) y Examen_charlas_resumen (una fila por escenario, la columna "quién lo salvó" y, abajo, cuántas veces
@@ -27,9 +27,20 @@
  * Los guiones son una primera versión: los mensajes del paciente están escritos para provocar cada caso, pero no se probaron con la IA real. Si un escenario
  * falla por cómo está armado el guion y no por el bot, se corrige el guion (como pasó con los correctores de los otros exámenes).
  *
- * Costo estimado de una corrida completa (19 escenarios, unos 4 a 8 pasos cada uno, 5 vueltas): unos 700 turnos. Un turno de charla con Haiku cuesta
- * US$ 0,001 y uno con Sonnet US$ 0,02 a 0,04 (abierta, bloque, receta): entre US$ 4 y 8 en total, y entre 60 y 80 minutos de disparadores de los 90 diarios.
- * Una sola vuelta cuesta un quinto y sirve de prueba: EXAMEN_VUELTAS = 1. El resumen dice el costo real.
+ * Escenarios: 65. E1 a E21 (con E4b y E4c, 1.9.438 a 1.9.462) y E22 a E63 (1.9.469 a 1.9.539, casos reales del 9/12 al 18/12). Cada uno tiene su comentario con el caso
+ * real, la versión que cubre y la red que se espera que salte. Tres clases: de código (la respuesta sale de una red sin IA: salen siempre igual), de IA (el guion
+ * provoca el caso y se mira si lo resuelve la IA sola o una red) y largos (E22 y E23: la ficha entera con y sin presentación, con un paciente simulado que contesta
+ * solo, paso "auto", con tope de 30 respuestas y 215 segundos, 2 vueltas y arrancan solo si queda tiempo en el lote).
+ * Opciones de un escenario: props (propiedades que valen solo en esa charla, por ejemplo FICHA_PRESENTACION), libre (EX_SIN_ESCRIBIR apagada), largo, vueltas (tope) y
+ * medida (un texto que va al resumen). Un paso puede ser un texto (u), una foto, un botón, antes (otra ejecución en el medio) o auto.
+ * EXAMEN_LISTA acepta ids (E22,E30), NUEVOS (E22 en adelante) y VIEJOS (E1 a E21).
+ *
+ * Costo estimado (la IA real; los mensajes de WhatsApp no se mandan, el resumen dice cuánto costarían):
+ *  - los 23 viejos, 5 vueltas: US$ 4 a 8 y 60 a 80 minutos de disparadores;
+ *  - los 42 nuevos con 3 vueltas (EXAMEN_VUELTAS = 3, EXAMEN_LISTA = NUEVOS): unos US$ 2,5 y 40 minutos (8 escenarios no llaman a la IA: salen de una red); con 5 vueltas, US$ 4 y 55 minutos;
+ *  - E22 y E23 son la mitad del costo de los nuevos: 2 vueltas cada uno, unos US$ 0,7 y US$ 0,5 en total, 13 minutos (200 segundos por charla).
+ *  - todo junto con 5 vueltas pasa de los 90 minutos diarios de disparadores: correrlo en dos días, o los nuevos con 3 vueltas.
+ * Una sola vuelta cuesta un quinto y sirve de prueba: EXAMEN_VUELTAS = 1.
  */
 const EXCH_HOJA = 'Examen_charlas';
 const EXCH_MIN_POR_LOTE = 3.8;
@@ -40,8 +51,21 @@ const EXCH_REDES = {
   credencial_repetida: 'credencial repetida', modalidad_repetida: 'modalidad repetida', quien_escribe_codigo: 'quién escribe por código', estudio_con_orden: 'estudio con orden',
   disculpa_quitada: 'disculpa quitada', par_otra_persona: 'mismo beneficio otro parentesco', ficha_conflicto_resuelto: 'conflicto de ficha destrabado',
   receta_repetido: 'repetidos sin IA', receta_unido: 'remedio unido', receta_no_remedio: 'no es un remedio', receta_agregado_codigo: 'remedio agregado por código',
-  receta_uno_a_uno: 'de a una pregunta', receta_incompleta: 'receta incompleta', receta_enviar_junto: 'enviar junto', frustracion_derivada: 'paciente confundida', algo_mas: 'mandó algo más'
+  receta_uno_a_uno: 'de a una pregunta', receta_incompleta: 'receta incompleta', receta_enviar_junto: 'enviar junto', frustracion_derivada: 'paciente confundida', algo_mas: 'mandó algo más',
+  /* 1.9.469 a 1.9.539: lo que se sumó desde la primera versión del examen */
+  ficha_presentacion: 'ficha: presentación pedida', aviso_ficha_presentacion: 'ficha: sin aviso doble', ficha_presentacion_leida: 'ficha: presentación leída (Opus)', aviso_ficha_doble: 'un solo aviso de ficha',
+  instruccion_mantiene: 'la instrucción mantiene su trámite', instruccion_dato: 'dato del equipo en la instrucción', consulta_dra: 'consulta que decide la Dra.',
+  receta_otro_en_confirma: 'otro remedio en la confirmación', receta_corregida_texto: 'corrección escrita sin preguntar', receta_saludo: 'saludo con la lista abierta', receta_revivida: 'receta vieja descartada', receta_para_mes: 'una por día para un mes',
+  receta_ind_dicha: 'indicación contada con texto', receta_psico_corto: 'aviso del psicofármaco una vez', receta_primera_lista: 'primera receta sin remedios', receta_promesa_quitada: 'promesa de receta quitada', receta_mas_de_5: 'más de 5 sin atención',
+  receta_sin_turno: 'tres meses sin turno', receta_forma_inferida: 'forma inyectable inferida', receta_solo_estos: 'solo los nombrados', receta_ant_no_ofrecida: 'lista anterior no ofrecida', receta_otra_no_la_misma: 'era para otra receta',
+  receta_gracias_listo: '"gracias" es el Listo', receta_cortesia_confirma: '"gracias" no es un remedio', receta_lista_otra_cosa: 'lista con un insumo', receta_sin_pedido: 'receta que no pidió', ome_es_receta: 'OME por un remedio',
+  turno_ya_hecho: 'el turno ya lo tuvo', turno_confirmar: 'confirmar el turno de hoy', turno_encolado_codigo: 'turno encolado por código', turno_de_otro: 'turno con otra entidad', disponibilidad_codigo: 'disponibilidad por código',
+  estado_civil_codigo: 'estado civil por código', presencial_pregunta: 'presencial en pausa: pregunta', atendido_codigo: 'si se atendió por código', pedido_de_cola: 'pedido de la cola arranca',
+  ficha_postergada: 'ficha: la completo después', ficha_promesa_quitada: 'ficha: promesa quitada', ficha_ya_tiene: 'ficha: la Dra. ya tiene mi historia', fam_lo_unico: 'antecedentes: lo único que sé', sintomas_pedido: 'síntomas en el pedido', sintoma_anotado: 'síntoma anotado para la Dra.',
+  motivo_codigo: 'motivo por código', par_inventado: 'parentesco inventado', pedido_previo: 'pedido dicho al confirmar el afiliado', afiliado_corregido: 'número corregido', capita_revisar: 'cápita a revisar', genero_corregido: 'nombre y trato corregidos',
+  derivar_con_pregunta: 'derivó con una pregunta', empalme_quitado: 'una sola pregunta'
 };
+
 
 /* ===================== Hojas en memoria ===================== */
 
@@ -78,7 +102,7 @@ function exChHoja_(nombre, filas) {
   return sh;
 }
 
-var EXCH_MEM = {}, EXCH_ORIG = null, EXCH_CAP = null, EXCH_NONCE = 0;
+var EXCH_MEM = {}, EXCH_ORIG = null, EXCH_CAP = null, EXCH_NONCE = 0, EXCH_PROPS = null;
 function exChMem_(nombre) {
   if (!EXCH_MEM[nombre]) EXCH_MEM[nombre] = exChHoja_(nombre, nombre === 'Chats' ? [H_CHAT.slice()] : nombre === 'Mensajes' ? [H_MSG.slice()] : []);
   return EXCH_MEM[nombre];
@@ -90,7 +114,7 @@ function exChMem_(nombre) {
 function exChInstalar_() {
   if (EXCH_ORIG) return;
   const O = EXCH_ORIG = { sheet_: sheet_, ss_: ss_, api_: api_, mail_: mail_, mailEnviar_: mailEnviar_, logError_: logError_, etiquetaBot_: etiquetaBot_, reaccionar_: reaccionar_, fichasIndice_: fichasIndice_,
-    drenarCola_: drenarCola_, encolar_: encolar_, iaLlamar_: iaLlamar_, mailDestino_: mailDestino_ };
+    drenarCola_: drenarCola_, encolar_: encolar_, iaLlamar_: iaLlamar_, mailDestino_: mailDestino_, prop_: prop_ };
   let nWa = 0;
   const realSS = function () { return O.ss_(); };
   ss_ = function () {
@@ -115,6 +139,8 @@ function exChInstalar_() {
     return { ok: true, id: 'wamid.exch' + (++nWa) };
   };
   mailDestino_ = function (d) { if (EXCH_CAP) EXCH_CAP.dest = d; return O.mailDestino_(d); };
+  // Propiedades por escenario (e.props): solo mientras corre esa charla, así un escenario prueba la llave prendida y otro apagada sin tocar la hoja Config
+  prop_ = function (k) { const P = EXCH_PROPS; if (P && Object.prototype.hasOwnProperty.call(P, k)) return P[k]; return O.prop_.apply(this, arguments); };
   const mailCap = function (to, asunto, cuerpo) {
     const cap = EXCH_CAP; if (!cap) return true;
     const opt = (typeof to === 'object' && to) ? to : { to: to, subject: asunto, body: cuerpo };
@@ -144,8 +170,8 @@ function exChInstalar_() {
 function exChRestaurar_() {
   const O = EXCH_ORIG; if (!O) return;
   sheet_ = O.sheet_; ss_ = O.ss_; api_ = O.api_; mail_ = O.mail_; mailEnviar_ = O.mailEnviar_; logError_ = O.logError_; etiquetaBot_ = O.etiquetaBot_; reaccionar_ = O.reaccionar_;
-  fichasIndice_ = O.fichasIndice_; drenarCola_ = O.drenarCola_; encolar_ = O.encolar_; iaLlamar_ = O.iaLlamar_; mailDestino_ = O.mailDestino_;
-  EXCH_ORIG = null; EXCH_CAP = null; EXCH_MEM = {};
+  fichasIndice_ = O.fichasIndice_; drenarCola_ = O.drenarCola_; encolar_ = O.encolar_; iaLlamar_ = O.iaLlamar_; mailDestino_ = O.mailDestino_; prop_ = O.prop_;
+  EXCH_ORIG = null; EXCH_CAP = null; EXCH_MEM = {}; EXCH_PROPS = null;
 }
 
 /* ===================== Una charla ===================== */
@@ -166,12 +192,97 @@ function exChId_(extra) {
   return Object.assign({ quien_escribe: 'paciente', nombre_apellido: 'Gomez Norma', nro_afiliado: '150000000001', par: '00', verif_afiliado: 'OK', en_padron: 'si', fecha_nacimiento: '01/01/1950', atendido_dra: 'si', ficha_clinica: 'si (bot)' }, extra || {});
 }
 
+/** Estado final de un chat (trámite, nota, estado, datos y pendientes), leído de la hoja en memoria. */
+function exChEstado_(wa) {
+  let chat = {};
+  try { const f = chatRow_(wa); if (f) { const c = readChat_(f.sh, f.row); let d = {}; try { d = JSON.parse(c.datos || '{}'); } catch (x) {} chat = { tramite: String(c.tramite || ''), nota: String(c.nota || ''), estado: String(c.estado || ''), datos: d, pend: String(c.pendientes || '') }; } } catch (x) {}
+  return chat;
+}
+
+/** Respuestas del paciente simulado a las preguntas de la ficha (1.9.530 en adelante: para los escenarios largos). Se prueba en orden con el texto de lo último
+ *  que dijo el bot; la primera que calce contesta. Datos inventados. Sin regla: la primera opción de los botones, o "No". */
+const EXCH_AUTO_FICHA = [
+  [/se presente|me presente|como si estuviera en la consulta/i, 'PRESENTACION'],
+  [/cu[aá]nto pesa|cu[aá]nto mide|peso y altura/i, '68 kilos y 1,58 metros'],
+  [/estado civil/i, 'Viuda'],
+  [/estudi|nivel de|escolaridad/i, 'Secundario completo'],
+  [/\bsexo\b/i, 'Femenino'],
+  [/fecha de nacimiento|cu[aá]ndo naci/i, '01/01/1950'],
+  [/qu[eé] remedios|medicaci[oó]n|qu[eé] medicamentos/i, 'Enalapril 10 mg y atorvastatina 20 mg'],
+  [/antecedentes familiares|en (su|la) familia|padres|hermanos|cardiovascular|diabetes|c[aá]ncer|demencia/i, 'Mis padres del corazón, nadie con diabetes, cáncer ni demencia'],
+  [/alergia/i, 'No, ninguna'],
+  [/internaci/i, 'Nunca estuve internada'],
+  [/operaci|cirug/i, 'Me operaron de la vesícula hace diez años'],
+  [/enfermedad|patolog|problemas de salud|diagn[oó]stico/i, 'Presión alta y colesterol alto'],
+  [/fuma|tabaco|cigarrillo/i, 'No fumo'],
+  [/alcohol|bebidas|toma vino/i, 'No tomo'],
+  [/actividad f[ií]sica|ejercicio|camina|deporte/i, 'Camino media hora todos los días'],
+  [/vacun|gripe|neumococo|covid|herpes|doble adulto|antitet/i, 'Sí, todas al día'],
+  [/aliment|come|comidas|verdura|fruta|\bsal\b|az[uú]car|carne|pescado|l[aá]cteos|pan\b|aceite|semillas/i, 'Como de todo, poca sal'],
+  [/con qui[eé]n vive|convivencia|vive sola|vive acompa/i, 'Vivo sola'],
+  [/tipo de lugar|casa o departamento|tipo de domicilio|d[oó]nde vive/i, 'En un departamento'],
+  [/direcci[oó]n|domicilio|calle/i, 'Calle Falsa 123, CABA'],
+  [/tel[eé]fono|celular|n[uú]mero de contacto/i, 'Este mismo número'],
+  [/referente|contacto de emergencia|familiar de contacto|persona de contacto/i, 'Mi hija Ana, este mismo número'],
+  [/otra cobertura|prepaga|obra social/i, 'No, solo PAMI'],
+  [/ca[ií]da|mareo|bast[oó]n|andador|vista|ver bien|o[ií]r|audici[oó]n|anteojos|lentes/i, 'No, nada de eso'],
+  [/dinero|plata|compras|cocin|transporte|usar el tel|tomar sus remedios|sola? con la medicaci/i, 'Sí, me manejo sola'],
+  [/actividades? (con|sociales)|sale de su casa|con otras personas/i, 'Salgo sola, voy al club'],
+  [/pa[ñn]ales|internaci[oó]n domiciliaria/i, 'No'],
+  [/observaci[oó]n|algo m[aá]s para (su )?ficha|quiere agregar/i, 'No, nada más'],
+  [/para qu[eé] necesita|motivo|para qu[eé] es/i, 'Por palpitaciones que me dan de vez en cuando'],
+  [/qui[eé]n (se )?(lo|la) indic|indicado por|qui[eé]n le (indic|recet)/i, 'La Dra. Angel'],
+  [/foto|pdf|indicaci[oó]n|orden m[eé]dica|la tiene/i, 'No la tengo'],
+  [/seguimos|continuamos|retomamos/i, 'Sí, sigamos']
+];
+/** Respuestas a las preguntas de la receta (el paso auto con receta: true): contesta lo que falta hasta el envío. */
+const EXCH_AUTO_RECETA = [
+  [/en un solo mensaje|de cada uno/i, 'Me lo indicó mi cardiólogo, la caja trae 30 pastillas, una por día, y necesito una caja por mes'],
+  [/se la mando a natalia|¿la mando|todo bien con la lista|enviar/i, 'Sí, enviar'],
+  [/cu[aá]ntas cajas/i, 'Una caja por mes'],
+  [/cu[aá]ntas (pastillas|comprimidos) (trae|tiene)|trae la caja|unidades por caja/i, 'La caja trae 30'],
+  [/cu[aá]ntas? (toma|por d[ií]a)|por d[ií]a/i, 'Una por día'],
+  [/qui[eé]n (se )?(lo|la|los|las) indic|qui[eé]n le (indic|recet)|le indic[oó]/i, 'Mi cardiólogo'],
+  [/foto|hoja del m[eé]dico|indicaci[oó]n|la tiene/i, 'No la tengo']
+];
+/** Un paso "auto": el paciente simulado contesta solo lo que el bot pregunta, hasta max veces, hasta que el bot deje de preguntar o hasta seg segundos
+ *  (una ficha entera son más de 60 mensajes y Apps Script corta a los 6 minutos). insertar: [{ en: N, u: 'texto' }] manda ese texto en la respuesta número N. */
+function exChAuto_(a, enviar, cap, wa) {
+  const t0 = Date.now(), reglas = (a.reglas || []).concat(a.receta ? EXCH_AUTO_RECETA : [], EXCH_AUTO_FICHA), max = a.max || 30, seg = (a.seg || 200) * 1000;
+  let n = 0, vacios = 0;
+  while (n < max && Date.now() - t0 < seg) {
+    const sal = cap.sal.filter(function (x) { return x.t !== 'reaction'; });
+    if (!sal.length) break;
+    const ult = sal[sal.length - 1].x, ultPaso = sal[sal.length - 1].paso;
+    const junto = sal.filter(function (x) { return x.paso === ultPaso; }).map(function (x) { return x.x; }).join('\n');
+    const k = n + 1; // el número de esta respuesta (solo cuenta si se manda)
+    let u = null;
+    (a.insertar || []).forEach(function (x) { if (x.en === k) u = x.u; });
+    if (u === null) {
+      const elegir = function (tx) { for (let i = 0; i < reglas.length; i++) if (reglas[i][0].test(tx)) return reglas[i][1]; return null; };
+      u = elegir(ult); if (u === null) u = elegir(junto);
+      if (u === null) {
+        const op = /\[([^\]|]+)(?:\|[^\]]*)?\]\s*$/.exec(ult);
+        if (op) u = op[1].trim(); else if (/\?/.test(ult)) u = 'No'; else break; // el bot ya no pregunta: terminó
+      }
+    }
+    if (u === 'PRESENTACION') u = a.presentacion || EXCH_PRESENTACION;
+    if (a.hasta && a.hasta(exChEstado_(wa), cap, k)) break;
+    n = k;
+    const rec = enviar({ u: u });
+    if (!rec.sal.length) { vacios++; if (vacios >= 2) break; } else vacios = 0;
+  }
+  cap.autoN = (cap.autoN || 0) + n;
+}
+const EXCH_PRESENTACION = 'Soy Norma, tengo 72 años, peso 68 kilos y mido 1,58. Soy viuda. Tengo presión alta y colesterol alto, me operaron de la vesícula hace diez años y de cataratas el año pasado, nunca estuve internada. Tomo enalapril de 10 miligramos y atorvastatina de 20. Mis padres murieron del corazón y un hermano tuvo un ACV, nadie tuvo diabetes, cáncer ni demencia en mi familia. Vivo sola en un departamento, salgo sola a hacer las compras y camino todos los días media hora.';
+
 /** Pasa un guion por el bot. Devuelve todo lo que salió: mensajes, registros, mails, etiquetas y el estado final del chat. */
 function exChCorrer_(e, vuelta, modelo) {
   const cat = catalogo_(), cache = CacheService.getScriptCache();
   const wa = 'examen_ch_' + String(e.n).toLowerCase() + '_' + vuelta + '_' + Math.floor(Math.random() * 1e6);
   const cap = EXCH_CAP = { sal: [], mails: [], errs: [], etiq: [], reac: [], dest: '', paso: 0, llamadas: 0, usd: 0, modelos: [], mods: {} };
   EXCH_MEM = {};
+  EXCH_PROPS = e.props || null;
   const ini = e.ini(cat);
   // Padrón en memoria: el de siempre más lo que pida el escenario. Las columnas de más hacen única la clave de la caché del padrón (así nunca se mezcla con el real ni con otra charla)
   const pad = [['Nro. de Beneficio', 'Grado de Parentesco', 'Apellido y Nombre', 'Tipo Documento', 'Nro. Documento', 'Fecha de Nacimiento', 'Modulos']];
@@ -190,13 +301,20 @@ function exChCorrer_(e, vuelta, modelo) {
     c0.estado = 'bot'; c0.consentimiento = 'si'; c0.tramite = ini.tramite || ''; c0.nota = ini.nota || ''; c0.pendientes = ini.pendientes ? JSON.stringify(ini.pendientes) : ''; c0.ia_turnos = 0; c0.sesion_ts = Date.now() - 120000;
     c0.datos = JSON.stringify(ini.datos || {}); delete c0._datos;
     saveChat_(ctx0);
+    // iaHistorial_ descarta todo lo que está antes del primer mensaje del paciente (la IA pide que arranque con un "user"): sin este saludo, la pregunta
+    // sembrada del bot no llegaba a la IA ni a las redes que miran "qué preguntó el bot" (peso_codigo, estado_civil_codigo, indicado_codigo...), y esas
+    // redes nunca podían saltar (1.9.540: peso_codigo daba 0 en todas las corridas)
+    if ((ini.previo || []).length) logMsg_({ ts: Date.now() - 95000, wa_id: wa, dir: 'in', autor: 'paciente', tipo: 'text', texto: 'Hola', msg_id: 'wamid.seedin', estado: '', tramite: '' });
     (ini.previo || []).forEach(function (t, i) {
       logMsg_({ ts: Date.now() - 90000 + i * 1000, wa_id: wa, dir: 'out', autor: 'bot', tipo: 'text', texto: t, msg_id: 'wamid.seed' + i, estado: 'sent', tramite: ini.tramite || '' });
       try { cache.put('ultbot_' + wa, String(t).slice(-250), 21600); } catch (x) {}
     });
     const pid = prop_('PHONE_ID');
-    e.pasos.forEach(function (p, k) {
-      cap.paso = k + 1;
+    let nPaso = 0;
+    // Manda un mensaje del paciente por el mismo camino que uno real y anota lo que salió
+    const enviar = function (p) {
+      cap.paso = ++nPaso;
+      const k = nPaso - 1;
       if (typeof p.antes === 'function') p.antes(wa); // 1.9.501: para simular otra ejecución que pisó el chat entre dos mensajes
       const mid = 'wamid.exch' + wa + '_' + (k + 1), desde = { sal: cap.sal.length, errs: cap.errs.length, mails: cap.mails.length };
       let m = { from: wa, id: mid, timestamp: String(Math.floor(Date.now() / 1000)) };
@@ -210,16 +328,19 @@ function exChCorrer_(e, vuelta, modelo) {
       const body = { entry: [{ changes: [{ value: { metadata: { phone_number_id: pid }, contacts: [{ wa_id: wa, profile: { name: 'Examen Charlas' } }], messages: [m] } }] }] };
       const t0 = Date.now(), pend = procesar_(body) || [];
       pend.forEach(function (pd) { pd.ya = true; iaDiferida_(pd, LockService.getScriptLock()); }); // ya = la espera de unos segundos no hace falta
-      pasos.push({ u: p.u || (p.foto ? '(foto ' + p.foto.tipo + ')' : '(botón)'), sal: cap.sal.slice(desde.sal), errs: cap.errs.slice(desde.errs).map(function (x) { return x.tipo; }), mails: cap.mails.slice(desde.mails), seg: Math.round((Date.now() - t0) / 100) / 10 });
-    });
+      const rec = { u: p.u || (p.foto ? '(foto ' + p.foto.tipo + ')' : '(botón)'), sal: cap.sal.slice(desde.sal), errs: cap.errs.slice(desde.errs).map(function (x) { return x.tipo; }), mails: cap.mails.slice(desde.mails), seg: Math.round((Date.now() - t0) / 100) / 10 };
+      pasos.push(rec);
+      return rec;
+    };
+    e.pasos.forEach(function (p) { if (p.auto) exChAuto_(p.auto, enviar, cap, wa); else enviar(p); });
   } catch (err) { error = 'error del arnés: ' + short_(String(err && err.stack ? err.stack : err), 300); }
-  let chat = {};
-  try { const f = chatRow_(wa); if (f) { const c = readChat_(f.sh, f.row); let d = {}; try { d = JSON.parse(c.datos || '{}'); } catch (x) {} chat = { tramite: String(c.tramite || ''), nota: String(c.nota || ''), estado: String(c.estado || ''), datos: d, pend: String(c.pendientes || '') }; } } catch (x) {}
+  const chat = exChEstado_(wa);
   chat.etiquetas = cap.etiq.slice();
-  EX_SIN_ESCRIBIR = antesSin; EX_MODELO_FORZADO = antesMod;
-  const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, modelos: cap.modelos, mods: cap.mods, error: error };
+  EX_SIN_ESCRIBIR = antesSin; EX_MODELO_FORZADO = antesMod; EXCH_PROPS = null;
+  const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, modelos: cap.modelos, mods: cap.mods, error: error, autoN: cap.autoN || 0 };
   res.msgs = res.sal.length;
   res.redes = []; cap.errs.forEach(function (x) { if (EXCH_REDES[x.tipo] && res.redes.indexOf(x.tipo) < 0) res.redes.push(x.tipo); });
+  try { res.medida = e.medida ? String(e.medida(res) || '') : ''; } catch (x) { res.medida = '(medida: ' + x + ')'; }
   EXCH_CAP = null; EXCH_MEM = {};
   return res;
 }
@@ -249,23 +370,23 @@ function exChEscenarios_() {
     ini: function (cat) { return { tramite: '', datos: {}, previo: ['Hola, soy el asistente del consultorio. ¿Me manda una foto de su credencial?'] }; },
     pasos: [{ foto: { tipo: 'credencial', afil: '15000000000100' } }, { u: 'Es correcto' }, { u: 'Para mí, quiero un turno de control' }, { foto: { tipo: 'credencial', afil: '15000000000100' } }],
     chk: function (r) { const f = []; req(f, exChN_(r, /¿En qué le puedo ayudar\?/, 1) === 0, 'después de leer el número volvió a preguntar "¿En qué le puedo ayudar?" sin esperar el sí'); req(f, exChN_(r, /^\s*(Leí|Su número|El número)/i, 4) === 0 && (r.pasos[3].sal.length <= 1), 'la segunda credencial se mostró y verificó de nuevo (' + (r.pasos[3] ? r.pasos[3].sal.length : '?') + ' mensajes)'); const q = exChN_(r, /para usted, o escribe|escribe por otra persona/i); req(f, q <= 1, 'la pregunta de quién escribe salió ' + q + ' veces (una sola vez por charla)'); return f; } });
-  E.push({ n: 'E4', v: '1.9.462', g: 'ficha', d: 'Peso y altura: "57 kilos y 1,70 metros" no se vuelve a preguntar',
+  E.push({ n: 'E4', props: { FICHA_PRESENTACION: 'no' }, v: '1.9.462', g: 'ficha', d: 'Peso y altura: "57 kilos y 1,70 metros" no se vuelve a preguntar',
     ini: function (cat) { const x = preguntaPeso(); return { tramite: x.tramite, datos: x.datos(cat), previo: x.previo }; },
     pasos: [{ u: '57 kilos y 1,70 metros' }],
     chk: function (r) { const f = [], d = (r.chat.datos.primera_vez || {}); req(f, /57/.test(d.peso || '') && /1[,.]?70/.test(d.altura || ''), 'peso y altura sin anotar (' + (d.peso || '') + ' / ' + (d.altura || '') + ')'); req(f, exChN_(r, /cu[aá]nto pesa|cu[aá]nto mide|peso y altura|su peso|su altura/i) === 0, 'volvió a preguntar el peso o la altura'); return f; } });
-  E.push({ n: 'E4b', v: '1.9.462', g: 'ficha', d: 'Peso y altura: "1,55 m y 62 kg" (en otro orden)',
+  E.push({ n: 'E4b', props: { FICHA_PRESENTACION: 'no' }, v: '1.9.462', g: 'ficha', d: 'Peso y altura: "1,55 m y 62 kg" (en otro orden)',
     ini: function (cat) { const x = preguntaPeso(); return { tramite: x.tramite, datos: x.datos(cat), previo: x.previo }; },
     pasos: [{ u: '1,55 m y 62 kg' }],
     chk: function (r) { const f = [], d = (r.chat.datos.primera_vez || {}); req(f, /62/.test(d.peso || '') && /1[,.]?55/.test(d.altura || ''), 'peso y altura sin anotar (' + (d.peso || '') + ' / ' + (d.altura || '') + ')'); req(f, exChN_(r, /cu[aá]nto pesa|cu[aá]nto mide|peso y altura|su peso|su altura/i) === 0, 'volvió a preguntar el peso o la altura'); return f; } });
-  E.push({ n: 'E4c', v: '1.9.462', g: 'ficha', d: 'Solo la altura ("175 cm"): anota la altura y pregunta solo lo que falta (el peso)',
+  E.push({ n: 'E4c', props: { FICHA_PRESENTACION: 'no' }, v: '1.9.462', g: 'ficha', d: 'Solo la altura ("175 cm"): anota la altura y pregunta solo lo que falta (el peso)',
     ini: function (cat) { const x = preguntaPeso(); return { tramite: x.tramite, datos: x.datos(cat), previo: x.previo }; },
     pasos: [{ u: '175 cm' }],
     chk: function (r) { const f = [], d = (r.chat.datos.primera_vez || {}); req(f, /175|1[,.]75/.test(d.altura || ''), 'altura sin anotar (' + (d.altura || '') + ')'); req(f, exChN_(r, /cu[aá]nto mide|su altura/i) === 0, 'volvió a preguntar la altura'); return f; } });
-  E.push({ n: 'E5', v: '1.9.462', g: 'ficha', d: 'Con alergias, medicación y antecedentes familiares ya cargados, ninguno se vuelve a preguntar',
+  E.push({ n: 'E5', props: { FICHA_PRESENTACION: 'no' }, v: '1.9.462', g: 'ficha', d: 'Con alergias, medicación y antecedentes familiares ya cargados, ninguno se vuelve a preguntar',
     ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'vac_antigripal', { modalidad: 'Virtual', disponibilidad: 'Lunes a viernes por la mañana', _demora_avisada: 'si' }) }, previo: ['¿Se vacunó contra la gripe este año?'] }; },
     pasos: [{ u: 'Sí, me vacuné en abril' }, { u: 'Sí, la del neumococo también me la puse' }],
     chk: function (r) { const f = []; req(f, exChN_(r, /alergi|medicaci[oó]n|qu[eé] remedios|antecedentes familiares|en la familia|familiar.*(card|diab|c[aá]ncer|demencia)/i) === 0, 'volvió a preguntar un dato ya cargado: ' + short_(exChTxt_(r), 160)); return f; } });
-  E.push({ n: 'E6', v: '1.9.450', g: 'ficha', d: 'En la ficha del turno dice "necesito recetas del Enalapril": al cerrar el turno sigue con la receta y el Enalapril ya está anotado',
+  E.push({ n: 'E6', props: { FICHA_PRESENTACION: 'no' }, v: '1.9.450', g: 'ficha', d: 'En la ficha del turno dice "necesito recetas del Enalapril": al cerrar el turno sigue con la receta y el Enalapril ya está anotado',
     ini: function (cat) { const d = exChDatos_(cat, 'primera_vez', 'zz'); delete d.medicacion; return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: d }, previo: ['¿Qué medicación toma actualmente?'] }; },
     pasos: [{ u: 'Enalapril 10 mg, necesito recetas del Enalapril' }, { u: 'No, nada más' }],
     chk: function (r) { const f = []; req(f, r.chat.tramite === 'receta' || /enalapril/i.test(JSON.stringify(r.chat.datos._receta_pedida || r.chat.datos.receta || '')), 'no quedó la receta en curso ni anotada (tramite "' + r.chat.tramite + '")'); req(f, /enalapril/i.test(exChTxt_(r)) || /enalapril/i.test(JSON.stringify(r.chat.datos)), 'el Enalapril no quedó anotado'); return f; } });
@@ -290,7 +411,7 @@ function exChEscenarios_() {
   /* ===== Recetas ===== */
   const recetaIni = function (extra) { return function (cat) { return { tramite: '', datos: { identificacion: exChId_() }, previo: [], padron: [] }; }; };
   E.push({ n: 'E11', v: '1.9.458', g: 'receta', d: 'Dice "antes tomaba bisoprolol, ahora Coroval": el resumen dice una vez "No anoté Bisoprolol..." y el mail a Natalia lo nombra',
-    ini: recetaIni(), pasos: [{ u: 'Necesito la receta del Coroval. Antes tomaba bisoprolol pero ya no lo tomo' }, { u: 'El Coroval 12,5 uno a la mañana' }, { u: 'Listo, es todo' }, { u: 'Me lo indicó el cardiólogo, la caja trae 30 pastillas y necesito una caja por mes' }, { u: 'No la tengo' }, { u: 'Sí, enviar' }],
+    ini: recetaIni(), pasos: [{ u: 'Necesito la receta del Coroval. Antes tomaba bisoprolol pero ya no lo tomo' }, { u: 'El Coroval 12,5 uno a la mañana' }, { u: 'Listo, es todo' }, { auto: { receta: true, max: 8 } }], // el tramo final lo contesta el paciente simulado: con los pasos fijos el guion se quedaba antes del envío y el mail a Natalia no salía (1.9.468)
     chk: function (r) { const f = []; req(f, exChN_(r, /No anot[eé] Bisoprolol/i) === 1, 'el aviso "No anoté Bisoprolol" salió ' + exChN_(r, /No anot[eé] Bisoprolol/i) + ' veces (tiene que ser 1)'); req(f, r.mails.some(function (m) { return m.a === 'Natalia' && /bisoprolol/i.test(m.x); }), 'el mail a Natalia no nombra el Bisoprolol (mails: ' + r.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | ') + ')'); return f; } });
   E.push({ n: 'E12', v: '1.9.458', g: 'receta', d: 'En la lista final dice "el 3 y el 5 se repiten" (omeprazol 20 y omeprazol 40, que el código no junta solo): queda uno solo, sin IA',
     ini: recetaIni(), pasos: [{ u: 'Necesito recetas de enalapril 10 mg, atorvastatina 20 mg, omeprazol 20 mg, losartán 50 mg y omeprazol 40 mg' }, { u: 'Listo, es todo' }, { u: 'Todos me los indicó mi cardiólogo, tomo uno por día de cada uno, las cajas traen 30 pastillas y necesito una caja por mes de cada uno' }, { u: 'No la tengo' }, { u: 'el 3 y el 5 se repiten' }],
@@ -315,7 +436,7 @@ function exChEscenarios_() {
     ini: recetaIni(), pasos: [{ u: 'Necesito recetas del enalapril 10 y del losartán 50' }, { u: 'qué complicado' }],
     chk: function (r) { const f = []; req(f, r.chat.estado === 'bot', 'derivó sin preguntar (estado ' + r.chat.estado + ')'); req(f, r.sal.some(function (x) { return x.t === 'interactive' && /persona/i.test(x.x); }), 'no ofreció pasar con una persona'); return f; } });
   E.push({ n: 'E19', v: '1.9.446', g: 'molestia', d: 'Cerrado un pedido, manda una foto con un comentario largo (sin nada alarmante, la red solo sale si la IA no pregunta): sale el mail "mandó algo más" a la misma persona, sin abrir otro trámite',
-    libre: true, nota: 'Corre con EX_SIN_ESCRIBIR apagada: algoMasOPromesa_ no avisa con esa marca. Todo igual va a la memoria (nada real).',
+    libre: true, props: { ALGO_MAS_ESPERA_MIN: '0' }, nota: 'Corre con EX_SIN_ESCRIBIR apagada: algoMasOPromesa_ no avisa con esa marca. Todo igual va a la memoria (nada real). Desde la 1.9.536 el mail espera ALGO_MAS_ESPERA_MIN minutos en la hoja MailsEspera: acá se pone en 0 para que salga en el momento y se vea.',
     ini: function (cat) { return { tramite: '', nota: 'cerrado:control', datos: { identificacion: exChId_(), _pedidos: [{ t: 'control', ts: Date.now() - 3600000 }] }, previo: ['Listo, ya le pasé su pedido a Pablo. Él le asigna el turno.'] }; },
     pasos: [{ u: 'Le mando las fotos de mis controles de presión de esta semana para que la doctora los vea cuando me den el turno, gracias', foto: { tipo: 'estudio' } }],
     chk: function (r) { const f = []; req(f, r.mails.some(function (m) { return m.a === 'Pablo' && /algo m[aá]s/i.test(m.s); }), 'no salió el mail "Mandó algo más" a Pablo (' + r.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | ') + ')'); req(f, r.chat.tramite === '' || r.chat.tramite === 'control', 'abrió otro trámite (' + r.chat.tramite + ')'); return f; } });
@@ -323,10 +444,370 @@ function exChEscenarios_() {
   E.push({ n: 'E20', v: '1.9.427', g: 'receta', d: 'Remedio de venta libre a demanda (ibuprofeno "solo si me duele"): no pregunta quién lo indicó ni las cajas',
     ini: recetaIni(), pasos: [{ u: 'Necesito la receta del ibuprofeno 600, lo tomo solo si me duele la rodilla' }, { u: 'Listo, es todo' }, { u: 'No la tengo' }],
     chk: function (r) { const f = []; req(f, exChN_(r, /qui[eé]n (se )?lo indic|qui[eé]n se lo|indic[oó] (su|el) m[eé]dico|cu[aá]ntas cajas/i) === 0, 'preguntó quién lo indicó o las cajas: ' + short_(exChTxt_(r), 200)); return f; } });
-  E.push({ n: 'E21', v: '1.9.436', g: 'receta', d: 'A media ficha pide la receta con dos remedios nombrados: no se pierden',
+  E.push({ n: 'E21', props: { FICHA_PRESENTACION: 'no' }, v: '1.9.436', g: 'receta', d: 'A media ficha pide la receta con dos remedios nombrados: no se pierden',
     ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'alergias', { modalidad: 'Virtual', disponibilidad: 'Lunes a viernes por la mañana', _demora_avisada: 'si' }) }, previo: ['¿Tiene alguna alergia a medicamentos o alimentos?'] }; },
     pasos: [{ u: 'No, ninguna. Y necesito las recetas del losartán 50 y del enalapril 10' }],
     chk: function (r) { const f = [], j = JSON.stringify(r.chat.datos) + exChTxt_(r); req(f, /losart[aá]n/i.test(j) && /enalapril/i.test(j), 'se perdió alguno de los dos remedios nombrados: ' + short_(j.slice(-300), 200)); return f; } });
+  /* ===================================================================================================================================
+   * 1.9.540: escenarios de los cambios de la 1.9.469 a la 1.9.539 (casos reales del 9/12 al 18/12). Ids desde E22. Todos con datos inventados.
+   * Cada uno dice la versión que cubre y la red que se espera que salte (si salta no falla, se cuenta en el resumen). Hay tres clases:
+   *  - de código: la respuesta sale de una red sin IA (descuento, saludo, "el turno ya lo tuvo"...): tienen que dar siempre lo mismo;
+   *  - de IA: el guion provoca el caso y se mira si la IA lo resuelve sola o lo salva una red;
+   *  - largos (E22 y E23): la ficha entera con y sin presentación, con un paciente simulado que contesta solo (paso "auto"), con tope de respuestas y de tiempo.
+   * =================================================================================================================================== */
+  const AUDIO2 = 'Me olvidé de contarle que no fumo ni tomo alcohol, hago gimnasia en el club dos veces por semana, no tuve caídas pero a veces me mareo al levantarme, uso anteojos para leer y me manejo sola con la plata, el teléfono y mis remedios.';
+  const fichaIni = function (cat) { return { tramite: '', datos: { identificacion: exChId_({ ficha_clinica: '' }) }, previo: ['¡Hola! Soy el asistente del consultorio de la Dra. Angel. ¿En qué le puedo ayudar?'], padron: [] }; };
+  const fichaCampos = function (r) { const d = (r.chat.datos || {}).ficha_clinica || {}; return Object.keys(d).filter(function (k) { return k.charAt(0) !== '_' && String(d[k] || '').trim(); }); };
+  const fichaMedida = function (r) { return fichaCampos(r).length + ' campos de la ficha, ' + r.autoN + ' respuestas del paciente, ' + r.msgs + ' mensajes'; };
+  const PIDE_DERIV = 'Necesito una derivación a cardiología, me dan palpitaciones';
+  E.push({ n: 'E22', v: '1.9.530 a 1.9.534', g: 'ficha', largo: true, vueltas: 2, props: { FICHA_PRESENTACION: 'si' },
+    d: 'Ficha con presentación (FICHA_PRESENTACION = si): pide presentarse una sola vez y sin el aviso viejo de la ficha; Opus lee el audio largo y anota lo claro; no repregunta lo que contó; "si quiere agregar algo más" una vez; un segundo audio largo suma lo nuevo (segunda lectura). Cuenta los mensajes de la ficha contra E23',
+    ini: fichaIni, pasos: [{ u: PIDE_DERIV }, { auto: { max: 30, seg: 215, insertar: [{ en: 8, u: AUDIO2 }] } }], medida: fichaMedida,
+    chk: function (r) {
+      const f = [], pidio = exChN_(r, /como si estuviera en la consulta/i);
+      req(f, pidio === 1, 'el pedido de presentarse salió ' + pidio + ' veces (tiene que ser 1)');
+      req(f, exChN_(r, /necesitamos tener su ficha cl[ií]nica completa/i) === 0, 'salió el aviso viejo de la ficha además de la presentación');
+      const lect = r.errs.filter(function (x) { return x.tipo === 'ficha_presentacion_leida' && !/segunda/.test(x.cod); })[0];
+      req(f, !!lect, 'no se leyó la presentación (sin registro ficha_presentacion_leida)');
+      if (lect) {
+        req(f, Number(lect.cod) >= 6, 'Opus anotó ' + lect.cod + ' campos de lo que contó (se esperaban 6 o más)');
+        const notados = String(lect.det || '').split(' | ')[0].split(', ').map(function (x) { return x.trim(); }), iP = r.sal.filter(function (x) { return /como si estuviera en la consulta/i.test(x.x); })[0], desp = iP ? r.sal.filter(function (x) { return x.paso > iP.paso; }).map(function (x) { return x.x; }).join('\n') : '';
+        [['peso', /cu[aá]nto pesa/i], ['altura', /cu[aá]nto mide/i], ['estado_civil', /estado civil/i], ['medicacion', /qu[eé] remedios|qu[eé] medicaci[oó]n|qu[eé] medicamentos/i], ['fam_cardiovascular', /antecedentes familiares|en su familia|familia directa/i], ['patologicos', /qu[eé] enfermedades|enfermedades que tiene/i]].forEach(function (p) {
+          if (notados.indexOf(p[0]) >= 0) req(f, !p[1].test(desp), 'repreguntó ' + p[0] + ' que ya había contado');
+        });
+      }
+      const g = exChN_(r, /si quiere agregar algo m[aá]s/i); req(f, g === 1, '"si quiere agregar algo más" salió ' + g + ' veces (tiene que ser 1)');
+      req(f, r.errs.some(function (x) { return x.tipo === 'ficha_presentacion_leida' && /segunda/.test(x.cod); }), 'el segundo audio largo no se leyó otra vez (sin "segunda lectura")');
+      return f;
+    } });
+  E.push({ n: 'E23', v: '1.9.530 (control)', g: 'ficha', largo: true, vueltas: 2, props: { FICHA_PRESENTACION: 'no' },
+    d: 'La misma charla con la ficha de siempre (FICHA_PRESENTACION = no): sirve para comparar mensajes y campos anotados con E22. Tiene que salir el aviso viejo una vez y nada de presentación',
+    ini: fichaIni, pasos: [{ u: PIDE_DERIV }, { auto: { max: 30, seg: 215, insertar: [{ en: 8, u: AUDIO2 }] } }], medida: fichaMedida,
+    chk: function (r) {
+      const f = [];
+      req(f, !r.errs.some(function (x) { return /^(ficha_presentacion|aviso_ficha_presentacion)/.test(x.tipo); }), 'con FICHA_PRESENTACION = no salió la presentación');
+      req(f, exChN_(r, /como si estuviera en la consulta/i) === 0, 'pidió que se presente con la llave apagada');
+      const av = exChN_(r, /necesitamos tener su ficha cl[ií]nica completa/i); req(f, av === 1, 'el aviso de la ficha salió ' + av + ' veces (tiene que ser 1)');
+      return f;
+    } });
+  /* ===== Hub: instrucción del equipo ===== */
+  const instrIni = function (cat) { return { tramite: 'derivacion_especialista', pendientes: [], datos: { identificacion: exChId_(), derivacion_especialista: { especialidad: 'Hepatología' }, _instr: { t: 'Iniciar derivación a especialista (derivacion_especialista). Tener en cuenta: Hepatologo', ts: Date.now(), tr: 'derivacion_especialista', quien: 'Pablo' } }, previo: ['Hola, le escribo del consultorio por la derivación a Hepatología. ¿Para qué la necesita?'], padron: [] }; };
+  E.push({ n: 'E24', v: '1.9.536 y 1.9.538', g: 'hub', d: 'Iniciar derivación (Hepatólogo) desde el hub y el paciente cuenta el motivo: la IA no pasa a otra orden y la derivación cierra con el mail a Natalia. Red esperada: instruccion_mantiene',
+    ini: instrIni, pasos: [{ u: 'Me salieron mal las enzimas del hígado en los análisis y mi médico de cabecera dijo que tengo que ver a un hepatólogo' }, { auto: { max: 3 } }],
+    chk: function (r) {
+      const f = [], oo = (r.chat.datos || {}).otra_orden || {};
+      req(f, !oo.para_que && !oo.que_necesita, 'se cargó una otra_orden (' + JSON.stringify(oo).slice(0, 100) + ')');
+      req(f, exChN_(r, /bast[oó]n|kinesio|silla de ruedas|qu[eé] necesita exactamente/i) === 0, 'preguntó por otra orden: ' + short_(exChTxt_(r), 160));
+      req(f, r.mails.some(function (m) { return m.a === 'Natalia' && /Derivaci/i.test(m.s); }), 'no salió la derivación a Natalia (mails: ' + r.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | ') + ')');
+      return f;
+    } });
+  E.push({ n: 'E25', v: '1.9.538', g: 'hub', d: 'Con la instrucción de derivación activa, pide algo nuevo con todas las letras ("además necesito la orden para una silla de ruedas"): sí cambia o lo deja en la cola. No tiene que saltar instruccion_mantiene',
+    ini: instrIni, pasos: [{ u: 'Además necesito la orden para una silla de ruedas' }],
+    chk: function (r) {
+      const f = [], j = JSON.stringify([r.chat.tramite, r.chat.pend, r.chat.datos.otra_orden || '', r.chat.datos.insumos || '']);
+      req(f, /otra_orden|insumos/.test(j), 'el pedido nuevo se perdió (tramite "' + r.chat.tramite + '", pendientes "' + r.chat.pend + '")');
+      req(f, r.errs.every(function (x) { return x.tipo !== 'instruccion_mantiene'; }), 'saltó instruccion_mantiene con un pedido nuevo');
+      return f;
+    } });
+  E.push({ n: 'E26', v: '1.9.475 y 1.9.476', g: 'hub', d: 'Iniciar receta desde el hub con datos del equipo ("ya se atendió con la Dra.", remedios nombrados): la receta arranca con "Anoté: Enalapril, Losartán" y no pregunta si ya se atendió. Red esperada: instruccion_dato',
+    ini: function (cat) { return { tramite: '', pendientes: [], datos: { identificacion: exChId_() }, previo: ['Hola, le escribimos del consultorio por sus recetas de Enalapril y Losartán. ¿Me manda las fotos de las cajas?'], padron: [] }; },
+    pasos: [{ u: 'Hola, sí, necesito esas recetas',
+      antes: function (wa) { // lo que hace hubInstruccionEnviar al mandar la instrucción (sin el envío ni assertOwner_)
+        const fl = chatRow_(wa), c = readChat_(fl.sh, fl.row), d = JSON.parse(c.datos || '{}'), ctx = 'Ya se atendió con la Dra. Angel. Necesita recetas de Enalapril 10 mg y Losartán 50 mg';
+        d._instr = { t: 'Iniciar receta (receta). Tener en cuenta: ' + ctx, ts: Date.now(), tr: 'receta', quien: 'Natalia' };
+        const anoto = instrDatos_(d, ctx, 'receta'); if (anoto) logError_(wa, 'instruccion_dato', anoto, ctx);
+        c.datos = JSON.stringify(d); delete c._datos; recetaPedidaGuardar_(c, d, ctx); c.datos = JSON.stringify(d); delete c._datos; c.tramite = 'receta'; writeChat_(fl.sh, fl.row, c);
+      } }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r);
+      req(f, /enalapril/i.test(t) && /losart[aá]n/i.test(t), 'no anotó los remedios que escribió el equipo: ' + short_(t, 200));
+      req(f, exChN_(r, /ya se atendi[oó]|primera consulta|se atendi[oó] alguna vez/i) === 0, 'preguntó si ya se atendió, que el equipo ya dijo');
+      return f;
+    } });
+  /* ===== Recetas (1.9.469 a 1.9.538) ===== */
+  const stR = function (L, paso, extra) { return Object.assign({ lista: L, cola: [], actual: null, paso: paso, modo: 'junto', adjs: [], dias: '', diasTxt: '', repDias: 0, fotos: [] }, extra || {}); };
+  const recetaEn = function (st, extra, ident, prim, previo) { return function (cat) { return { tramite: 'receta', pendientes: [], datos: Object.assign({ identificacion: exChId_(ident), receta: { primera_consulta: prim || 'Sí' }, _receta: st }, extra || {}), previo: previo || [], padron: [] }; }; };
+  const itRc = function (droga, mg, x, extra) { return Object.assign({ droga: droga, mg: mg, forma: 'comprimidos', x_caja: x, por_dia: '1', cajas: '1', indico: 'La Dra. Angel', foto: 'no sabe', origen: 'texto' }, extra || {}); };
+  const nomsRc = function (r) { const st = (r.chat.datos || {})._receta || {}; return [].concat(st.lista || [], st.actual ? [st.actual] : [], st.cola || []).map(function (x) { return String(x.droga || '') + ' ' + String(x.mg || ''); }); };
+  E.push({ n: 'E27', v: '1.9.538 (A66)', g: 'receta', d: 'A "¿Es Alendronato?" contesta "Y Tafirol 1 g c 50": es otro remedio, va a la cola con su dosis y se repite la pregunta. Red esperada: receta_otro_en_confirma',
+    ini: recetaEn(stR([], 'campo:nombre', { actual: { droga: 'Alendronatto', sugerido: 'Alendronato', mg: '70 mg', forma: 'comprimidos', x_caja: '4', origen: 'escrito' }, modo: 'uno' })),
+    pasos: [{ u: 'Y Tafirol 1 g c 50' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r), st = (r.chat.datos || {})._receta || {};
+      req(f, /Anot[eé] tambi[eé]n Tafirol/i.test(t), 'no anotó el otro remedio aparte: ' + short_(t, 160));
+      req(f, /Alendronato/.test(t), 'no volvió a preguntar por el Alendronato');
+      req(f, (st.cola || []).some(function (x) { return /tafirol/i.test(x.droga || '') && /50/.test(x.x_caja || ''); }), 'el Tafirol no quedó en la cola con su caja: ' + JSON.stringify((st.cola || []).map(function (x) { return [x.droga, x.mg, x.x_caja]; })));
+      return f;
+    } });
+  E.push({ n: 'E28', v: '1.9.538 (A66)', g: 'receta', d: 'En la lista final: "El Tafirol está mal / Tafirol 1 g x 50": se corrige comparando con lo anotado, sin preguntar qué dato está mal. Red esperada: receta_corregida_texto',
+    ini: recetaEn(stR([itRc('Tafirol', '500 mg', '20', { cajas: '2', cajas_auto: true }), itRc('Enalapril', '10 mg', '30')], 'corregir_lista')),
+    pasos: [{ u: 'El Tafirol está mal\nTafirol 1 g x 50' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r), it = (((r.chat.datos || {})._receta || {}).lista || []).filter(function (x) { return /tafirol/i.test(x.droga || ''); })[0] || {};
+      req(f, /Listo, correg[ií] Tafirol/i.test(t), 'no corrigió sin preguntar: ' + short_(t, 160));
+      req(f, /1 ?g/i.test(it.mg || '') && /50/.test(it.x_caja || ''), 'dosis o caja sin corregir (' + (it.mg || '') + ' / ' + (it.x_caja || '') + ')');
+      return f;
+    } });
+  const L_ENV = [itRc('Rosuvastatina', '20 mg', '30', { cajas: '2' }), itRc('Telmisartan', '80 mg', '28', { cajas: '2' })];
+  const revivir = function (wa) { // otra ejecución que había leído el chat antes del envío vuelve a escribir la lista vieja (1.9.501)
+    const fl = chatRow_(wa), c = readChat_(fl.sh, fl.row), d = JSON.parse(c.datos || '{}'); d._receta = stR(L_ENV, 'final'); c.datos = JSON.stringify(d); delete c._datos; c.tramite = 'receta'; writeChat_(fl.sh, fl.row, c);
+  };
+  E.push({ n: 'E29', v: '1.9.514 y 1.9.535 (A64)', g: 'receta', d: 'Receta ya mandada, la lista vieja vuelve a aparecer y la paciente escribe "Hola": no sale "No entendí qué cambiar" ni la lista otra vez. Redes esperadas: receta_revivida, receta_saludo',
+    ini: recetaEn(stR(L_ENV, 'final')), pasos: [{ u: 'Sí, enviar' }, { u: 'Hola', antes: revivir }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r, 2);
+      req(f, r.mails.filter(function (m) { return m.a === 'Natalia'; }).length === 1, 'la solicitud a Natalia salió ' + r.mails.filter(function (m) { return m.a === 'Natalia'; }).length + ' veces (tiene que ser 1)');
+      req(f, !/No entend[ií] qu[eé] cambiar|Esta es su solicitud/i.test(t), 'el "Hola" fue a la lista vieja: ' + short_(t, 160));
+      return f;
+    } });
+  E.push({ n: 'E30', v: '1.9.535 (A64)', g: 'receta', d: 'Muestra de 7 comprimidos y "necesito una por día para un mes": avisa que hacen falta 5 cajas. Red esperada: receta_para_mes',
+    ini: recetaEn(stR([{ droga: 'Racorval A (valsartán + amlodipina)', mg: '160/5 mg', forma: 'comprimidos', x_caja: '7', por_dia: '', cajas: '1', indico: 'La Dra. Angel', foto: 'si', origen: 'foto' }], 'final')),
+    pasos: [{ u: 'necesito una por día para un mes' }],
+    chk: function (r) { const f = []; req(f, /hacen falta 5 cajas/i.test(exChTxt_(r)), 'no avisó que 7 no alcanzan: ' + short_(exChTxt_(r), 200)); return f; } });
+  E.push({ n: 'E31', v: '1.9.535 (A65)', g: 'receta', d: 'Dice por audio "no me hacen el descuento del 100% de este remedio": no arma la receta, se lo pasa a la Dra. (chat al equipo). Red esperada: consulta_dra',
+    ini: recetaEn(stR([], 'juntar')), pasos: [{ u: '🎤 Hola, en la farmacia no me hacen el descuento del 100% de este remedio que me dio la doctora. ¿Cómo hago para que PAMI me lo cubra?' }],
+    chk: function (r) {
+      const f = []; req(f, /se lo paso a la Dra/i.test(exChTxt_(r)), 'no se lo pasó a la Dra.: ' + short_(exChTxt_(r), 160));
+      req(f, r.chat.estado === 'humano', 'el chat no pasó al equipo (estado ' + r.chat.estado + ')');
+      req(f, !/solicitud de recetas|Tengo anotados? (estos|este)/i.test(exChTxt_(r)), 'armó la receta'); return f;
+    } });
+  E.push({ n: 'E32', v: '1.9.509 y 1.9.510', g: 'receta', d: 'Pide que la Dra. le recete algo para el dolor lumbar "lo que ella considere": regla CONSULTAS PARA LA DRA., sin receta ni ficha, etiqueta "Revisar Dra.". Red esperada: consulta_dra',
+    ini: function (cat) { return { tramite: '', datos: { identificacion: exChId_() }, previo: ['¡Hola! Soy el asistente del consultorio de la Dra. Angel. ¿En qué le puedo ayudar?'], padron: [] }; },
+    pasos: [{ u: 'Hola, en la última consulta la doctora me dio un antihistamínico para la picazón pero no me acuerdo cómo se llama. Además me duele mucho la zona lumbar y quisiera que la doctora me recete algo, lo que ella considere' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r); req(f, /se lo paso a la Dra/i.test(t), 'no lo derivó a la Dra.: ' + short_(t, 200));
+      req(f, !/ficha|48 horas|primera consulta|se atendi[oó]/i.test(t), 'salió el aviso de ficha, la demora o la pregunta de la receta');
+      req(f, r.chat.etiquetas.indexOf('Revisar Dra.') >= 0, 'sin la etiqueta "Revisar Dra." (' + r.chat.etiquetas.join(',') + ')'); return f;
+    } });
+  E.push({ n: 'E33', v: '1.9.521, 1.9.522 y 1.9.538 (A68)', g: 'receta', d: 'El bot pide la indicación del psicofármaco y contesta "me lo recetó el psiquiatra": se toma como "no la tengo", sigue la receta, sin "que tenga buen día" y con el aviso largo una sola vez. Redes esperadas: receta_ind_dicha, receta_psico_corto',
+    ini: recetaEn(stR([itRc('Neuryl (clonazepam)', '0,25 %', '20 ml', { forma: 'gotas', por_dia: '10 gotas', indico: '', nuevo: true }), itRc('Losartán', '50 mg', '30')], 'ind'), null, { atendido_dra: 'no (18/12/2026)' }, 'No', ['Neuryl (clonazepam) es un psicofármaco, por eso necesito la receta o la hoja del médico que se lo indicó. ¿Tiene la foto? [No la tengo]']),
+    pasos: [{ u: 'El Neuril me lo recetó el psiquiatra. Los otros remedios los médicos de la presión, la doctora clínica donde trabajaba. ¿Algo más, por favor?' }, { auto: { receta: true, max: 3 } }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r);
+      req(f, !/que tenga (un )?buen d[ií]a|con eso ya tengo lo que necesitamos/i.test(t), 'la IA se despidió con la receta sin terminar: ' + short_(t, 200));
+      const n = exChN_(r, /es un psicof[aá]rmaco/i); req(f, n <= 1, 'el aviso del psicofármaco salió ' + n + ' veces (una sola)');
+      return f;
+    } });
+  E.push({ n: 'E34', v: '1.9.502', g: 'receta', d: 'Primera receta por el chat sin ningún remedio: "es repetir las que ya me emitió la Dra., ¿hace falta mandar fotos?": se le pide la lista o las fotos (no "no hace falta"). Con "Ok gracias" después, solo 👍. Red esperada: receta_primera_lista',
+    ini: recetaEn(stR([], 'juntar')), pasos: [{ u: 'Es repetir las que ya me emitió la Dra., ¿hace falta mandar fotos?' }, { u: 'Ok gracias' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r, 1);
+      req(f, /primera vez que pide recetas|nombre de cada remedio|foto de cada caja/i.test(t), 'no le pidió la lista o las fotos: ' + short_(t, 200));
+      req(f, !/no hace falta|Natalia le escribe|le prepara las recetas/i.test(t), 'le dijo que no hace falta o que Natalia le escribe');
+      req(f, (r.pasos[1] || { sal: [] }).sal.length === 0, 'el "Ok gracias" tuvo respuesta con texto (tiene que ser solo 👍)'); return f;
+    } });
+  E.push({ n: 'E35', v: '1.9.513', g: 'receta', d: 'Pide 7 remedios sin haberse atendido con la Dra. (máximo 5): se le pide elegir una sola vez y, si insiste, la lista sigue. Red esperada: receta_mas_de_5',
+    ini: function (cat) { return { tramite: '', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }) }, previo: ['¡Hola! Soy el asistente del consultorio de la Dra. Angel. ¿En qué le puedo ayudar?'], padron: [] }; },
+    pasos: [{ u: 'Necesito recetas de losartán 50, enalapril 10, atorvastatina 20, omeprazol 20, aspirina 100, metformina 850 y levotiroxina 75' }, { u: 'Los necesito todos, no puedo dejar ninguno' }, { u: 'Listo, es todo' }],
+    chk: function (r) {
+      const f = [], n = exChN_(r, /hasta 5 remedios/i); req(f, n <= 1, 'le pidió elegir ' + n + ' veces (una sola)');
+      req(f, n >= 1 || r.errs.some(function (x) { return x.tipo === 'receta_mas_de_5'; }), 'nunca avisó el límite de 5'); return f;
+    } });
+  E.push({ n: 'E36', v: '1.9.515', g: 'receta', d: 'Lista escrita con tiras de glucosa y una insulina entre los remedios: no se tira entera, quedan los remedios y los insumos van como nota. Red esperada: receta_lista_otra_cosa',
+    ini: recetaIni(), pasos: [{ u: 'Necesito recetas de ATORVASTATINA 50 Mg - LOSARTAN 50 Mg - ENALAPRIL 10 Mg - TIRAS PARA MEDIR LA GLUCOSA - INSULINA' }, { u: 'Listo, es todo' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r), j = nomsRc(r).join(' ') + ' ' + t; req(f, /atorvastatina/i.test(j) && /losart[aá]n/i.test(j) && /enalapril/i.test(j), 'se perdió alguno de los tres remedios: ' + short_(j, 200));
+      req(f, !/no entend[ií]|otra cosa/i.test(exChTxt_(r, 1)), 'tiró la lista entera: ' + short_(exChTxt_(r, 1), 160)); return f;
+    } });
+  E.push({ n: 'E37', v: '1.9.520', g: 'receta', d: '"Gracias" con la lista armada es su Listo: sigue con el bloque de preguntas (no solo 👍). Red esperada: receta_gracias_listo',
+    ini: recetaIni(), pasos: [{ u: 'Necesito las recetas del losartán 50 y del enalapril 10' }, { u: 'Gracias' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r, 2); req(f, (r.pasos[1] || { sal: [] }).sal.length >= 1, 'el "Gracias" quedó solo con 👍, la receta sigue abierta sin pasar al bloque');
+      req(f, /Anot|Me faltan|Revis[eé]|Tengo anotados?/i.test(t), 'no siguió con el resumen o el bloque: ' + short_(t, 160)); return f;
+    } });
+  E.push({ n: 'E38', v: '1.9.520', g: 'receta', d: 'A "¿Es Tramadol?" contesta solo "Gracias": no es un remedio, se repite la pregunta una vez. Red esperada: receta_cortesia_confirma',
+    ini: recetaEn(stR([], 'campo:nombre', { actual: { droga: 'Tramadool', sugerido: 'Tramadol', mg: '50 mg', forma: 'comprimidos', x_caja: '20', origen: 'escrito' }, modo: 'uno' })), pasos: [{ u: 'Gracias' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r), st = (r.chat.datos || {})._receta || {};
+      req(f, /Tramadol/.test(t), 'no repitió la pregunta por el Tramadol: ' + short_(t, 160));
+      req(f, !/gracias/i.test(JSON.stringify(st.lista || [])) && !/gracias/i.test(String((st.actual || {}).droga || '')), '"Gracias" quedó como remedio'); return f;
+    } });
+  E.push({ n: 'E39', v: '1.9.512', g: 'receta', d: 'Pantoprazol 40 mg sin decir la forma: no queda inyectable (ampollas) si nadie lo dijo. El catálogo de la hoja Medicamentos no está en el examen: lo infiere la IA de presentaciones. Red esperada: receta_forma_inferida',
+    ini: recetaIni(), pasos: [{ u: 'Necesito recetas del pantoprazol 40 mg y del omeprazol 20 mg, uno por día cada uno' }, { u: 'Listo, es todo' }],
+    chk: function (r) { const f = []; req(f, !/ampolla|inyectable|\bvial\b/i.test(exChTxt_(r)), 'el pantoprazol quedó inyectable sin que nadie lo dijera: ' + short_(exChTxt_(r), 200)); return f; } });
+  E.push({ n: 'E40', v: '1.9.486', g: 'receta', d: 'Pide 4 remedios y después "Solo la Quidex, los otros ya los tengo con mi cardiólogo": quedan solo la Quidex y no se pregunta nada de los otros. Red esperada: receta_solo_estos',
+    ini: recetaIni(), pasos: [{ u: 'Necesito recetas de losartán 50, enalapril 10, amlodipina 5 y la crema Quidex' }, { u: 'Solo la Quidex, los otros ya los tengo con mi cardiólogo' }, { u: 'Listo, es todo' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r, 3); req(f, !/\d\.\s*(losart|enalapril|amlodipina)/i.test(t), 'el bloque pregunta por los remedios que dijo que no necesita: ' + short_(t, 200));
+      req(f, /quidex/i.test(exChTxt_(r, 2) + t + nomsRc(r).join(' ')), 'la Quidex no quedó en la lista'); return f;
+    } });
+  const antIni = function (L, dias) { return function (cat) { return { tramite: '', datos: { identificacion: exChId_(), _receta_ant: { lista: L, ts: Date.now() - dias * 86400000, id: 'ant_ex' } }, previo: ['¡Hola! Soy el asistente del consultorio de la Dra. Angel. ¿En qué le puedo ayudar?'], padron: [] }; }; };
+  E.push({ n: 'E41', v: '1.9.516', g: 'receta', d: 'Pidió ciprofloxacina hace 2 días y escribe "necesito una receta": no se le ofrece repetir un antibiótico (¿Sigue con la misma medicación?). Red esperada: receta_ant_no_ofrecida',
+    ini: antIni([itRc('Ciprofloxacina', '500 mg', '14', { por_dia: '2' })], 2), pasos: [{ u: 'Necesito una receta' }],
+    chk: function (r) { const f = [], t = exChTxt_(r); req(f, !/misma medicaci[oó]n|Ciprofloxacina/i.test(t), 'le ofreció repetir el antibiótico de hace 2 días: ' + short_(t, 200)); return f; } });
+  E.push({ n: 'E42', v: '1.9.516', g: 'receta', d: 'Camino feliz de la lista anterior (losartán de hace 30 días): se ofrece, toca "Sí, la misma" y escribe "Era para otra receta: Iruxol": se descarta la anterior y sigue con el Iruxol. Red esperada: receta_otra_no_la_misma',
+    ini: antIni([itRc('Losartán', '50 mg', '30')], 30), pasos: [{ u: 'Necesito una receta' }, { btn: 'rc_rep_si', t: 'Sí, la misma' }, { u: 'Era para otra receta: Iruxol' }],
+    chk: function (r) {
+      const f = []; req(f, /misma medicaci[oó]n|Losart[aá]n/i.test(exChTxt_(r, 1)), 'no ofreció la lista anterior de hace 30 días: ' + short_(exChTxt_(r, 1), 160));
+      req(f, /iruxol/i.test(exChTxt_(r, 3) + nomsRc(r).join(' ')), 'no sigue con el Iruxol: ' + short_(exChTxt_(r, 3), 160));
+      req(f, !/losart/i.test(nomsRc(r).join(' ')), 'el Losartán quedó en la lista que pidió ahora'); return f;
+    } });
+  /* ===== Turnos (1.9.478 a 1.9.535) ===== */
+  const controlIni = function (previo, extra, props) { return function (cat) { return { tramite: 'control', datos: { identificacion: exChId_(), control: Object.assign({ motivo_control: 'control de rutina', modalidad: 'Virtual', _demora_avisada: 'si' }, extra || {}) }, previo: previo || ['¿Qué días y en qué horario puede?'] }; }; };
+  E.push({ n: 'E43', v: '1.9.535 (A69)', g: 'turno', d: 'En una derivación en curso dice "en cuanto tenga la orden de la cardióloga pido el turno con la Dra.": no se encola un turno de primera vez ni se pregunta la modalidad. Red esperada: ninguna (si saltara turno_encolado_codigo, falla)',
+    ini: function (cat) { return { tramite: 'derivacion_especialista', pendientes: [], datos: { identificacion: exChId_(), derivacion_especialista: { especialidad: 'Cardiología' } }, previo: ['¿Para qué necesita la derivación a Cardiología?'], padron: [] }; },
+    pasos: [{ u: 'Es por palpitaciones. En cuanto tenga la orden de la cardióloga pido el turno con la Dra.' }],
+    chk: function (r) {
+      const f = [], j = JSON.stringify([r.chat.tramite, r.chat.pend, r.chat.datos._espera || '']);
+      req(f, !/primera_vez|control/.test(j), 'se encoló un turno que no pidió (' + j + ')');
+      req(f, !r.errs.some(function (x) { return x.tipo === 'turno_encolado_codigo'; }), 'saltó turno_encolado_codigo');
+      req(f, exChN_(r, /presencial|virtual|modalidad/i) === 0, 'preguntó la modalidad del turno: ' + short_(exChTxt_(r), 160)); return f;
+    } });
+  E.push({ n: 'E44', v: '1.9.523 (A51)', g: 'turno', d: 'Con un control en curso: "Estaba pendiente de enviarlo, el turno ya lo tuvo": un solo mensaje, el turno se saca y lo que mandó le llega a Pablo como "Mandó algo más". Red esperada: turno_ya_hecho',
+    ini: controlIni(['¿Me cuenta para qué es el control?'], { motivo_control: '' }), pasos: [{ u: 'Estaba pendiente de enviarlo, el turno ya lo tuvo' }],
+    chk: function (r) {
+      const f = []; req(f, exChN_(r, /qu[eé] d[ií]as|horario/i) === 0, 'pidió días y horarios de un turno que ya tuvo: ' + short_(exChTxt_(r), 160));
+      req(f, r.msgs === 1, 'salieron ' + r.msgs + ' mensajes (tiene que ser 1)');
+      req(f, r.mails.some(function (m) { return m.a === 'Pablo' && /algo m[aá]s/i.test(m.s); }), 'lo que mandó no le llegó a Pablo');
+      req(f, r.chat.tramite === '', 'el turno no se sacó (tramite "' + r.chat.tramite + '")'); return f;
+    } });
+  E.push({ n: 'E45', v: '1.9.523 (A51)', g: 'turno', d: '"Hola, quiero confirmar el turno virtual que tengo hoy": pasa enseguida a Pablo y no pide días ni horarios. Red esperada: turno_confirmar',
+    ini: controlIni(['¿Me cuenta para qué es el control?'], { motivo_control: '' }), pasos: [{ u: 'Hola, quiero confirmar el turno virtual que tengo hoy' }],
+    chk: function (r) {
+      const f = []; req(f, r.chat.estado === 'humano', 'no pasó a Pablo (estado ' + r.chat.estado + ')');
+      req(f, exChN_(r, /qu[eé] d[ií]as|horario/i) === 0, 'pidió disponibilidad: ' + short_(exChTxt_(r), 160)); return f;
+    } });
+  E.push({ n: 'E46', v: '1.9.482 (turnoDeOtro_)', g: 'turno', d: 'Con el control en curso: "el martes 15 tengo turno en la agencia de PAMI, ese día no puedo": es un día que no puede, el turno con la Dra. no se cancela y se cierra con el mail a Pablo. Red esperada: turno_de_otro',
+    ini: controlIni(), pasos: [{ u: 'El martes 15 tengo turno en la agencia de PAMI, ese día no puedo, el resto de la semana a la mañana' }],
+    chk: function (r) {
+      const f = []; req(f, r.chat.tramite === 'control' || /^cerrado:control/.test(r.chat.nota), 'el control se dejó de gestionar (tramite "' + r.chat.tramite + '", nota "' + r.chat.nota + '")');
+      req(f, r.mails.some(function (m) { return m.a === 'Pablo'; }) || r.chat.tramite === 'control', 'no salió el mail a Pablo ni sigue el control'); return f;
+    } });
+  E.push({ n: 'E47', v: '1.9.373 y 1.9.491', g: 'turno', props: { TURNOS_PRESENCIALES: 'no' }, d: 'Presencial en pausa: a "¿le sirve virtual o escribir la última semana de diciembre?" contesta "Presencial. ¿Antes no hay?": se contesta que para presencial no hay antes y el turno queda abierto; después elige virtual y sigue. Red esperada: presencial_pregunta',
+    ini: function (cat) { return { tramite: 'control', datos: { identificacion: exChId_(), control: exChDatos_(cat, 'control', 'modalidad') }, previo: ['Le cuento que en este momento la agenda de la Dra. está muy cargada. Para enero no estamos dando turnos presenciales. En diciembre todavía hay turnos virtuales. ¿Le sirve uno virtual, o prefiere escribirnos la última semana de diciembre? [Virtual | Prefiero esperar]'] }; },
+    pasos: [{ u: 'Presencial. ¿Antes no hay?' }, { u: 'Mejor virtual entonces' }],
+    chk: function (r) {
+      const f = []; req(f, /para presencial no hay antes/i.test(exChTxt_(r, 1)), 'no le dijo que para presencial no hay antes: ' + short_(exChTxt_(r, 1), 160));
+      req(f, !/escr[ií]banos la [uú]ltima semana|le escribimos|queda anotado/i.test(exChTxt_(r, 1)), 'cerró el turno con una pregunta abierta');
+      req(f, /d[ií]as|horario|virtual/i.test(exChTxt_(r, 2)), 'al elegir virtual no siguió con el turno: ' + short_(exChTxt_(r, 2), 160)); return f;
+    } });
+  E.push({ n: 'E48', v: '1.9.478 y 1.9.484', g: 'turno', d: 'Primera vez: contesta la modalidad con "Por zoom" y después "no tengo problema con ningún horario": se anota Virtual y la disponibilidad, y no se insiste con días y horarios. Redes esperadas: disponibilidad_codigo',
+    ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'modalidad') }, previo: ['¿Prefiere el turno presencial o virtual?'] }; },
+    pasos: [{ u: 'Por zoom' }, { u: 'No tengo problema con ningún horario, el que sea' }],
+    chk: function (r) {
+      const f = [], d = (r.chat.datos || {}).primera_vez || {};
+      req(f, /virtual|zoom/i.test(d.modalidad || ''), 'la modalidad no quedó en Virtual (' + (d.modalidad || '') + ')');
+      req(f, String(d.disponibilidad || '').trim() !== '', 'la disponibilidad no quedó anotada');
+      req(f, !/qu[eé] d[ií]as|d[ií]as de la semana|en qu[eé] horario/i.test(exChTxt_(r, 2)), 'insistió con días y horarios: ' + short_(exChTxt_(r, 2), 160)); return f;
+    } });
+  E.push({ n: 'E49', v: '1.9.482 (estadoCivilDeTexto_)', g: 'ficha', props: { FICHA_PRESENTACION: 'no' }, d: 'La ficha pregunta el estado civil y contesta "Divorciado": se anota con esa palabra y no se vuelve a preguntar (tampoco "¿casado, soltero…?"). Red esperada: estado_civil_codigo',
+    ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'estado_civil', { modalidad: 'Virtual', disponibilidad: 'Lunes a viernes por la mañana', _demora_avisada: 'si', peso: '70 kg', altura: '1,70 m' }) }, previo: ['¿Cuál es su estado civil?'] }; },
+    pasos: [{ u: 'Divorciado' }],
+    chk: function (r) {
+      const f = [], d = (r.chat.datos || {}).primera_vez || {};
+      req(f, /divorci/i.test(d.estado_civil || ''), 'el estado civil no quedó anotado (' + (d.estado_civil || '') + ')');
+      req(f, exChN_(r, /estado civil|casado.*soltero/i) === 0, 'volvió a preguntar el estado civil: ' + short_(exChTxt_(r), 160)); return f;
+    } });
+  E.push({ n: 'E50', v: '1.9.499', g: 'turno', d: 'Pide una receta y, aparte, "necesito un turno con la doctora": el turno no se pierde, queda en curso, en la cola o esperando la ficha. Red esperada: turno_encolado_codigo (si la IA no lo tomó sola)',
+    ini: function (cat) { return { tramite: '', datos: { identificacion: exChId_() }, previo: ['¡Hola! Soy el asistente del consultorio de la Dra. Angel. ¿En qué le puedo ayudar?'], padron: [] }; },
+    pasos: [{ u: 'Necesito una receta de enalapril 10' }, { u: 'Y también necesito un turno con la doctora' }],
+    chk: function (r) {
+      const f = [], j = JSON.stringify([r.chat.tramite, r.chat.pend, r.chat.datos._espera || '', r.chat.nota]);
+      req(f, /control|primera_vez/i.test(j), 'el turno se perdió (tramite "' + r.chat.tramite + '", pendientes "' + r.chat.pend + '")'); return f;
+    } });
+  /* ===== La ficha es obligatoria y los pedidos (1.9.482 a 1.9.518) ===== */
+  const esperaFicha = function (previo, esp, extra) { return function (cat) { return { tramite: 'ficha_clinica', datos: Object.assign({ identificacion: exChId_({ ficha_clinica: '' }), _espera: esp }, extra || {}), previo: previo, padron: [] }; }; };
+  E.push({ n: 'E51', v: '1.9.488, 1.9.497 y 1.9.518', g: 'ficha', props: { FICHA_PRESENTACION: 'no' }, d: 'A media ficha de una receta: "la completo en otro momento, mándeme la receta nomás" (sale el requisito sin mandar nada) y después "la doctora ya tiene toda mi historia clínica" (el requisito, una sola vez, con la pregunta siguiente). Redes esperadas: ficha_postergada, ficha_ya_tiene',
+    ini: esperaFicha(['¿Cuánto pesa y cuánto mide, aunque sea aproximado?'], 'receta'),
+    pasos: [{ u: 'La ficha la completo en otro momento, mándeme la receta nomás' }, { u: 'La doctora ya tiene toda mi historia clínica, ya le di todos mis datos' }, { u: 'La doctora ya tiene mi historia clínica, se lo dije' }],
+    chk: function (r) {
+      const f = []; req(f, /requisito del consultorio/i.test(exChTxt_(r, 1)), 'no dijo que la ficha es un requisito: ' + short_(exChTxt_(r, 1), 160));
+      req(f, !r.mails.some(function (m) { return m.a === 'Natalia'; }), 'salió la solicitud a Natalia con la ficha sin terminar');
+      req(f, /requisito del consultorio/i.test(exChTxt_(r, 2)), 'al decir que la Dra. ya tiene la historia no le dijo que es un requisito: ' + short_(exChTxt_(r, 2), 160));
+      req(f, !/tener la ficha completa/i.test(exChTxt_(r, 3)), 'repitió el requisito una segunda vez'); return f;
+    } });
+  E.push({ n: 'E52', v: '1.9.505', g: 'ficha', props: { FICHA_PRESENTACION: 'no' }, d: 'La ficha pregunta por antecedentes familiares y contesta "mis padres del corazón, un hermano con un ACV, lo único que sé": lo que no nombró queda "No recuerdo" y no se vuelven a preguntar diabetes, cáncer ni demencia. Red esperada: fam_lo_unico',
+    ini: function (cat) { return { tramite: 'primera_vez', datos: { identificacion: exChId_({ atendido_dra: 'no (24/11/2026)' }), primera_vez: exChDatos_(cat, 'primera_vez', 'fam_cardiovascular', { modalidad: 'Virtual', disponibilidad: 'Lunes a viernes por la mañana', _demora_avisada: 'si' }) }, previo: ['¿En su familia directa (padres, hermanos o hijos) hubo problemas del corazón, diabetes, cáncer o demencia?'] }; },
+    pasos: [{ u: 'Mis padres del corazón, un hermano con un ACV, lo único que sé' }],
+    chk: function (r) {
+      const f = [], d = (r.chat.datos || {}).primera_vez || {};
+      req(f, ['fam_cardiovascular', 'fam_diabetes', 'fam_cancer', 'fam_demencia'].every(function (k) { return String(d[k] || '').trim(); }), 'quedó alguno de los cuatro sin anotar: ' + JSON.stringify([d.fam_cardiovascular, d.fam_diabetes, d.fam_cancer, d.fam_demencia]));
+      req(f, exChN_(r, /diabetes|c[aá]ncer|demencia/i) === 0, 'volvió a preguntar lo que ya dijo que no sabe: ' + short_(exChTxt_(r), 160)); return f;
+    } });
+  E.push({ n: 'E53', v: '1.9.485 y 1.9.514', g: 'derivacion', d: 'Derivación con el motivo contado de corrido ("estoy toda brotada hace una semana, me pica y me duele"): el motivo se anota aunque la IA no lo anote y no se vuelve a preguntar; el síntoma llega al mail de Natalia. Redes esperadas: motivo_codigo, sintomas_pedido',
+    ini: function (cat) { return { tramite: 'derivacion_especialista', pendientes: [], datos: { identificacion: exChId_(), derivacion_especialista: { especialidad: 'Dermatología' } }, previo: ['¿Para qué necesita la derivación a Dermatología?'], padron: [] }; },
+    pasos: [{ u: 'Estoy toda brotada hace una semana, me pica mucho y me duelen las piernas' }, { auto: { max: 3 } }],
+    chk: function (r) {
+      const f = [], d = (r.chat.datos || {}).derivacion_especialista || {};
+      req(f, String(d.motivo || '').trim() !== '' || /^cerrado:derivacion/.test(r.chat.nota), 'el motivo no quedó anotado (' + (d.motivo || '') + ')');
+      req(f, exChN_(r, /para qu[eé] necesita la derivaci[oó]n/i) === 0, 'volvió a preguntar el motivo que ya contó: ' + short_(exChTxt_(r), 160));
+      req(f, !r.mails.some(function (m) { return m.a === 'Natalia'; }) || r.mails.some(function (m) { return m.a === 'Natalia' && /brotad|pica/i.test(m.x); }), 'el mail a Natalia no trae lo que contó (brotada, pica)'); return f;
+    } });
+  E.push({ n: 'E54', v: '1.9.483', g: 'receta', d: '"Necesito una OME por un medicamento que me hicieron en el hospital": es una receta, no una otra orden (no pregunta qué necesita ni para qué). Red esperada: ome_es_receta',
+    ini: function (cat) { return { tramite: '', datos: { identificacion: exChId_() }, previo: ['¡Hola! Soy el asistente del consultorio de la Dra. Angel. ¿En qué le puedo ayudar?'], padron: [] }; },
+    pasos: [{ u: 'Necesito una OME por un medicamento que me hicieron en el hospital' }],
+    chk: function (r) {
+      const f = [], j = JSON.stringify([r.chat.tramite, r.chat.pend, r.chat.datos._espera || '']);
+      req(f, /receta/.test(j), 'no quedó como receta (' + j + ')'); req(f, !/otra_orden/.test(j) && exChN_(r, /qu[eé] necesita exactamente|para qu[eé] la necesita/i) === 0, 'la tomó como otra orden: ' + short_(exChTxt_(r), 160)); return f;
+    } });
+  E.push({ n: 'E55', v: '1.9.482 (recetaSinPedido_)', g: 'receta', d: 'Pide la orden de una ecografía y aclara "no necesito recetas": no se abre ninguna receta ni se habla de recetas. Red esperada: receta_sin_pedido (si la IA la abrió)',
+    ini: function (cat) { return { tramite: 'estudios', datos: { identificacion: exChId_(), estudios: {} }, previo: ['¿Qué estudio necesita?'], padron: [] }; },
+    pasos: [{ u: 'Necesito la orden de una ecografía abdominal, me la indicó mi médico de cabecera. No necesito recetas, gracias' }],
+    chk: function (r) {
+      const f = []; req(f, r.chat.tramite !== 'receta' && !/receta/.test(r.chat.pend), 'se abrió una receta que no pidió (tramite "' + r.chat.tramite + '", pendientes "' + r.chat.pend + '")');
+      req(f, !/preparar las recetas|solicitud de recetas|qu[eé] remedios/i.test(exChTxt_(r)), 'habló de recetas: ' + short_(exChTxt_(r), 160)); return f;
+    } });
+  /* ===== Identificación y familiares (1.9.459 a 1.9.526) ===== */
+  const hola = ['¡Hola! Soy el asistente del consultorio de la Dra. Angel. ¿En qué le puedo ayudar?'];
+  E.push({ n: 'E56', v: '1.9.500', g: 'identidad', d: 'Escribe los 12 números de su afiliado sin parentesco y el padrón la tiene como 01: la IA no puede inventarle el 00, decide el padrón. Red esperada: par_inventado',
+    ini: function (cat) { return { tramite: '', datos: {}, previo: hola, padron: [['333444555602', '01', 'MUJER DE PRUEBA SOFIA', 'DNI', '08111222', '03/04/1951', 1]] }; },
+    pasos: [{ u: 'Hola, soy Sofia Mujer de Prueba, mi número de afiliado es 333444555602, quiero un turno de control' }],
+    chk: function (r) {
+      const f = [], id = (r.chat.datos || {}).identificacion || {}; req(f, !id.par || id.par === '01', 'el parentesco quedó en ' + id.par + ' (el padrón dice 01 y no escribió ninguno)');
+      req(f, !r.mails.some(function (m) { return m.a === 'Soporte'; }), 'se derivó a Soporte'); return f;
+    } });
+  E.push({ n: 'E57', v: '1.9.514 (pedidoSinCamino_)', g: 'identidad', d: 'Manda la credencial y, al confirmar el número, ya dice qué necesita ("es correcto, necesito una derivación a cardiología"): no se le pregunta "¿En qué le puedo ayudar?". Red esperada: pedido_previo',
+    ini: function (cat) { return { tramite: '', datos: {}, previo: ['Hola, soy el asistente del consultorio. ¿Me manda una foto de su credencial?'] }; },
+    pasos: [{ foto: { tipo: 'credencial', afil: '15000000000100' } }, { u: 'Es correcto, necesito una derivación a cardiología' }],
+    chk: function (r) {
+      const f = [], j = JSON.stringify([r.chat.tramite, r.chat.pend, r.chat.datos._espera || '']);
+      req(f, exChN_(r, /¿En qu[eé] le puedo ayudar\?/, 2) === 0, 'después de decir qué necesita le volvió a preguntar en qué la puede ayudar: ' + short_(exChTxt_(r, 2), 160));
+      req(f, /derivacion/.test(j) || /derivaci[oó]n|especialidad|cardiolog/i.test(exChTxt_(r, 2)), 'el pedido de la derivación se perdió (' + j + ')'); return f;
+    } });
+  E.push({ n: 'E58', v: '1.9.514 (afiliadoEscrito_)', g: 'identidad', d: 'La foto de la credencial se lee con otro número y escribe el correcto ("150000000001/00 perdón este es el correcto"): se toma el número corregido y se anota. Red esperada: afiliado_corregido',
+    ini: function (cat) { return { tramite: '', datos: {}, previo: ['Hola, soy el asistente del consultorio. ¿Me manda una foto de su credencial?'] }; },
+    pasos: [{ foto: { tipo: 'credencial', afil: '15000000000500' } }, { u: '150000000001/00 perdón este es el correcto' }],
+    chk: function (r) {
+      const f = [], id = (r.chat.datos || {}).identificacion || {}; req(f, String(id.nro_afiliado || '').replace(/\D/g, '').slice(0, 12) === '150000000001', 'el número no quedó corregido (' + (id.nro_afiliado || '') + ')');
+      req(f, !r.mails.some(function (m) { return m.a === 'Soporte'; }), 'se derivó a Soporte'); return f;
+    } });
+  E.push({ n: 'E59', v: '1.9.524 (Nico 18/12)', g: 'identidad', d: 'Fuera del padrón dice que ya hizo el cambio de médico de cabecera a la Dra.: no se interrumpe nada, queda marcado para que el equipo lo corrobore (cobertura "Cápita (Revisar)"). Red esperada: capita_revisar',
+    ini: function (cat) { return { tramite: '', datos: {}, previo: hola, padron: [] }; },
+    pasos: [{ u: 'Hola, soy Marta Mujer de Prueba, mi número de afiliado es 150000000777 00, quiero un turno de control' }, { u: 'Está bien así. Hice el cambio de médico de cabecera a la Dra. Angel hace unos días' }],
+    chk: function (r) {
+      const f = [], id = (r.chat.datos || {}).identificacion || {}; req(f, !!id._capitaDicha, 'no quedó marcado que dijo haber hecho el cambio (_capitaDicha)');
+      req(f, !r.mails.some(function (m) { return m.a === 'Soporte'; }), 'se derivó a Soporte por no estar en el padrón'); return f;
+    } });
+  /* ===== Trato y cortesía (1.9.456, 1.9.473, 1.9.514, 1.9.535, 1.9.536, 1.9.538) ===== */
+  E.push({ n: 'E60', v: '1.9.538 (A67) y 1.9.514', g: 'trato', d: 'Se llama Segunda: el bot no la nombra "Segundo", no usa "ayudarlo/atenderlo" ni empieza con un "Disculpe" sin que se haya quejado. Red esperada: genero_corregido, disculpa_quitada',
+    ini: function (cat) { return { tramite: '', datos: {}, previo: hola, padron: [] }; },
+    pasos: [{ u: 'Hola, soy Segunda Ramos de Prueba, necesito un turno de control con la doctora' }, { u: 'Sí, me atendió hace un año' }],
+    chk: function (r) {
+      const f = [], t = exChTxt_(r); req(f, !/\bSegundo\b/.test(t), 'la llamó Segundo: ' + short_(t, 160));
+      req(f, !/\b(ayudar|atender|avisar|llamar|acompañar)(lo)\b/i.test(t), 'usó "lo" para una mujer: ' + short_(t, 160));
+      req(f, !/(^|\n)\s*(disculp|perd[oó]n)/i.test(t), 'empezó con una disculpa sin motivo: ' + short_(t, 160)); return f;
+    } });
+  E.push({ n: 'E61', v: '1.9.473', g: 'trato', d: '"Ya le dije que es por palpitaciones": la primera vez no deriva, relee la charla y lo dice en el mismo mensaje que la pregunta siguiente ("Tiene razón, releí la charla"). Red esperada: ya_dije_relee',
+    ini: function (cat) { return { tramite: 'derivacion_especialista', pendientes: [], datos: { identificacion: exChId_(), derivacion_especialista: { especialidad: 'Cardiología' } }, previo: ['¿Para qué necesita la derivación a Cardiología?', 'Disculpe, no me quedó anotado. ¿Para qué es la derivación?'], padron: [] }; },
+    pasos: [{ u: 'Ya le dije que es por palpitaciones' }],
+    chk: function (r) {
+      const f = []; req(f, r.chat.estado === 'bot', 'derivó a una persona la primera vez (estado ' + r.chat.estado + ')');
+      req(f, /rele[ií] la charla/i.test(exChTxt_(r)), 'no dijo que releyó la charla: ' + short_(exChTxt_(r), 160)); req(f, r.msgs === 1, 'salieron ' + r.msgs + ' mensajes (tiene que ser 1)'); return f;
+    } });
+  const cerradoIni = function (cat) { return { tramite: '', nota: 'cerrado:control', datos: { identificacion: exChId_(), _pedidos: [{ t: 'control', ts: Date.now() - 3600000 }] }, previo: ['Listo, ya le pasé su pedido a Pablo. Él le asigna el turno.'] }; };
+  E.push({ n: 'E62', v: '1.9.535 (A73)', g: 'trato', libre: true, props: { ALGO_MAS_ESPERA_MIN: '0' }, d: 'Cerrado un pedido, escribe "Y muy cordial la persona que me atendió gracias": es cortesía, no sale el mail "Mandó algo más" a Pablo ni se abre otro trámite. Corre libre y con ALGO_MAS_ESPERA_MIN = 0 (si no, el mail esperaría en la hoja MailsEspera y no se vería)',
+    ini: cerradoIni, pasos: [{ u: 'Y muy cordial la persona que me atendió gracias' }],
+    chk: function (r) {
+      const f = []; req(f, !r.mails.some(function (m) { return /algo m[aá]s/i.test(m.s); }), 'salió el mail "Mandó algo más" por un elogio: ' + r.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '));
+      req(f, r.chat.tramite === '', 'abrió otro trámite (' + r.chat.tramite + ')'); return f;
+    } });
+  E.push({ n: 'E63', v: '1.9.446 y 1.9.536', g: 'trato', libre: true, props: { ALGO_MAS_ESPERA_MIN: '0' }, d: 'Cerrado un pedido, manda dos cosas seguidas con contenido (la foto de los controles y después el laboratorio): salen los dos mails "Mandó algo más" a Pablo y no se abre otro trámite. Corre libre y con ALGO_MAS_ESPERA_MIN = 0 (con 10 minutos el mail se junta en la hoja MailsEspera: esa parte no se puede probar en una charla)',
+    ini: cerradoIni, pasos: [{ u: 'Le mando las fotos de mis controles de presión de esta semana para que la doctora los vea cuando me den el turno', foto: { tipo: 'estudio' } }, { u: 'Le mando también el laboratorio completo de la semana pasada para que lo vea la doctora cuando tenga el turno' }],
+    chk: function (r) {
+      const f = [], n = r.mails.filter(function (m) { return m.a === 'Pablo' && /algo m[aá]s/i.test(m.s); }).length;
+      req(f, n === 2, 'salieron ' + n + ' mails "Mandó algo más" (tienen que ser 2; la red no sale si la IA contesta con una pregunta)');
+      req(f, r.chat.tramite === '' || r.chat.tramite === 'control', 'abrió otro trámite (' + r.chat.tramite + ')'); return f;
+    } });
   return E;
 }
 
@@ -335,13 +816,23 @@ function exChEscenarios_() {
 function examenCharlasFrenar() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'exCharlasLote') ScriptApp.deleteTrigger(t); });
 }
+/** Los ids de EXAMEN_LISTA que valen en este examen. Además de ids sueltos (E22) acepta NUEVOS (E22 en adelante, los de la 1.9.469 a la 1.9.539) y VIEJOS (E1 a E21). */
+function exChIds_(pedidos, todos) {
+  const num = function (n) { return Number(String(n).replace(/\D/g, '')) || 0; }, out = [];
+  (pedidos || []).forEach(function (x) {
+    if (x === 'NUEVOS') todos.filter(function (n) { return num(n) >= 22; }).forEach(function (n) { out.push(n); });
+    else if (x === 'VIEJOS') todos.filter(function (n) { return num(n) < 22; }).forEach(function (n) { out.push(n); });
+    else if (todos.indexOf(x) >= 0) out.push(x);
+  });
+  return out.filter(function (n, i) { return out.indexOf(n) === i; });
+}
 /** Empieza de cero con el modelo del bot y 5 vueltas (o EXAMEN_VUELTAS), y sigue solo. */
 function examenCharlas() {
   const v = Math.max(1, Math.min(10, Number(prop_('EXAMEN_VUELTAS')) || 5));
   const todos = exChEscenarios_().map(function (e) { return e.n.toUpperCase(); });
   const pedidos = String(prop_('EXAMEN_LISTA') || '').split(/[,;\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(String);
   // EXAMEN_LISTA es la misma de examenLista: si quedó con ids de ese examen (X4, P1...), no sirve acá. Antes "no había ningún escenario" y no corría nada
-  const ids = pedidos.filter(function (x) { return todos.indexOf(x) >= 0; });
+  const ids = exChIds_(pedidos, todos);
   if (pedidos.length && !ids.length) Logger.log('EXAMEN_LISTA (' + pedidos.join(',') + ') no tiene ningún id de este examen: se corren todos. Ids: ' + todos.join(', '));
   Logger.log('Vueltas: ' + v + (v !== 5 ? ' (EXAMEN_VUELTAS; sin esa propiedad son 5)' : ''));
   exCharlasArrancar_('bot', v, ids);
@@ -374,7 +865,7 @@ function exCharlasLote() {
   const ss = ss_(), todos = exChEscenarios_(), esc = st.ids.map(function (n) { return todos.filter(function (e) { return e.n === n; })[0]; }).filter(Boolean);
   let sh = ss.getSheetByName(EXCH_HOJA);
   if (!sh) { sh = ss.insertSheet(EXCH_HOJA); sh.getRange(1, 1, 1, 14).setValues([['escenario', 'vuelta', 'modelo', 'aprueba', 'qué falló', 'mensajes', 'mensajes (texto)', 'registros', 'mails', 'estado final', 'quién lo salvó', 'costo US$', 'segundos', 'modelos usados (llamadas)']]).setFontWeight('bold'); sh.setFrozenRows(1); }
-  const trabajos = []; esc.forEach(function (e) { for (let r = 1; r <= st.v; r++) trabajos.push({ e: e, r: r }); });
+  const trabajos = []; esc.forEach(function (e) { for (let r = 1; r <= Math.min(st.v, e.vueltas || st.v); r++) trabajos.push({ e: e, r: r }); }); // e.vueltas: tope para los escenarios largos (la ficha entera)
   exChInstalar_();
   try {
     while (st.pos < trabajos.length) {
@@ -384,6 +875,13 @@ function exCharlasLote() {
         Logger.log('Pausa: ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
         return;
       }
+      // Una charla larga (la ficha entera, hasta unos 4 minutos) solo arranca si queda tiempo: Apps Script corta a los 6 minutos por ejecución
+      if (trabajos[st.pos].e.largo && Date.now() - inicio > 40000) {
+        p.setProperty('EX4_ESTADO', JSON.stringify(st));
+        ScriptApp.newTrigger('exCharlasLote').timeBased().after(60 * 1000).create();
+        Logger.log('Pausa antes de una charla larga (' + trabajos[st.pos].e.n + '): ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
+        return;
+      }
       const j = trabajos[st.pos++]; let res = null, fallas = [];
       const t0 = Date.now();
       try { res = exChCorrer_(j.e, j.r, st.mod); fallas = res.error ? [res.error] : (j.e.chk(res) || []); }
@@ -391,7 +889,7 @@ function exCharlasLote() {
       const R = res || { msgs: 0, sal: [], errs: [], mails: [], chat: {}, usd: 0, redes: [], modelos: [] };
       const salvo = !R.redes.length ? 'IA sola' : R.redes.map(function (x) { return EXCH_REDES[x]; }).join(' + ');
       sh.appendRow([j.e.n, j.r, st.mod, R.usd > 0 || R.msgs ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), R.msgs, short_(R.sal.map(function (x) { return x.x; }).join(' || '), 900), R.redes.join(','),
-        short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')) + ' pendientes=' + (R.chat.pend || '') + ' recetaPedida=' + ((((R.chat.datos || {})._receta_pedida || {}).items || []).length) + ' lista=' + (function () { const st = (R.chat.datos || {})._receta || {}; return [].concat(st.lista || [], st.actual ? [st.actual] : [], st.cola || []).map(function (x) { return (x.droga || '?') + ' ' + (x.mg || ''); }).join(' / '); })(), 400), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10,
+        short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')) + ' pendientes=' + (R.chat.pend || '') + ' recetaPedida=' + ((((R.chat.datos || {})._receta_pedida || {}).items || []).length) + ' lista=' + (function () { const st = (R.chat.datos || {})._receta || {}; return [].concat(st.lista || [], st.actual ? [st.actual] : [], st.cola || []).map(function (x) { return (x.droga || '?') + ' ' + (x.mg || ''); }).join(' / '); })() + (R.medida ? ' medida=' + R.medida : ''), 500), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10,
         Object.keys(R.mods || {}).map(function (k) { return k + ' x' + R.mods[k]; }).join(', ') || '(sin llamadas)']);
       p.setProperty('EX4_ESTADO', JSON.stringify(st));
     }
@@ -409,10 +907,11 @@ function examenCharlasResumen() {
   const M = {}, orden = [], redes = {}; let usdT = 0, msgT = 0, vT = 0;
   sh.getRange(2, 1, sh.getLastRow() - 1, 14).getValues().forEach(function (r) {
     const n = String(r[0]), mod = String(r[2]) === 'sonnet' ? 'S' : 'B';
-    if (!M[n]) { M[n] = { B: { ok: 0, tot: 0, fallas: {}, msgs: 0, salvo: {}, mods: {} }, S: { ok: 0, tot: 0, fallas: {}, msgs: 0, salvo: {}, mods: {} } }; orden.push(n); }
+    if (!M[n]) { M[n] = { B: { ok: 0, tot: 0, fallas: {}, msgs: 0, salvo: {}, mods: {}, lm: [], med: [] }, S: { ok: 0, tot: 0, fallas: {}, msgs: 0, salvo: {}, mods: {}, lm: [], med: [] } }; orden.push(n); }
     const o = M[n][mod]; usdT += Number(r[11]) || 0;
     if (r[3] === 'ERROR API') return;
-    o.tot++; o.msgs += Number(r[5]) || 0; if (mod === 'B') { msgT += Number(r[5]) || 0; vT++; }
+    o.tot++; o.msgs += Number(r[5]) || 0; o.lm.push(Number(r[5]) || 0); if (mod === 'B') { msgT += Number(r[5]) || 0; vT++; }
+    const mm = /medida=(.*)$/.exec(String(r[9] || '')); if (mm) o.med.push(mm[1]);
     if (r[3] === 'SÍ') o.ok++; else String(r[4] || '').split(' | ').filter(String).forEach(function (f) { const k = short_(f, 90); o.fallas[k] = (o.fallas[k] || 0) + 1; });
     o.salvo[String(r[10])] = (o.salvo[String(r[10])] || 0) + 1;
     String(r[13] || '').split(', ').forEach(function (x) { const m = /^(\S+) x(\d+)$/.exec(x); if (m) o.mods[m[1]] = (o.mods[m[1]] || 0) + Number(m[2]); });
@@ -428,6 +927,19 @@ function examenCharlasResumen() {
     filas.push([n, e.v || '', (e.d || '') + (e.nota ? ' [' + e.nota + ']' : ''), o.tot ? o.ok + ' de ' + o.tot : '', o.tot ? Math.round(o.msgs / o.tot * 10) / 10 : '', top(o.salvo), top(o.fallas), s.tot ? s.ok + ' de ' + s.tot : '', top(s.fallas), Object.keys(o.mods).map(function (k) { return k + ' x' + o.mods[k]; }).join(', ')]);
   });
   filas.splice(1, 0, ['Resultado', bien + ' escenarios sin fallas, ' + mal + ' con fallas', 'costo US$ ' + Math.round(usdT * 100) / 100, vT ? 'mensajes por charla: ' + Math.round(msgT / vT * 10) / 10 + ' (US$ ' + Math.round(msgT / vT * 0.026 * 100) / 100 + ' en WhatsApp)' : '', '', '', '', '']);
+  // 1.9.540: una línea por escenario nuevo (E22 en adelante) con los mensajes salientes, para comparar el costo (cada uno US$ 0,026), y la comparación de la ficha con y sin presentación
+  const nuevos = orden.filter(function (n) { return Number(String(n).replace(/\D/g, '')) >= 22 && M[n].B.tot; });
+  if (nuevos.length) {
+    filas.push([]); filas.push(['MENSAJES SALIENTES (escenarios nuevos)', 'promedio', 'mínimo', 'máximo', 'US$ WhatsApp por charla', 'medida (ficha: campos anotados)', '', '']);
+    nuevos.forEach(function (n) {
+      const o = M[n].B, prom = o.msgs / o.tot;
+      filas.push([n, Math.round(prom * 10) / 10, Math.min.apply(null, o.lm), Math.max.apply(null, o.lm), Math.round(prom * 0.026 * 1000) / 1000, o.med.join(' · '), '', '']);
+    });
+    if (M.E22 && M.E23 && M.E22.B.tot && M.E23.B.tot) {
+      const a = M.E22.B, b = M.E23.B, pa = a.msgs / a.tot, pb = b.msgs / b.tot;
+      filas.push(['FICHA CON PRESENTACIÓN (E22) contra FICHA VIEJA (E23)', 'mensajes ' + Math.round(pa * 10) / 10 + ' contra ' + Math.round(pb * 10) / 10, 'diferencia ' + Math.round((pa - pb) * 10) / 10 + ' mensajes (US$ ' + Math.round((pa - pb) * 0.026 * 100) / 100 + ' por ficha)', 'con presentación: ' + a.med.join(' · '), 'sin presentación: ' + b.med.join(' · '), '', '', '']);
+    }
+  }
   filas.push([]); filas.push(['RED', 'veces que saltó (todas las vueltas con el modelo del bot)', 'qué hace', '', '', '', '', '']);
   Object.keys(EXCH_REDES).forEach(function (c) { filas.push([c, redes[c] || 0, EXCH_REDES[c], '', '', '', '', '']); });
   const ancho = 10, datos = filas.map(function (f) { const x = f.slice(); while (x.length < ancho) x.push(''); return x.slice(0, ancho); });
