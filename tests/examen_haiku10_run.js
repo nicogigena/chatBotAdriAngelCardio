@@ -1,0 +1,105 @@
+// (1.9.563, examenHaiku10A/B/C) ExamenCharlas.gs: que el arnés ande de punta a punta con una IA simulada (la real se prueba dentro de Apps Script):
+// que el chat y los mensajes vivan en memoria, que se intercepten los envíos, los mails, las etiquetas y logError_, que se cuenten los
+// mensajes salientes, que se junten las redes que saltaron, y que no quede nada escrito en las hojas "reales" ni cambiadas las funciones del bot.
+const fs=require('fs'),vm=require('vm'),path=require('path');
+function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'&&t[i+1]=='"'){f+='"';i++;}else if(ch=='"')q=false;else f+=ch;}else if(ch=='"')q=true;else if(ch==','){r.push(f);f='';}else if(ch=='\n'){r.push(f);rows.push(r);r=[];f='';}else if(ch!='\r')f+=ch;}if(f!==''||r.length){r.push(f);rows.push(r);}return rows;}
+const tram=parseCSV(fs.readFileSync(path.join(__dirname,'..','config','tramites.csv'),'utf8').replace(/^﻿/,''));
+const escrituras=[]; // todo lo que se escriba en una hoja "real" (las de configuración) tiene que quedar vacío
+const real=(nombre,filas)=>({getName:()=>nombre,getLastRow:()=>filas.length,getLastColumn:()=>filas.reduce((m,r)=>Math.max(m,r.length),0),getMaxRows:()=>filas.length,getMaxColumns:()=>30,
+  getRange:(r,c,n,m)=>({getValues:()=>filas.slice(r-1,r-1+(n||1)).map(x=>x.slice(c-1,c-1+(m||1))),getValue:()=>(filas[r-1]||[])[c-1]||'',setValues(){escrituras.push(nombre);},setValue(){escrituras.push(nombre);},setNumberFormat(){return this;},setFontWeight(){return this;},setWrap(){return this;}}),
+  appendRow(){escrituras.push(nombre);},deleteRow(){escrituras.push(nombre);},getDataRange:()=>({getValues:()=>filas})});
+const hojasReales={Tramites:real('Tramites',tram),Reglas:real('Reglas',[['id','regla'],['1','Sea amable.']]),Conocimiento:real('Conocimiento',[['tema','texto']]),Textos:real('Textos',[['clave','texto']]),Respuestas:real('Respuestas',[['t']]),Config:real('Config',[['clave','valor']])};
+const cacheMem={}, propsMem={}, triggers=[];
+const ctx={console:{log(){},error(){}},JSON,Date,Math,Number,String,Object,Array,isNaN,RegExp,Proxy,Error,Set,Map,parseInt,parseFloat,setTimeout,
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>propsMem[k]===undefined?null:propsMem[k],getProperties:()=>Object.assign({},propsMem),setProperty(k,v){propsMem[k]=String(v);},deleteProperty(k){delete propsMem[k];}})},
+ CacheService:{getScriptCache:()=>({get:k=>cacheMem[k]===undefined?null:cacheMem[k],put(k,v){cacheMem[k]=String(v);},remove(k){delete cacheMem[k];}})},
+ LockService:{getScriptLock:()=>({waitLock(){},tryLock:()=>true,releaseLock(){},hasLock:()=>true})},
+ Utilities:{formatDate:(d,tz,f)=>({u:'4',H:'10',m:'0',d:'4'}[f]||'2026-12-04 10:00'),sleep(){},getUuid:()=>'u',computeDigest:()=>[1,2,3],DigestAlgorithm:{MD5:1}},
+ ScriptApp:{getProjectTriggers:()=>triggers.slice(),deleteTrigger(t){const i=triggers.indexOf(t);if(i>=0)triggers.splice(i,1);},newTrigger:fn=>({timeBased:()=>({after:()=>({create(){triggers.push({getHandlerFunction:()=>fn});}})})})},
+ UrlFetchApp:{fetch(){throw new Error('nada real: UrlFetchApp');}},
+ MailApp:{sendEmail(){throw new Error('nada real: MailApp');}},GmailApp:{sendEmail(){throw new Error('nada real: GmailApp');}},
+ Logger:{log(){}},Session:{getActiveUser:()=>({getEmail:()=>'x@x'}),getEffectiveUser:()=>({getEmail:()=>'x@x'}),getScriptTimeZone:()=>'America/Argentina/Buenos_Aires'},
+ SpreadsheetApp:{openById(){throw new Error('nada real: SpreadsheetApp');}}};
+vm.createContext(ctx); ['Code.gs','ExamenCharlas.gs'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),ctx));
+ctx.__reales=hojasReales; ctx.__esc=escrituras;
+vm.runInContext(`
+var __PROPS={PHONE_ID:'111',ANTHROPIC_KEY:'k',GEMINI_KEY:'g',IA_ABIERTAS:'siempre'};
+prop_=function(k,d){return __PROPS[k]!==undefined?__PROPS[k]:(d||'');};
+var __cfg=function(n){return __reales[n]||null;};
+ss_=function(){return {getSheetByName:function(n){return __cfg(n);},insertSheet:function(n){throw new Error('hoja real nueva: '+n);},deleteSheet:function(){}};};
+sheet_=function(n){var h=__cfg(n); if(!h) throw new Error('hoja real pedida: '+n); return h;};
+var __CAT=catalogo_(); catalogo_=function(){return __CAT;};
+iaActiva_=function(){return true;}; iaLimiteDia_=function(){return false;}; excedeMensajes_=function(){return false;};
+var __resp=[]; var __llamadas=0;
+iaLlamar_=function(wa,mod,sis,herr,msgs,rol){ __llamadas++; IA_CALLS++; IA_USD+=0.002; IA_ULT_MODELO=mod; return __resp.length?__resp.shift():{respuesta:'Listo.',listo:false,derivar:false,datos:{}}; };
+met_=function(){}; reglas_=function(){return 'R';}; conocimiento_=function(){return 'C';}; marcarVersion_=function(){};
+`,ctx);
+const R=s=>vm.runInContext(s,ctx); let ok=0,fa=0; const eq=(a,b,m)=>{ if(JSON.stringify(a)===JSON.stringify(b)) ok++; else {fa++; console.log('FALLA',m,'\n got',JSON.stringify(a),'\n exp',JSON.stringify(b));} };
+
+// ---- hojas nuevas en memoria (las de configuración siguen siendo las "reales" de arriba) ----
+const mem={};
+const mk=(nombre)=>{ const filas=[]; return { _n:nombre, _f:filas, getName:()=>nombre, getLastRow:()=>filas.length, getMaxRows:()=>filas.length||1, getMaxColumns:()=>30,
+  clear(){filas.length=0;}, appendRow(r){filas.push(r.slice());}, setFrozenRows(){}, autoResizeColumns(){},
+  getRange(r,c,n,m){ return { setValues(v){ v.forEach((f,i)=>{ filas[r-1+i]=f.slice(); }); return this; }, getValues(){ const o=[]; for(let i=0;i<(n||1);i++) o.push((filas[r-1+i]||[]).slice(c-1,c-1+(m||filas[r-1+i]&&filas[r-1+i].length||1))); return o; }, setNumberFormat(){return this;}, setFontWeight(){return this;} }; } }; };
+ctx.__mem=mem; ctx.__mk=mk;
+R(`ss_=function(){ return { getSheetByName:function(n){ return __reales[n]||__mem[n]||null; }, insertSheet:function(n){ return __mem[n]=__mk(n); }, deleteSheet:function(h){ delete __mem[h._n]; } }; };`);
+
+// 1) las tres partes: sin repetir, cubren todo, parejas y con las charlas largas repartidas
+const ids=R('exChEscenarios_().map(function(e){return e.n;})');
+const partes=R('exH10Partes_(10)');
+eq(partes.length,3,'tres partes');
+eq([].concat(...partes).sort(),ids.slice().sort(),'las tres partes juntas son todos los escenarios, sin repetir');
+eq(partes.every(p=>p.length>=10),true,'ninguna parte queda chica: '+partes.map(p=>p.length));
+const peso=R(`exH10Partes_(10).map(function(p){ return p.reduce(function(a,n){ var e=exChEscenarios_().filter(function(x){return x.n===n;})[0]; return a+Math.min(10,e.vueltas||10)*(e.largo?15:1); },0); })`);
+eq(Math.max(...peso)-Math.min(...peso)<=30,true,'cargas parejas: '+peso);
+const largos=R('exChEscenarios_().filter(function(e){return e.largo;}).map(function(e){return e.n;})');
+eq(partes.map(p=>p.filter(n=>largos.indexOf(n)>=0).length).every(n=>n<=Math.ceil(largos.length/3)+1),true,'las charlas largas no quedan todas juntas: '+partes.map(p=>p.filter(n=>largos.indexOf(n)>=0).length));
+eq(R("exH10Vueltas_()"),10,'10 vueltas por defecto');
+R("__PROPS.H10_VUELTAS='3';"); eq(R("exH10Vueltas_()"),3,'H10_VUELTAS cambia las vueltas'); R("delete __PROPS.H10_VUELTAS;");
+eq(R(`/\\u2014/.test(exH10Arrancar_.toString()+examenHaiku10Resumen.toString()+exH10Partes_.toString())`),false,'sin la raya larga');
+
+// 2) con 'haiku' el modelo queda forzado durante la charla y se restaura
+R(`var __forzado=[]; iaLlamar_=function(wa,mod,sis,herr,msgs,rol){ __llamadas++; IA_CALLS++; IA_USD+=0.001; __forzado.push(EX_MODELO_FORZADO&&EX_MODELO_FORZADO.id); IA_ULT_MODELO=mod; return {respuesta:'Listo.',listo:false,derivar:false,datos:{}}; };`);
+R(`exChInstalar_(); try { exChCorrer_(exChEscenarios_().filter(function(e){return e.n==='E1';})[0],1,'haiku'); } finally { exChRestaurar_(); }`);
+eq(R('__forzado.length>0 && __forzado.every(function(x){return x===IA_MODELOS.haiku.id;})'),true,'todas las llamadas con Haiku forzado');
+eq(R('EX_MODELO_FORZADO'),null,'después queda sin modelo forzado');
+R(`__forzado.length=0; exChInstalar_(); try { exChCorrer_(exChEscenarios_().filter(function(e){return e.n==='E1';})[0],1,'bot'); } finally { exChRestaurar_(); }`);
+eq(R('__forzado.every(function(x){return !x;})'),true,'con el modelo del bot no se fuerza ninguno');
+
+// 3) una parte de punta a punta (con pocos escenarios): escribe en Examen_haiku10, no toca Examen_charlas y arma el resumen
+R(`exH10Partes_=function(v){ return [['E1','E18'],['E19'],['E3']]; };`);
+// la corrida del bot ya existe (Examen_charlas) para comparar
+const ec=mk('Examen_charlas'); mem['Examen_charlas']=ec;
+ec._f.push(ctx.EXCH_CABECERA||R('EXCH_CABECERA'));
+ec._f.push(['E1',1,'bot','SÍ','',1,'x','','','', 'IA sola',0.01,5,'Haiku x2, Sonnet x1']);
+ec._f.push(['E1',2,'bot','SÍ','',1,'x','','','', 'IA sola',0.01,5,'Haiku x2, Sonnet x1']);
+ec._f.push(['E18',1,'bot','SÍ','',2,'x','','','', 'IA sola',0.01,5,'Haiku x2']);
+R(`examenHaiku10A()`);
+const h=mem['Examen_haiku10'];
+eq(!!h,true,'se creó la hoja Examen_haiku10');
+eq(h._f.length-1>=1,true,'tiene filas ('+(h?h._f.length-1:0)+')');
+eq(h._f.slice(1).every(r=>r[2]==='haiku'),true,'todas las filas dicen haiku');
+eq([...new Set(h._f.slice(1).map(r=>r[0]))].sort(),['E1','E18'],'solo los escenarios de la parte A');
+eq(h._f.slice(1).filter(r=>r[0]==='E1').length,10,'10 vueltas por escenario');
+eq(ec._f.length,4,'no se tocó la hoja Examen_charlas');
+eq(R(`PropertiesService.getScriptProperties().getProperty('EX4_ESTADO')`),null,'el estado del lote se borró al terminar');
+const rs=mem['Examen_haiku10_resumen'];
+eq(!!rs,true,'se armó el resumen');
+const txt=rs._f.map(f=>f.join('|')).join('\n');
+eq(/E1\|/.test(txt)&&/E18\|/.test(txt),true,'el resumen tiene los escenarios de la parte A');
+eq(/partes completas: A/.test(txt),true,'dice que la parte A está completa');
+eq(/Candidato a Haiku|Sigue como está|Aprueba pero suma/.test(txt),true,'tiene veredicto');
+eq(/10 de 10|de 10/.test(txt)&&/2 de 2/.test(txt),true,'compara con lo que aprobó el bot');
+// 4) la parte B suma sus filas sin borrar las de A
+R(`examenHaiku10B()`);
+eq([...new Set(h._f.slice(1).map(r=>r[0]))].sort(),['E1','E18','E19'],'B suma sin borrar A');
+// 5) volver a correr A no duplica
+R(`examenHaiku10A()`);
+eq(h._f.slice(1).filter(r=>r[0]==='E1').length,10,'volver a correr A no duplica las filas');
+eq(h._f.slice(1).filter(r=>r[0]==='E19').length>0,true,'y no borra las de B');
+// 6) reiniciar borra las dos hojas
+R(`examenHaiku10Reiniciar()`);
+eq([!!mem['Examen_haiku10'],!!mem['Examen_haiku10_resumen']],[false,false],'reiniciar borra las dos hojas');
+// 7) nada real: ninguna hoja de configuración se escribió
+eq(R('__esc.length'),0,'no se escribió ninguna hoja real: '+JSON.stringify(R('__esc')));
+console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;

@@ -43,6 +43,7 @@
  * Una sola vuelta cuesta un quinto y sirve de prueba: EXAMEN_VUELTAS = 1.
  */
 const EXCH_HOJA = 'Examen_charlas';
+const EXCH_CABECERA = ['escenario', 'vuelta', 'modelo', 'aprueba', 'qué falló', 'mensajes', 'mensajes (texto)', 'registros', 'mails', 'estado final', 'quién lo salvó', 'costo US$', 'segundos', 'modelos usados (llamadas)'];
 const EXCH_MIN_POR_LOTE = 3.8;
 const EXCH_REALES = /^(Tramites|Reglas|Conocimiento|Textos|Respuestas|Config)$/; // las demás hojas son copias en memoria
 /** Registros (columna "tipo" de Errores) que son una red del código: si salta alguna, la charla no la resolvió la IA sola. */
@@ -293,7 +294,7 @@ function exChCorrer_(e, vuelta, modelo) {
   EXCH_MEM.Fichas = exChHoja_('Fichas', [['Nro. afiliado', 'Nombre', 'Apellido', 'DNI', 'Parentesco']].concat(ini.fichas || []));
   try { PADRON_MEM_ = null; } catch (x) {}
   const antesSin = EX_SIN_ESCRIBIR, antesMod = EX_MODELO_FORZADO;
-  EX_SIN_ESCRIBIR = !e.libre; EX_MODELO_FORZADO = modelo === 'sonnet' ? IA_MODELOS.sonnet : null;
+  EX_SIN_ESCRIBIR = !e.libre; EX_MODELO_FORZADO = modelo === 'sonnet' ? IA_MODELOS.sonnet : (modelo === 'haiku' ? IA_MODELOS.haiku : null); // 'haiku' (1.9.563): todo con Haiku, para ver qué charlas aguantan con las redes del código
   const pasos = [];
   let error = '';
   try {
@@ -823,6 +824,91 @@ function exChEscenarios_() {
   return E;
 }
 
+/* ===================== Haiku 10 vueltas con el bot completo (1.9.563) ===================== */
+/* La regla de pasar algo a Haiku solo si aprueba 10 de 10 (examenHaiku10 de ExamenModelos.gs) mide la IA sola: una falla que una red del código
+ * ya salva figura como falla y la parte se queda en Sonnet por algo que el paciente nunca ve. Acá se corren las charlas enteras (este mismo archivo)
+ * con Haiku forzado en todas las llamadas y 10 vueltas, y se comparan con la corrida del bot (hoja Examen_charlas, modelo "bot") en aprobados Y en
+ * mensajes salientes: una red que salva el error pero suma un mensaje (US$ 0,026) se come el ahorro de pasar el turno de Sonnet a Haiku.
+ * Son tres partes que se corren de a una por día (los 90 minutos diarios de disparadores no alcanzan para todo junto): examenHaiku10A, examenHaiku10B
+ * y examenHaiku10C. Cada una agarra un tercio de los escenarios (repartidos por duración estimada, las charlas largas de la ficha en partes distintas)
+ * y suma sus filas a la hoja Examen_haiku10; el resumen (Examen_haiku10_resumen) junta lo que haya corrido y se actualiza en cada pausa del lote.
+ * Los escenarios largos tienen tope de 2 vueltas (e.vueltas): para ellos "aprobó 2 de 2" es lo máximo que se mide. Propiedad: H10_VUELTAS (10 por defecto).
+ * Costo: Haiku forzado, de centavos a pocos dólares por parte; lo que más pesa son los minutos de disparadores. */
+const EXH10_HOJA = 'Examen_haiku10';
+/** Reparte los escenarios en tres partes parejas por duración estimada (una charla larga pesa como 15 cortas). Devuelve [[ids de A], [ids de B], [ids de C]]. */
+function exH10Partes_(v) {
+  const partes = [[], [], []], carga = [0, 0, 0];
+  exChEscenarios_().map(function (e, i) { return { n: e.n, i: i, w: Math.min(v, e.vueltas || v) * (e.largo ? 15 : 1) }; })
+    .sort(function (a, b) { return b.w - a.w || a.i - b.i; })
+    .forEach(function (x) { const k = carga.indexOf(Math.min.apply(null, carga)); partes[k].push(x); carga[k] += x.w; });
+  return partes.map(function (p) { return p.sort(function (a, b) { return a.i - b.i; }).map(function (x) { return x.n; }); });
+}
+function exH10Vueltas_() { return Math.max(1, Math.min(10, Number(prop_('H10_VUELTAS')) || 10)); }
+function examenHaiku10A() { exH10Arrancar_(0); }
+function examenHaiku10B() { exH10Arrancar_(1); }
+function examenHaiku10C() { exH10Arrancar_(2); }
+/** Empieza una de las tres partes. Si esa parte ya se había corrido, sus filas viejas se sacan de la hoja para no duplicar; las otras partes quedan. */
+function exH10Arrancar_(k) {
+  const v = exH10Vueltas_(), ids = exH10Partes_(v)[k], ss = ss_(), sh = ss.getSheetByName(EXH10_HOJA);
+  if (sh && sh.getLastRow() > 1) {
+    const filas = sh.getRange(1, 1, sh.getLastRow(), 14).getValues().filter(function (r, i) { return i === 0 || ids.indexOf(String(r[0])) < 0; });
+    sh.clear(); sh.getRange(1, 1, filas.length, 14).setValues(filas); sh.setFrozenRows(1);
+  }
+  Logger.log('Haiku 10, parte ' + 'ABC'.charAt(k) + ': ' + ids.length + ' escenarios x ' + v + ' vueltas, todo con Haiku (' + ids.join(', ') + '). Correla un día por parte: los tres juntos pasan los 90 minutos diarios.');
+  exCharlasArrancar_('haiku', v, ids, true, EXH10_HOJA);
+}
+/** Borra las dos hojas de Haiku 10 y frena el lote, para empezar todo de cero. */
+function examenHaiku10Reiniciar() {
+  examenCharlasFrenar();
+  PropertiesService.getScriptProperties().deleteProperty('EX4_ESTADO');
+  [EXH10_HOJA, EXH10_HOJA + '_resumen'].forEach(function (n) { const sh = ss_().getSheetByName(n); if (sh) ss_().deleteSheet(sh); });
+}
+/** Hoja Examen_haiku10_resumen: una fila por escenario con Haiku contra el bot, y el veredicto. Se puede ejecutar en cualquier momento. */
+function examenHaiku10Resumen() {
+  const ss = ss_(), sh = ss.getSheetByName(EXH10_HOJA);
+  if (!sh || sh.getLastRow() < 2) { Logger.log('Todavía no hay resultados: corré examenHaiku10A, B o C.'); return; }
+  const esc = {}; exChEscenarios_().forEach(function (e) { esc[e.n] = e; });
+  const leer = function (hoja, mod) { // por escenario: vueltas, aprobadas, mensajes, fallas, quién lo salvó, redes, llamadas a Sonnet y costo
+    const out = {}, h = ss.getSheetByName(hoja); if (!h || h.getLastRow() < 2) return out;
+    h.getRange(2, 1, h.getLastRow() - 1, 14).getValues().forEach(function (r) {
+      if (String(r[2]) !== mod || r[3] === 'ERROR API') return;
+      const n = String(r[0]), o = out[n] || (out[n] = { tot: 0, ok: 0, msgs: 0, fallas: {}, salvo: {}, redes: {}, sonnet: 0, usd: 0 });
+      o.tot++; o.msgs += Number(r[5]) || 0; o.usd += Number(r[11]) || 0;
+      if (r[3] === 'SÍ') o.ok++; else String(r[4] || '').split(' | ').filter(String).forEach(function (f) { const k = short_(f, 90); o.fallas[k] = (o.fallas[k] || 0) + 1; });
+      o.salvo[String(r[10])] = (o.salvo[String(r[10])] || 0) + 1;
+      String(r[7] || '').split(',').filter(String).forEach(function (c) { o.redes[c] = (o.redes[c] || 0) + 1; });
+      const m = /Sonnet x(\d+)/.exec(String(r[13] || '')); if (m) o.sonnet += Number(m[1]);
+    });
+    return out;
+  };
+  const H = leer(EXH10_HOJA, 'haiku'), B = leer(EXCH_HOJA, 'bot');
+  const top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, 2).map(function (k) { return k + ' (' + o[k] + ')'; }).join(' · '); };
+  const r1 = function (x) { return Math.round(x * 10) / 10; };
+  const orden = Object.keys(esc).filter(function (n) { return H[n]; }), redes = {}; let cand = 0, mal = 0, mas = 0, usd = 0;
+  const filas = [['QUÉ CAMBIAR EN LA HOJA CONFIG', '', '', '', '', '', '', '', '', '', ''], [], ['escenario', 'qué se prueba', 'Haiku aprobó', 'mensajes con Haiku', 'el bot aprobó', 'mensajes con el bot', 'diferencia de mensajes', 'llamadas a Sonnet por charla (bot)', 'quién lo salvó (Haiku)', 'fallas más comunes (Haiku)', 'veredicto']];
+  orden.forEach(function (n) {
+    const h = H[n], b = B[n], mh = h.msgs / h.tot, mb = b && b.tot ? b.msgs / b.tot : null, dif = mb == null ? null : r1(mh - mb);
+    let ver;
+    if (h.ok < h.tot) { ver = 'Sigue como está (falló ' + (h.tot - h.ok) + ' de ' + h.tot + ')'; mal++; }
+    else if (dif != null && dif > 0.3) { ver = 'Aprueba pero suma ' + dif + ' mensajes: revisar'; mas++; }
+    else { ver = 'Candidato a Haiku' + (h.tot < 10 ? ' (solo ' + h.tot + ' vueltas)' : '') + (mb == null ? ' (sin corrida del bot para comparar)' : ''); cand++; }
+    usd += h.usd;
+    Object.keys(h.redes).forEach(function (c) { redes[c] = (redes[c] || 0) + h.redes[c]; });
+    filas.push([n, ((esc[n] || {}).d || '') + ((esc[n] || {}).nota ? ' [' + esc[n].nota + ']' : ''), h.ok + ' de ' + h.tot, r1(mh), b && b.tot ? b.ok + ' de ' + b.tot : '(sin corrida)', mb == null ? '' : r1(mb), dif == null ? '' : dif, b && b.tot ? r1(b.sonnet / b.tot) : '', top(h.salvo), top(h.fallas), ver]);
+  });
+  const hechas = exH10Partes_(exH10Vueltas_()).map(function (ids, k) { return ids.every(function (n) { return H[n]; }) ? 'ABC'.charAt(k) : ''; }).join('') || 'ninguna completa';
+  filas[0] = ['QUÉ DICE ESTO', cand + ' candidatos a Haiku, ' + mas + ' aprueban pero suman mensajes, ' + mal + ' siguen como están', 'partes completas: ' + hechas, 'costo de Haiku US$ ' + Math.round(usd * 100) / 100, 'Candidato = 10 de 10 con las redes y sin más mensajes que el bot. Un mensaje de más cuesta US$ 0,026.', '', '', '', '', '', ''];
+  filas.push([]); filas.push(['RED', 'veces que saltó con Haiku', 'qué hace', '', '', '', '', '', '', '', '']);
+  Object.keys(EXCH_REDES).forEach(function (c) { filas.push([c, redes[c] || 0, EXCH_REDES[c], '', '', '', '', '', '', '', '']); });
+  const ancho = 11, datos = filas.map(function (f) { const x = f.slice(); while (x.length < ancho) x.push(''); return x.slice(0, ancho); });
+  let shR = ss.getSheetByName(EXH10_HOJA + '_resumen');
+  if (!shR) shR = ss.insertSheet(EXH10_HOJA + '_resumen'); else shR.clear();
+  try { shR.getRange(1, 1, datos.length, 3).setNumberFormat('@'); } catch (e) {}
+  shR.getRange(1, 1, datos.length, ancho).setValues(datos);
+  shR.getRange(3, 1, 1, ancho).setFontWeight('bold'); shR.setFrozenRows(3);
+  try { shR.autoResizeColumns(1, ancho); } catch (e) {}
+}
+
 /* ===================== Lotes y hojas ===================== */
 
 function examenCharlasFrenar() {
@@ -858,12 +944,12 @@ function examenCharlasSonnet() {
   if (!ids.length) { Logger.log('Con el modelo del bot no falló ningún escenario.'); return; }
   exCharlasArrancar_('sonnet', 3, ids, true);
 }
-function exCharlasArrancar_(modelo, vueltas, ids, seguir) {
+function exCharlasArrancar_(modelo, vueltas, ids, seguir, hoja) {
   examenCharlasFrenar();
   const esc = exChEscenarios_().filter(function (e) { return !ids.length || ids.indexOf(e.n.toUpperCase()) >= 0; });
   if (!esc.length) { Logger.log('Ningún escenario para correr. Los ids son: ' + exChEscenarios_().map(function (e) { return e.n; }).join(', ')); return; }
   if (!seguir) { const sh = ss_().getSheetByName(EXCH_HOJA); if (sh) ss_().deleteSheet(sh); }
-  PropertiesService.getScriptProperties().setProperty('EX4_ESTADO', JSON.stringify({ pos: 0, mod: modelo, v: vueltas, ids: esc.map(function (e) { return e.n; }) }));
+  PropertiesService.getScriptProperties().setProperty('EX4_ESTADO', JSON.stringify({ pos: 0, mod: modelo, v: vueltas, hoja: hoja || '', ids: esc.map(function (e) { return e.n; }) }));
   Logger.log('Charlas: ' + esc.length + ' escenarios x ' + vueltas + ' vueltas (' + modelo + '), unos ' + esc.length * vueltas + ' pasadas completas.');
   exCharlasLote();
 }
@@ -875,14 +961,16 @@ function exCharlasLote() {
   if (!st) { Logger.log('No hay un examen de charlas en curso (examenCharlas para empezar).'); return; }
   if (!prop_('ANTHROPIC_KEY')) throw new Error('Falta ANTHROPIC_KEY.');
   const ss = ss_(), todos = exChEscenarios_(), esc = st.ids.map(function (n) { return todos.filter(function (e) { return e.n === n; })[0]; }).filter(Boolean);
-  let sh = ss.getSheetByName(EXCH_HOJA);
-  if (!sh) { sh = ss.insertSheet(EXCH_HOJA); sh.getRange(1, 1, 1, 14).setValues([['escenario', 'vuelta', 'modelo', 'aprueba', 'qué falló', 'mensajes', 'mensajes (texto)', 'registros', 'mails', 'estado final', 'quién lo salvó', 'costo US$', 'segundos', 'modelos usados (llamadas)']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  const hojaN = st.hoja || EXCH_HOJA; // 1.9.563: Haiku 10 vueltas escribe en su propia hoja
+  let sh = ss.getSheetByName(hojaN);
+  if (!sh) { sh = ss.insertSheet(hojaN); sh.getRange(1, 1, 1, 14).setValues([EXCH_CABECERA]).setFontWeight('bold'); sh.setFrozenRows(1); }
   const trabajos = []; esc.forEach(function (e) { for (let r = 1; r <= Math.min(st.v, e.vueltas || st.v); r++) trabajos.push({ e: e, r: r }); }); // e.vueltas: tope para los escenarios largos (la ficha entera)
   exChInstalar_();
   try {
     while (st.pos < trabajos.length) {
       if (Date.now() - inicio > EXCH_MIN_POR_LOTE * 60000) {
         p.setProperty('EX4_ESTADO', JSON.stringify(st));
+        if (st.hoja) { try { examenHaiku10Resumen(); } catch (e) {} } // el avance se ve en la hoja de resumen en cada pausa
         ScriptApp.newTrigger('exCharlasLote').timeBased().after(60 * 1000).create();
         Logger.log('Pausa: ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
         return;
@@ -890,6 +978,7 @@ function exCharlasLote() {
       // Una charla larga (la ficha entera, hasta unos 4 minutos) solo arranca si queda tiempo: Apps Script corta a los 6 minutos por ejecución
       if (trabajos[st.pos].e.largo && Date.now() - inicio > 40000) {
         p.setProperty('EX4_ESTADO', JSON.stringify(st));
+        if (st.hoja) { try { examenHaiku10Resumen(); } catch (e) {} }
         ScriptApp.newTrigger('exCharlasLote').timeBased().after(60 * 1000).create();
         Logger.log('Pausa antes de una charla larga (' + trabajos[st.pos].e.n + '): ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
         return;
@@ -907,6 +996,7 @@ function exCharlasLote() {
     }
   } finally { exChRestaurar_(); }
   p.deleteProperty('EX4_ESTADO');
+  if (st.hoja) { examenHaiku10Resumen(); Logger.log('Parte terminada: hoja ' + EXH10_HOJA + '_resumen.'); return; }
   examenCharlasResumen();
   Logger.log('Examen de charlas terminado: hoja ' + EXCH_HOJA + '_resumen.');
 }
