@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.552';
+const BOT_VERSION = '1.9.553';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5751,6 +5751,7 @@ function rcFotosSesion_(c) {
   const sh = sheet_('Mensajes'), last = sh.getLastRow();
   if (last < 2) return [];
   const desde = Number(c.sesion_ts) || 0, ini = filaDesde_(sh, last, desde);
+  if (ini > last) return []; // 1.9.553: nada desde que empezó la charla (filaDesde_ da last + 1); antes getRange con 0 filas tiraba un error (examen de recetas)
   const v = sh.getRange(ini, 1, last - ini + 1, 9).getValues(), out = [];
   v.forEach(function (r) { if (String(r[1]) === String(c.wa_id) && r[2] === 'in' && /^(image|document)$/.test(String(r[4])) && String(r[8] || '') && Number(r[0]) >= desde && out.indexOf(String(r[8])) < 0) out.push(String(r[8])); });
   return out.slice(-10);
