@@ -90,7 +90,9 @@ eq(/E1\|/.test(txt)&&/E18\|/.test(txt),true,'el resumen tiene los escenarios de 
 eq(/partes completas: A/.test(txt),true,'dice que la parte A está completa');
 eq(/Candidato a Haiku|Sigue como está|Aprueba pero suma/.test(txt),true,'tiene veredicto');
 eq(/10 de 10|de 10/.test(txt)&&/2 de 2/.test(txt),true,'compara con lo que aprobó el bot');
-eq(/en producción hoy/.test(txt)&&/Haiku 2 · Sonnet 1/.test(txt),true,'dice qué usa el bot en producción (llamadas por charla): '+txt.split('\n').filter(l=>/^E1\|/.test(l)).join('').slice(0,300));
+eq(/en producción hoy/.test(txt)&&/Sonnet 2/.test(txt),true,'dice qué usaría producción (llamadas por charla, sin necesitar la corrida del bot): '+txt.split('\n').filter(l=>/^E1\|/.test(l)).join('').slice(0,300));
+eq(h._f.slice(1).every(r=>/^(Haiku|Sonnet|Opus) x\d+/.test(String(r[14]))),true,'cada fila trae la columna "en producción": '+JSON.stringify(h._f[1].slice(13)));
+eq(h._f[0].length,15,'la hoja tiene 15 columnas');
 eq(/ahorraría 1 llamadas a Sonnet por charla/.test(txt)||/Sigue como está|Aprueba pero suma/.test(txt),true,'si es candidato dice cuánto Sonnet ahorra');
 // 4) la parte B suma sus filas sin borrar las de A
 R(`examenHaiku10B()`);

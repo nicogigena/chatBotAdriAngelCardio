@@ -43,7 +43,7 @@
  * Una sola vuelta cuesta un quinto y sirve de prueba: EXAMEN_VUELTAS = 1.
  */
 const EXCH_HOJA = 'Examen_charlas';
-const EXCH_CABECERA = ['escenario', 'vuelta', 'modelo', 'aprueba', 'qué falló', 'mensajes', 'mensajes (texto)', 'registros', 'mails', 'estado final', 'quién lo salvó', 'costo US$', 'segundos', 'modelos usados (llamadas)'];
+const EXCH_CABECERA = ['escenario', 'vuelta', 'modelo', 'aprueba', 'qué falló', 'mensajes', 'mensajes (texto)', 'registros', 'mails', 'estado final', 'quién lo salvó', 'costo US$', 'segundos', 'modelos usados (llamadas)', 'en producción (llamadas: el modelo que hubiera usado el bot)'];
 const EXCH_MIN_POR_LOTE = 3.8;
 const EXCH_REALES = /^(Tramites|Reglas|Conocimiento|Textos|Respuestas|Config)$/; // las demás hojas son copias en memoria
 /** Registros (columna "tipo" de Errores) que son una red del código: si salta alguna, la charla no la resolvió la IA sola. */
@@ -163,6 +163,8 @@ function exChInstalar_() {
   encolar_ = function () { return false; };
   iaLlamar_ = function () {
     const cap = EXCH_CAP, u0 = typeof IA_USD === 'number' ? IA_USD : 0;
+    // 1.9.565: con un modelo forzado (Haiku 10) todo figura como Haiku; el modelo que habría usado producción (con la hoja Config de ahora) se calcula sin el forzado
+    if (cap) { const f = EX_MODELO_FORZADO; try { EX_MODELO_FORZADO = null; const mp = modeloPara_(arguments[5], arguments[1]), id = String((mp && mp.id) || ''), kp = /sonnet/.test(id) ? 'Sonnet' : /opus/.test(id) ? 'Opus' : /haiku/.test(id) ? 'Haiku' : (id || '?'); cap.prod[kp] = (cap.prod[kp] || 0) + 1; } catch (e) {} finally { EX_MODELO_FORZADO = f; } }
     const r = O.iaLlamar_.apply(this, arguments);
     if (cap) { cap.llamadas++; cap.usd += Math.max(0, (typeof IA_USD === 'number' ? IA_USD : 0) - u0); try { const m = String((IA_ULT_MODELO && IA_ULT_MODELO.id) || ''), k = /sonnet/.test(m) ? 'Sonnet' : /opus/.test(m) ? 'Opus' : /haiku/.test(m) ? 'Haiku' : (m || '?'); cap.mods[k] = (cap.mods[k] || 0) + 1; if (m && cap.modelos.indexOf(m) < 0) cap.modelos.push(m); } catch (e) {} }
     return r;
@@ -281,7 +283,7 @@ const EXCH_PRESENTACION = 'Soy Norma, tengo 72 años, peso 68 kilos y mido 1,58.
 function exChCorrer_(e, vuelta, modelo) {
   const cat = catalogo_(), cache = CacheService.getScriptCache();
   const wa = 'examen_ch_' + String(e.n).toLowerCase() + '_' + vuelta + '_' + Math.floor(Math.random() * 1e6);
-  const cap = EXCH_CAP = { sal: [], mails: [], errs: [], etiq: [], reac: [], dest: '', paso: 0, llamadas: 0, usd: 0, modelos: [], mods: {} };
+  const cap = EXCH_CAP = { sal: [], mails: [], errs: [], etiq: [], reac: [], dest: '', paso: 0, llamadas: 0, usd: 0, modelos: [], mods: {}, prod: {} };
   EXCH_MEM = {};
   EXCH_PROPS = e.props || null;
   const ini = e.ini(cat);
@@ -338,7 +340,7 @@ function exChCorrer_(e, vuelta, modelo) {
   const chat = exChEstado_(wa);
   chat.etiquetas = cap.etiq.slice();
   EX_SIN_ESCRIBIR = antesSin; EX_MODELO_FORZADO = antesMod; EXCH_PROPS = null;
-  const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, modelos: cap.modelos, mods: cap.mods, error: error, autoN: cap.autoN || 0 };
+  const res = { wa: wa, pasos: pasos, sal: cap.sal.filter(function (x) { return x.t !== 'reaction'; }), errs: cap.errs, mails: cap.mails, chat: chat, reac: cap.reac.length, usd: cap.usd, llamadas: cap.llamadas, modelos: cap.modelos, mods: cap.mods, prod: cap.prod, error: error, autoN: cap.autoN || 0 };
   res.msgs = res.sal.length;
   res.redes = []; cap.errs.forEach(function (x) { if (EXCH_REDES[x.tipo] && res.redes.indexOf(x.tipo) < 0) res.redes.push(x.tipo); });
   try { res.medida = e.medida ? String(e.medida(res) || '') : ''; } catch (x) { res.medida = '(medida: ' + x + ')'; }
@@ -851,8 +853,8 @@ function examenHaiku10C() { exH10Arrancar_(2); }
 function exH10Arrancar_(k) {
   const v = exH10Vueltas_(), ids = exH10Partes_(v)[k], ss = ss_(), sh = ss.getSheetByName(EXH10_HOJA);
   if (sh && sh.getLastRow() > 1) {
-    const filas = sh.getRange(1, 1, sh.getLastRow(), 14).getValues().filter(function (r, i) { return i === 0 || ids.indexOf(String(r[0])) < 0; });
-    sh.clear(); sh.getRange(1, 1, filas.length, 14).setValues(filas); sh.setFrozenRows(1);
+    const filas = sh.getRange(1, 1, sh.getLastRow(), EXCH_CABECERA.length).getValues().filter(function (r, i) { return i === 0 || ids.indexOf(String(r[0])) < 0; });
+    sh.clear(); sh.getRange(1, 1, filas.length, EXCH_CABECERA.length).setValues(filas); sh.setFrozenRows(1);
   }
   Logger.log('Haiku 10, parte ' + 'ABC'.charAt(k) + ': ' + ids.length + ' escenarios x ' + v + ' vueltas, todo con Haiku (' + ids.join(', ') + '). Correla un día por parte: los tres juntos pasan los 90 minutos diarios.');
   exCharlasArrancar_('haiku', v, ids, true, EXH10_HOJA);
@@ -870,15 +872,16 @@ function examenHaiku10Resumen() {
   const esc = {}; exChEscenarios_().forEach(function (e) { esc[e.n] = e; });
   const leer = function (hoja, mod) { // por escenario: vueltas, aprobadas, mensajes, fallas, quién lo salvó, redes, llamadas a Sonnet y costo
     const out = {}, h = ss.getSheetByName(hoja); if (!h || h.getLastRow() < 2) return out;
-    h.getRange(2, 1, h.getLastRow() - 1, 14).getValues().forEach(function (r) {
+    h.getRange(2, 1, h.getLastRow() - 1, EXCH_CABECERA.length).getValues().forEach(function (r) {
       if (String(r[2]) !== mod || r[3] === 'ERROR API') return;
-      const n = String(r[0]), o = out[n] || (out[n] = { tot: 0, ok: 0, msgs: 0, fallas: {}, salvo: {}, redes: {}, sonnet: 0, usd: 0, mods: {} });
+      const n = String(r[0]), o = out[n] || (out[n] = { tot: 0, ok: 0, msgs: 0, fallas: {}, salvo: {}, redes: {}, sonnet: 0, usd: 0, mods: {}, prod: {}, sonnetProd: 0 });
       o.tot++; o.msgs += Number(r[5]) || 0; o.usd += Number(r[11]) || 0;
       if (r[3] === 'SÍ') o.ok++; else String(r[4] || '').split(' | ').filter(String).forEach(function (f) { const k = short_(f, 90); o.fallas[k] = (o.fallas[k] || 0) + 1; });
       o.salvo[String(r[10])] = (o.salvo[String(r[10])] || 0) + 1;
       String(r[7] || '').split(',').filter(String).forEach(function (c) { o.redes[c] = (o.redes[c] || 0) + 1; });
       const m = /Sonnet x(\d+)/.exec(String(r[13] || '')); if (m) o.sonnet += Number(m[1]);
       String(r[13] || '').split(', ').forEach(function (x) { const q = /^(\S+) x(\d+)$/.exec(x); if (q) o.mods[q[1]] = (o.mods[q[1]] || 0) + Number(q[2]); });
+      String(r[14] || '').split(', ').forEach(function (x) { const q = /^(\S+) x(\d+)$/.exec(x); if (q) { o.prod[q[1]] = (o.prod[q[1]] || 0) + Number(q[2]); if (q[1] === 'Sonnet') o.sonnetProd += Number(q[2]); } });
     });
     return out;
   };
@@ -886,16 +889,16 @@ function examenHaiku10Resumen() {
   const top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, 2).map(function (k) { return k + ' (' + o[k] + ')'; }).join(' · '); };
   const r1 = function (x) { return Math.round(x * 10) / 10; };
   const orden = Object.keys(esc).filter(function (n) { return H[n]; }), redes = {}; let cand = 0, mal = 0, mas = 0, usd = 0;
-  const filas = [['QUÉ CAMBIAR EN LA HOJA CONFIG', '', '', '', '', '', '', '', '', '', ''], [], ['escenario', 'qué se prueba', 'Haiku aprobó', 'mensajes con Haiku', 'el bot aprobó', 'mensajes con el bot', 'diferencia de mensajes', 'en producción hoy (llamadas por charla en la corrida del bot)', 'quién lo salvó (Haiku)', 'fallas más comunes (Haiku)', 'veredicto']];
+  const filas = [['QUÉ CAMBIAR EN LA HOJA CONFIG', '', '', '', '', '', '', '', '', '', ''], [], ['escenario', 'qué se prueba', 'Haiku aprobó', 'mensajes con Haiku', 'el bot aprobó', 'mensajes con el bot', 'diferencia de mensajes', 'en producción hoy (llamadas por charla que usaría el bot)', 'quién lo salvó (Haiku)', 'fallas más comunes (Haiku)', 'veredicto']];
   orden.forEach(function (n) {
     const h = H[n], b = B[n], mh = h.msgs / h.tot, mb = b && b.tot ? b.msgs / b.tot : null, dif = mb == null ? null : r1(mh - mb);
     let ver;
     if (h.ok < h.tot) { ver = 'Sigue como está (falló ' + (h.tot - h.ok) + ' de ' + h.tot + ')'; mal++; }
     else if (dif != null && dif > 0.3) { ver = 'Aprueba pero suma ' + dif + ' mensajes: revisar'; mas++; }
-    else { const ahorro = b && b.tot ? b.sonnet / b.tot : 0; ver = 'Candidato a Haiku' + (h.tot < 10 ? ' (solo ' + h.tot + ' vueltas)' : '') + (mb == null ? ' (sin corrida del bot para comparar)' : '') + (ahorro > 0 ? ': ahorraría ' + r1(ahorro) + ' llamadas a Sonnet por charla (unos US$ ' + Math.round(ahorro * 0.018 * 1000) / 1000 + ')' : (mb != null ? ': en producción ya corre con Haiku, no cambia nada' : '')); cand++; }
+    else { const ahorro = Object.keys(h.prod).length ? h.sonnetProd / h.tot : (b && b.tot ? b.sonnet / b.tot : 0); ver = 'Candidato a Haiku' + (h.tot < 10 ? ' (solo ' + h.tot + ' vueltas)' : '') + (mb == null ? ' (sin corrida del bot para comparar)' : '') + (ahorro > 0 ? ': ahorraría ' + r1(ahorro) + ' llamadas a Sonnet por charla (unos US$ ' + Math.round(ahorro * 0.018 * 1000) / 1000 + ')' : ((Object.keys(h.prod).length || mb != null) ? ': en producción ya corre con Haiku, no cambia nada' : '')); cand++; }
     usd += h.usd;
     Object.keys(h.redes).forEach(function (c) { redes[c] = (redes[c] || 0) + h.redes[c]; });
-    filas.push([n, ((esc[n] || {}).d || '') + ((esc[n] || {}).nota ? ' [' + esc[n].nota + ']' : ''), h.ok + ' de ' + h.tot, r1(mh), b && b.tot ? b.ok + ' de ' + b.tot : '(sin corrida)', mb == null ? '' : r1(mb), dif == null ? '' : dif, b && b.tot ? Object.keys(b.mods).map(function (k) { return k + ' ' + r1(b.mods[k] / b.tot); }).join(' · ') : '(sin corrida del bot)', top(h.salvo), top(h.fallas), ver]);
+    filas.push([n, ((esc[n] || {}).d || '') + ((esc[n] || {}).nota ? ' [' + esc[n].nota + ']' : ''), h.ok + ' de ' + h.tot, r1(mh), b && b.tot ? b.ok + ' de ' + b.tot : '(sin corrida)', mb == null ? '' : r1(mb), dif == null ? '' : dif, Object.keys(h.prod).length ? Object.keys(h.prod).map(function (k) { return k + ' ' + r1(h.prod[k] / h.tot); }).join(' · ') : (b && b.tot ? Object.keys(b.mods).map(function (k) { return k + ' ' + r1(b.mods[k] / b.tot); }).join(' · ') : '(sin dato)'), top(h.salvo), top(h.fallas), ver]);
   });
   const hechas = exH10Partes_(exH10Vueltas_()).map(function (ids, k) { return ids.every(function (n) { return H[n]; }) ? 'ABC'.charAt(k) : ''; }).join('') || 'ninguna completa';
   filas[0] = ['QUÉ DICE ESTO', cand + ' candidatos a Haiku, ' + mas + ' aprueban pero suman mensajes, ' + mal + ' siguen como están', 'partes completas: ' + hechas, 'costo de Haiku US$ ' + Math.round(usd * 100) / 100, 'Candidato = 10 de 10 con las redes y sin más mensajes que el bot. Un mensaje de más cuesta US$ 0,026.', '', '', '', '', '', ''];
@@ -964,7 +967,7 @@ function exCharlasLote() {
   const ss = ss_(), todos = exChEscenarios_(), esc = st.ids.map(function (n) { return todos.filter(function (e) { return e.n === n; })[0]; }).filter(Boolean);
   const hojaN = st.hoja || EXCH_HOJA; // 1.9.563: Haiku 10 vueltas escribe en su propia hoja
   let sh = ss.getSheetByName(hojaN);
-  if (!sh) { sh = ss.insertSheet(hojaN); sh.getRange(1, 1, 1, 14).setValues([EXCH_CABECERA]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  if (!sh) { sh = ss.insertSheet(hojaN); sh.getRange(1, 1, 1, EXCH_CABECERA.length).setValues([EXCH_CABECERA]).setFontWeight('bold'); sh.setFrozenRows(1); }
   const trabajos = []; esc.forEach(function (e) { for (let r = 1; r <= Math.min(st.v, e.vueltas || st.v); r++) trabajos.push({ e: e, r: r }); }); // e.vueltas: tope para los escenarios largos (la ficha entera)
   exChInstalar_();
   try {
@@ -988,11 +991,11 @@ function exCharlasLote() {
       const t0 = Date.now();
       try { res = exChCorrer_(j.e, j.r, st.mod); fallas = res.error ? [res.error] : (j.e.chk(res) || []); }
       catch (err) { fallas = ['error: ' + short_(String(err && err.stack ? err.stack : err), 300)]; }
-      const R = res || { msgs: 0, sal: [], errs: [], mails: [], chat: {}, usd: 0, redes: [], modelos: [] };
+      const R = res || { msgs: 0, sal: [], errs: [], mails: [], chat: {}, usd: 0, redes: [], modelos: [], prod: {} };
       const salvo = !R.redes.length ? 'IA sola' : R.redes.map(function (x) { return EXCH_REDES[x]; }).join(' + ');
       sh.appendRow([j.e.n, j.r, st.mod, R.usd > 0 || R.msgs || R.reac || R.mails.length ? (fallas.length ? 'NO' : 'SÍ') : 'ERROR API', fallas.join(' | '), R.msgs, short_(R.sal.map(function (x) { return x.x; }).join(' || '), 900), R.redes.join(','),
         short_(R.mails.map(function (m) { return m.a + ': ' + m.s; }).join(' | '), 400), short_('tramite=' + (R.chat.tramite || '') + ' nota=' + (R.chat.nota || '') + ' estado=' + (R.chat.estado || '') + ' etiquetas=' + ((R.chat.etiquetas || []).join(',')) + ' pendientes=' + (R.chat.pend || '') + ' recetaPedida=' + ((((R.chat.datos || {})._receta_pedida || {}).items || []).length) + ' lista=' + (function () { const st = (R.chat.datos || {})._receta || {}; return [].concat(st.lista || [], st.actual ? [st.actual] : [], st.cola || []).map(function (x) { return (x.droga || '?') + ' ' + (x.mg || ''); }).join(' / '); })() + (R.medida ? ' medida=' + R.medida : ''), 500), salvo, Math.round(R.usd * 100000) / 100000, Math.round((Date.now() - t0) / 100) / 10,
-        Object.keys(R.mods || {}).map(function (k) { return k + ' x' + R.mods[k]; }).join(', ') || '(sin llamadas)']);
+        Object.keys(R.mods || {}).map(function (k) { return k + ' x' + R.mods[k]; }).join(', ') || '(sin llamadas)', Object.keys(R.prod || {}).map(function (k) { return k + ' x' + R.prod[k]; }).join(', ')]);
       p.setProperty('EX4_ESTADO', JSON.stringify(st));
     }
   } finally { exChRestaurar_(); }
