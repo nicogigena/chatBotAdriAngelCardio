@@ -133,4 +133,12 @@ eq(R(`exChIds_(['NUEVOS'],${JSON.stringify(todosIds)})`).length,44,'NUEVOS son E
 eq(R(`exChIds_(['VIEJOS'],${JSON.stringify(todosIds)})`).length,23,'VIEJOS son los 23 de la primera versión (E1 a E21 con E4b y E4c)');
 eq(R(`exChIds_(['E22','NUEVOS','X4','E1'],${JSON.stringify(todosIds)})`).slice(0,2),['E22','E22'].slice(0,1).concat(['E23']),'sin repetir y en el orden pedido');
 eq(R(`exChIds_(['X4','P1'],${JSON.stringify(todosIds)})`),[],'ids de otro examen: ninguno (se corren todos)');
+// 14) 1.9.569: las filas de la hoja IA en memoria pasan a la hoja real al cerrar la vuelta, en una sola escritura
+const vol=R(`var __esc=[]; var __real={getLastRow:function(){return 7;},getRange:function(f,c,nf,nc){return {setValues:function(v){__esc.push({f:f,c:c,nf:nf,nc:nc,v:v});}};}};
+EXCH_ORIG={sheet_:function(n){return n==='IA'?__real:null;}}; EXCH_MEM={IA:exChHoja_('IA',[])};
+EXCH_MEM.IA.appendRow([1,'examen_ch_e22_1_1',100,20,0.001,'ok','','claude-haiku-5-5','',0,0,'abierta','19/12/2026 10:00:00','x']); EXCH_MEM.IA.appendRow([2,'examen_ch_e22_1_1',100,20,0.01,'ok','','claude-sonnet-5-5','',0,0,'bloque','19/12/2026 10:00:05','x']);
+exChVolcarIA_(); var __sin=[]; EXCH_MEM={}; exChVolcarIA_(); EXCH_ORIG=null; ({esc:__esc,sin:__sin.length})`);
+eq(vol.esc.length,1,'IA: una sola escritura a la hoja real por vuelta');
+eq([vol.esc[0].f,vol.esc[0].nf,vol.esc[0].nc],[8,2,14],'IA: se agregan al final (después de la fila 7), 2 filas de 14 columnas');
+eq(vol.esc[0].v.map(r=>r[11]),['abierta','bloque'],'IA: llegan los roles de cada llamada');
 console.log(ok+' ok, '+fa+' fallas');

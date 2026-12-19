@@ -170,6 +170,18 @@ function exChInstalar_() {
     return r;
   };
 }
+/** Las llamadas a la IA de una charla (1.9.569): durante el examen la hoja IA es una copia en memoria, que se tiraba al terminar la vuelta, y en la hoja real no quedaba nada (Nico, 19/12: "en IA no se cargó nada"). Ahora, al cerrar cada vuelta, esas filas pasan a la hoja IA real en una sola escritura (no una por llamada, para no gastar los minutos del lote). Llevan el wa "examen_ch_...": `gastoCuenta_` y `metIaReal_` las dejan afuera del tope del mes y de las métricas, y se filtran por wa o por rol. */
+function exChVolcarIA_() {
+  try {
+    const O = EXCH_ORIG, m = EXCH_MEM && EXCH_MEM.IA; if (!O || !m) return;
+    const n = m.getLastRow(); if (n < 1) return;
+    const filas = m.getRange(1, 1, n, m.getLastColumn()).getValues().filter(function (r) { return r && r.length; });
+    if (!filas.length) return;
+    const w = Math.max.apply(null, filas.map(function (r) { return r.length; }));
+    const datos = filas.map(function (r) { const x = r.slice(); while (x.length < w) x.push(''); return x; });
+    const real = O.sheet_('IA'); real.getRange(real.getLastRow() + 1, 1, datos.length, w).setValues(datos);
+  } catch (e) {}
+}
 function exChRestaurar_() {
   const O = EXCH_ORIG; if (!O) return;
   sheet_ = O.sheet_; ss_ = O.ss_; api_ = O.api_; mail_ = O.mail_; mailEnviar_ = O.mailEnviar_; logError_ = O.logError_; etiquetaBot_ = O.etiquetaBot_; reaccionar_ = O.reaccionar_;
@@ -353,6 +365,7 @@ function exChCorrer_(e, vuelta, modelo) {
   res.msgs = res.sal.length;
   res.redes = []; cap.errs.forEach(function (x) { if (EXCH_REDES[x.tipo] && res.redes.indexOf(x.tipo) < 0) res.redes.push(x.tipo); });
   try { res.medida = e.medida ? String(e.medida(res) || '') : ''; } catch (x) { res.medida = '(medida: ' + x + ')'; }
+  exChVolcarIA_();
   EXCH_CAP = null; EXCH_MEM = {};
   return res;
 }
