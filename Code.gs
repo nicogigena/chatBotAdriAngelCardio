@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.561';
+const BOT_VERSION = '1.9.562';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4562,7 +4562,10 @@ function pasoIA_(ctx) {
       const dN = datos_(c), faltN = faltantes_(cat, dN, c.tramite);
       console.error('respuesta pide un dato ya cargado en ' + c.wa_id + ': ' + respuesta.slice(0, 120));
       logError_(c.wa_id, 'pide_dato_cargado', pideDatoCargado_(respuesta, datos_(c), cat, c) || (preguntaMedica_(respuesta) ? 'pregunta médica' : ''), respuesta.slice(0, 300));
-      const sysN = sysMas_(systemIA_(c, cat), 'IMPORTANTE: tu mensaje anterior pedía un dato que ya está cargado (nombre y apellido, número de afiliado), que no se pide nunca (DNI o documento), o hacía preguntas médicas (desde cuándo, otros síntomas, cómo es el dolor). No pidas nada de eso de ninguna forma: no sos médico y solo se piden los datos del trámite. ' + (faltN.length ? 'Hacé solo la pregunta del próximo dato pendiente (' + faltN[0].f.campo + '), con palabras simples.' : (c.tramite ? 'No falta ningún dato obligatorio: cerrá con listo=true.' : 'Preguntale en qué le podés ayudar.')));
+      // 1.9.562: el aviso dice solo lo que pasó. Con un dato ya cargado nombraba igual las preguntas médicas de ejemplo ("desde cuándo") y la IA
+      // escribía justo eso (caso real, 19/12 9:57: frenado el peso, salió "¿Cuánto tiempo hace que tiene estas molestias?" en plena ficha)
+      const motN = pideDatoCargado_(respuesta, dN, cat, c), avisoN = motN ? 'IMPORTANTE: tu mensaje anterior pedía un dato que ya está anotado o que no se pide nunca (' + motN + '). No lo pidas de ninguna forma y no agregues otras preguntas: solo se piden los datos del trámite que faltan. ' : 'IMPORTANTE: tu mensaje anterior hacía preguntas médicas (desde cuándo, otros síntomas, cómo es el dolor). No las hagas: no sos médico y solo se piden los datos del trámite. ';
+      const sysN = sysMas_(systemIA_(c, cat), avisoN + (faltN.length ? 'Hacé solo la pregunta del próximo dato pendiente (' + faltN[0].f.campo + '), con palabras simples.' : (c.tramite ? 'No falta ningún dato obligatorio: cerrá con listo=true.' : 'Preguntale en qué le podés ayudar.')));
       let rN = null;
       [mayor || modTurno, modTurno].forEach(function (m) { if (!rN && m && Date.now() - tIni < TOPE_TURNO_MS + 30000) { const x = iaLlamar_(c.wa_id, m, sysN, tools, msgs, 'dato ya cargado'); if (x && String(x.respuesta || '').trim() && !pideDatoCargado_(String(x.respuesta), dN, cat, c) && !preguntaMedica_(String(x.respuesta))) rN = x; } });
       if (rN) {
@@ -5139,7 +5142,7 @@ function ordenDerivacion_(respuesta, d, cat, inicio) {
 /** ¿La respuesta hace preguntas médicas que ningún trámite pide (desde cuándo, otros síntomas, cómo es el dolor)? El bot toma pedidos, no evalúa síntomas. */
 function preguntaMedica_(texto) {
   const t = String(texto || '');
-  return /\?/.test(t) && /desde cu[aá]ndo|hace cu[aá]nto (tiempo )?(tiene|le|que|siente|est[aá])|otros? s[ií]ntomas?|qu[eé] s[ií]ntomas|cu[aá]nto le duele|intensidad del dolor|c[oó]mo es (el|ese) dolor|le duele mucho/i.test(t);
+  return /\?/.test(t) && /desde cu[aá]ndo|hace cu[aá]nto (tiempo )?(tiene|le|que|siente|est[aá])|cu[aá]nto tiempo hace (que )?(tiene|le|siente|est[aá]|sufre)|otros? s[ií]ntomas?|qu[eé] s[ií]ntomas|cu[aá]nto le duele|intensidad del dolor|c[oó]mo es (el|ese) dolor|le duele mucho/i.test(t);
 }
 
 /** Busca un campo en identificación o en el trámite activo. */
