@@ -1,4 +1,4 @@
-// (1.9.563, examenHaiku10A/B/C) ExamenCharlas.gs: que el arnés ande de punta a punta con una IA simulada (la real se prueba dentro de Apps Script):
+// (1.9.563, examenBotHaiku10A/B/C) ExamenCharlas.gs: que el arnés ande de punta a punta con una IA simulada (la real se prueba dentro de Apps Script):
 // que el chat y los mensajes vivan en memoria, que se intercepten los envíos, los mails, las etiquetas y logError_, que se cuenten los
 // mensajes salientes, que se junten las redes que saltaron, y que no quede nada escrito en las hojas "reales" ni cambiadas las funciones del bot.
 const fs=require('fs'),vm=require('vm'),path=require('path');
@@ -48,7 +48,7 @@ R(`ss_=function(){ return { getSheetByName:function(n){ return __reales[n]||__me
 const ids=R('exChTodos_().map(function(e){return e.n;})');
 eq(ids.length,67+124,'67 charlas enteras y 124 de Examen.gs ('+ids.length+')');
 const partes=R('exH10Partes_(10)');
-eq(partes.length,6,'seis partes (A a F)');
+eq(partes.length,8,'ocho partes (A a H)');
 eq([].concat(...partes).sort(),ids.slice().sort(),'las partes juntas son todos los escenarios, sin repetir');
 eq(partes.every(p=>p.length>=10),true,'ninguna parte queda chica: '+partes.map(p=>p.length));
 const peso=R(`exH10Partes_(10).map(function(p){ return p.reduce(function(a,n){ var e=exChTodos_().filter(function(x){return x.n===n;})[0]; return a+Math.min(10,e.vueltas||10)*(e.largo?15:(e.x?0.4:1)); },0); })`);
@@ -58,7 +58,7 @@ const largos=R('exChTodos_().filter(function(e){return e.largo;}).map(function(e
 eq(partes.map(p=>p.filter(n=>largos.indexOf(n)>=0).length).every(n=>n<=Math.ceil(largos.length/6)+1),true,'las charlas largas no quedan todas juntas: '+partes.map(p=>p.filter(n=>largos.indexOf(n)>=0).length));
 eq(R("exH10Vueltas_()"),10,'10 vueltas por defecto');
 R("__PROPS.H10_VUELTAS='3';"); eq(R("exH10Vueltas_()"),3,'H10_VUELTAS cambia las vueltas'); R("delete __PROPS.H10_VUELTAS;");
-eq(R(`/\\u2014/.test(exH10Arrancar_.toString()+examenHaiku10Resumen.toString()+exH10Partes_.toString())`),false,'sin la raya larga');
+eq(R(`/\\u2014/.test(exH10Arrancar_.toString()+examenBotHaiku10Resumen.toString()+exH10Partes_.toString())`),false,'sin la raya larga');
 
 // 2) con 'haiku' el modelo queda forzado durante la charla y se restaura
 R(`var __forzado=[]; iaLlamar_=function(wa,mod,sis,herr,msgs,rol){ __llamadas++; IA_CALLS++; IA_USD+=0.001; __forzado.push(EX_MODELO_FORZADO&&EX_MODELO_FORZADO.id); IA_ULT_MODELO=mod; return {respuesta:'Listo.',listo:false,derivar:false,datos:{}}; };`);
@@ -68,7 +68,7 @@ eq(R('EX_MODELO_FORZADO'),null,'después queda sin modelo forzado');
 R(`__forzado.length=0; exChInstalar_(); try { exChCorrer_(exChEscenarios_().filter(function(e){return e.n==='E1';})[0],1,'bot'); } finally { exChRestaurar_(); }`);
 eq(R('__forzado.every(function(x){return !x;})'),true,'con el modelo del bot no se fuerza ninguno');
 
-// 3) una parte de punta a punta (con pocos escenarios): escribe en Examen_haiku10, no toca Examen_charlas y arma el resumen
+// 3) una parte de punta a punta (con pocos escenarios): escribe en Examen_bothaiku10, no toca Examen_charlas y arma el resumen
 R(`exH10Partes_=function(v){ return [['E1','E18'],['E19'],['E3'],['EX-N2'],[],[]]; };`);
 // la corrida del bot ya existe (Examen_charlas) para comparar
 const ec=mk('Examen_charlas'); mem['Examen_charlas']=ec;
@@ -76,36 +76,38 @@ ec._f.push(ctx.EXCH_CABECERA||R('EXCH_CABECERA'));
 ec._f.push(['E1',1,'bot','SÍ','',1,'x','','','', 'IA sola',0.01,5,'Haiku x2, Sonnet x1']);
 ec._f.push(['E1',2,'bot','SÍ','',1,'x','','','', 'IA sola',0.01,5,'Haiku x2, Sonnet x1']);
 ec._f.push(['E18',1,'bot','SÍ','',2,'x','','','', 'IA sola',0.01,5,'Haiku x2']);
-R(`examenHaiku10A()`);
-const h=mem['Examen_haiku10'];
-eq(!!h,true,'se creó la hoja Examen_haiku10');
+R(`examenBotHaiku10A()`);
+const h=mem['Examen_bothaiku10'];
+eq(!!h,true,'se creó la hoja Examen_bothaiku10');
 eq(h._f.length-1>=1,true,'tiene filas ('+(h?h._f.length-1:0)+')');
-eq(h._f.slice(1).every(r=>r[2]==='haiku'),true,'todas las filas dicen haiku');
+eq(h._f.slice(1).every(r=>r[2]==='haiku'||r[2]==='bot'),true,'las filas dicen bot o haiku');
+eq(h._f.slice(1).filter(r=>r[0]==='E1').map(r=>r[2]).join(',').replace(/(haiku,)+/,'H,'),'bot,bot,bot,H,haiku','primero 3 vueltas del bot y después las de Haiku, una tras otra');
 eq([...new Set(h._f.slice(1).map(r=>r[0]))].sort(),['E1','E18'],'solo los escenarios de la parte A');
-eq(h._f.slice(1).filter(r=>r[0]==='E1').length,10,'10 vueltas por escenario');
+eq(h._f.slice(1).filter(r=>r[0]==='E1'&&r[2]==='haiku').length,10,'10 vueltas con Haiku por escenario');
+eq(h._f.slice(1).filter(r=>r[0]==='E1'&&r[2]==='bot').length,3,'3 vueltas con el modelo del bot por escenario (H10_VUELTAS_BOT)');
 eq(ec._f.length,4,'no se tocó la hoja Examen_charlas');
 eq(R(`PropertiesService.getScriptProperties().getProperty('EX4_ESTADO')`),null,'el estado del lote se borró al terminar');
-const rs=mem['Examen_haiku10_resumen'];
+const rs=mem['Examen_bothaiku10_resumen'];
 eq(!!rs,true,'se armó el resumen');
 const txt=rs._f.map(f=>f.join('|')).join('\n');
 eq(/E1\|/.test(txt)&&/E18\|/.test(txt),true,'el resumen tiene los escenarios de la parte A');
 eq(/partes completas: A/.test(txt),true,'dice que la parte A está completa');
 eq(/Candidato a Haiku|Sigue como está|Aprueba pero suma/.test(txt),true,'tiene veredicto');
-eq(/10 de 10|de 10/.test(txt)&&/2 de 2/.test(txt),true,'compara con lo que aprobó el bot');
+eq(/E1\|[^\n]*\|\d+ de 10\|[^\n]*\|\d+ de 3\|/.test(txt),true,'compara con la corrida del bot de la misma hoja (x de 3): '+txt.split('\n').filter(l=>/^E1\|/.test(l)).join('').slice(0,200));
 eq(/en producción hoy/.test(txt)&&/Sonnet 2/.test(txt),true,'dice qué usaría producción (llamadas por charla, sin necesitar la corrida del bot): '+txt.split('\n').filter(l=>/^E1\|/.test(l)).join('').slice(0,300));
 eq(h._f.slice(1).every(r=>/^(Haiku|Sonnet|Opus) x\d+/.test(String(r[14]))),true,'cada fila trae la columna "en producción": '+JSON.stringify(h._f[1].slice(13)));
 eq(h._f[0].length,15,'la hoja tiene 15 columnas');
 eq(/ahorraría 1 llamadas a Sonnet por charla/.test(txt)||/Sigue como está|Aprueba pero suma/.test(txt),true,'si es candidato dice cuánto Sonnet ahorra');
 // 4) la parte B suma sus filas sin borrar las de A
-R(`examenHaiku10B()`);
+R(`examenBotHaiku10B()`);
 eq([...new Set(h._f.slice(1).map(r=>r[0]))].sort(),['E1','E18','E19'],'B suma sin borrar A');
 // 5) volver a correr A no duplica
-R(`examenHaiku10A()`);
-eq(h._f.slice(1).filter(r=>r[0]==='E1').length,10,'volver a correr A no duplica las filas');
+R(`examenBotHaiku10A()`);
+eq(h._f.slice(1).filter(r=>r[0]==='E1').length,13,'volver a correr A no duplica las filas');
 eq(h._f.slice(1).filter(r=>r[0]==='E19').length>0,true,'y no borra las de B');
 // 6) reiniciar borra las dos hojas
-R(`examenHaiku10Reiniciar()`);
-eq([!!mem['Examen_haiku10'],!!mem['Examen_haiku10_resumen']],[false,false],'reiniciar borra las dos hojas');
+R(`examenBotHaiku10Reiniciar()`);
+eq([!!mem['Examen_bothaiku10'],!!mem['Examen_bothaiku10_resumen']],[false,false],'reiniciar borra las dos hojas');
 // 6b) el adaptador de Examen.gs: cada escenario por el bot completo, corregido con exCorregir_
 const X=R('exChEscenariosX_()');
 eq(X.length,R('exEscenarios_().length'),'un escenario por cada uno de Examen.gs');
@@ -126,4 +128,10 @@ const com=R(`exChComoIA_({chat:{tramite:'',nota:'cerrado:control',estado:'humano
 eq([com.tramite,com.listo,com.derivar,com.derivar_a,com.aviso_urgencia,com.datos.motivo_control,com.datos.nombre_apellido],['control',true,true,'Pablo',true,'presión','X'],'exChComoIA_ arma la respuesta con la forma de la IA');
 // 7) nada real: ninguna hoja de configuración se escribió
 eq(R('__esc.length'),0,'no se escribió ninguna hoja real: '+JSON.stringify(R('__esc')));
+// 6) H10_VUELTAS_BOT = 0: no corre el bot y el baseline sale de Examen_charlas
+R("__PROPS.H10_VUELTAS_BOT='0'; __PROPS.H10_VUELTAS='2';"); eq(R('exH10VueltasBot_()'),0,'H10_VUELTAS_BOT = 0 saltea las vueltas del bot');
+R(`examenBotHaiku10A()`);
+eq(mem['Examen_bothaiku10']._f.slice(1).filter(r=>r[2]==='bot').length,0,'sin vueltas del bot no hay filas del bot');
+eq(/E1\|[^\n]*\|2 de 2\|/.test(mem['Examen_bothaiku10_resumen']._f.map(f=>f.join('|')).join('\n')),true,'el baseline sale de Examen_charlas (2 de 2)');
+R("delete __PROPS.H10_VUELTAS_BOT; delete __PROPS.H10_VUELTAS;");
 console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;

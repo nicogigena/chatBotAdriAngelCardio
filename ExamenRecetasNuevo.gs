@@ -202,15 +202,16 @@ function examenRecetasNuevo() {
   exRecetasNuevoLote();
 }
 
-/** Parte R de Haiku 10 (1.9.567): las charlas de recetas (J1 a J10, R13, R14, N1 a N10) con Haiku forzado en todas las llamadas y H10_VUELTAS vueltas (10 por defecto), para ver con las redes
- *  del código si Haiku alcanza. Escribe en la misma hoja que las partes A a F (Examen_haiku10, mismas columnas) y el resumen (Examen_haiku10_resumen) las junta: la columna "en producción"
- *  dice qué modelo hubiera usado el bot en cada llamada. Una corrida de unos 25 a 35 minutos de disparadores: sola en su día o junto a otra parte chica. */
-function examenHaiku10R() {
-  const v = exH10Vueltas_(), ids = exRnEscenarios_().map(function (e) { return e.id; });
+/** Parte R de BotHaiku10 (1.9.567, 1.9.568): las charlas de recetas (J1 a J10, R13, R14, N1 a N10), cada una primero con el modelo del bot (H10_VUELTAS_BOT vueltas, 3 por
+ *  defecto) y después con Haiku forzado en todas las llamadas (H10_VUELTAS vueltas, 10 por defecto), para ver con las redes del código si Haiku alcanza y cuántos mensajes
+ *  salientes suma. Escribe en la misma hoja que las partes A a H (Examen_bothaiku10, mismas columnas) y el resumen (Examen_bothaiku10_resumen) las junta: la columna "en
+ *  producción" dice qué modelo hubiera usado el bot en cada llamada. Una corrida de unos 30 a 45 minutos de disparadores: sola en su día. */
+function examenBotHaiku10R() {
+  const v = exH10Vueltas_(), vb = exH10VueltasBot_(), ids = exRnEscenarios_().map(function (e) { return e.id; });
   exH10QuitarFilas_(ids);
   examenRecetasNuevoFrenar();
-  Logger.log('Haiku 10, parte R: ' + ids.length + ' charlas de recetas x ' + v + ' vueltas, todo con Haiku (' + ids.join(', ') + ').');
-  PropertiesService.getScriptProperties().setProperty('EXRN_ESTADO', JSON.stringify({ pos: 0, v: v, mod: 'haiku', hoja: EXH10_HOJA, ids: ids }));
+  Logger.log('BotHaiku10, parte R: ' + ids.length + ' charlas de recetas, cada una ' + vb + ' vueltas con el modelo del bot y después ' + v + ' con Haiku (' + ids.join(', ') + ').');
+  PropertiesService.getScriptProperties().setProperty('EXRN_ESTADO', JSON.stringify({ pos: 0, v: v, vb: vb, mod: 'ambos', hoja: EXH10_HOJA, ids: ids }));
   exRecetasNuevoLote();
 }
 
@@ -221,14 +222,17 @@ function exRecetasNuevoLote() {
   let st = null; try { st = JSON.parse(p.getProperty('EXRN_ESTADO') || 'null'); } catch (e) {}
   if (!st) { Logger.log('No hay un examen de recetas en curso (examenRecetasNuevo para empezar).'); return; }
   const ss = ss_(), todos = exRnEscenarios_(), esc = st.ids.map(function (id) { return todos.filter(function (e) { return e.id === id; })[0]; }).filter(Boolean);
-  const haiku = st.mod === 'haiku', cols = haiku ? EXCH_CABECERA : EXRN_COLS; // 1.9.567: en modo Haiku las filas van a la hoja de Haiku 10 con sus mismas columnas
+  const haiku = st.mod === 'haiku' || st.mod === 'ambos', cols = haiku ? EXCH_CABECERA : EXRN_COLS; // 1.9.567: en modo BotHaiku10 las filas van a la hoja de BotHaiku10 con sus mismas columnas
   let sh = ss.getSheetByName(haiku ? EXH10_HOJA : EXRN_HOJA);
   if (!sh) {
     sh = ss.insertSheet(haiku ? EXH10_HOJA : EXRN_HOJA); sh.getRange(1, 1, 1, cols.length).setValues([cols]); sh.setFrozenRows(1); sh.getRange(1, 1, 1, cols.length).setFontWeight('bold');
     try { if (!haiku) { sh.setColumnWidth(3, 300); sh.setColumnWidth(5, 280); sh.setColumnWidth(6, 640); } } catch (e) {}
   }
   const trabajos = [];
-  esc.forEach(function (e) { for (let r = 1; r <= st.v; r++) trabajos.push({ e: e, r: r }); });
+  esc.forEach(function (e) {
+    if (st.mod === 'ambos') for (let r = 1; r <= (st.vb || 0); r++) trabajos.push({ e: e, r: r, m: 'bot' }); // primero el modelo del bot y después Haiku
+    for (let r = 1; r <= st.v; r++) trabajos.push({ e: e, r: r, m: st.mod === 'ambos' ? 'haiku' : st.mod });
+  });
   // Todo queda en memoria: nada por WhatsApp, nada por mail, nada en las hojas de solicitudes ni de errores
   const orig = { botText_: botText_, botButtons_: botButtons_, botLista_: botLista_, rcFoto_: rcFoto_, rcLeer_: rcLeer_, cerrarTramite_: cerrarTramite_, derivar_: derivar_, logError_: logError_, notify_: notify_, iaLlamar_: iaLlamar_ };
   let salida = [], fotoTxt = '', usd = 0, mods = {}, prodM = {}, nmsg = 0;
@@ -249,19 +253,20 @@ function exRecetasNuevoLote() {
     return res;
   };
   const testAntes = TEST_CHAT, forzadoAntes = EX_MODELO_FORZADO;
-  TEST_CHAT = true; EX_SIN_ESCRIBIR = true; if (haiku) EX_MODELO_FORZADO = IA_MODELOS.haiku;
+  TEST_CHAT = true; EX_SIN_ESCRIBIR = true;
   try {
     while (st.pos < trabajos.length) {
       if (Date.now() - inicio > EXRN_MIN_POR_LOTE * 60000) {
         p.setProperty('EXRN_ESTADO', JSON.stringify(st));
         ScriptApp.newTrigger('exRecetasNuevoLote').timeBased().after(60 * 1000).create();
-        if (haiku) examenHaiku10Resumen(); else examenRecetasNuevoResumen();
+        if (haiku) examenBotHaiku10Resumen(); else examenRecetasNuevoResumen();
         Logger.log('Pausa: ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
         return;
       }
       const j = trabajos[st.pos++], e = j.e, t0 = Date.now();
       p.setProperty('EXRN_ESTADO', JSON.stringify(st));
       usd = 0; mods = {}; prodM = {}; nmsg = 0; fotoTxt = '';
+      EX_MODELO_FORZADO = (j.m || st.mod) === 'haiku' ? IA_MODELOS.haiku : null; // en las vueltas del bot, el modelo que elige producción
       const ctx = { c: { wa_id: 'examen_rn', estado: 'bot', consentimiento: 'si', tramite: 'receta', sesion_ts: Date.now(), datos: JSON.stringify({ identificacion: { nombre_apellido: 'Examen' }, receta: { primera_consulta: 'Si' }, _receta_ant: e.ant ? { ts: Date.now() - 90 * 86400000, lista: e.ant } : undefined }) } };
       let bien = true; const conv = [], fallasT = [];
       try { salida = []; if (!e.pasos[0].raro) recetaChatInicio_(ctx, RC_INICIO); if (e.inicio && !e.inicio.test(salida.join('\n'))) { bien = false; fallasT.push('al arrancar: faltó ' + e.inicio); } conv.push('(arranca) ' + salida.join(' / ').slice(0, 300)); }
@@ -288,7 +293,7 @@ function exRecetasNuevoLote() {
         if (f.length) { bien = false; fallasT.push('paso ' + (k + 1) + ': ' + f.join('; ')); }
       }
       const modsTxt = Object.keys(mods).map(function (kk) { return kk + ' x' + mods[kk]; }).join(', ') || '(sin llamadas)';
-      if (haiku) sh.appendRow([e.id, j.r, 'haiku', bien ? 'SÍ' : 'NO', fallasT.join(' | '), nmsg, conv.join('\n').slice(0, 9000), '', '', '', '(las redes de recetas no se miden)', Math.round(usd * 10000) / 10000, Math.round((Date.now() - t0) / 100) / 10, modsTxt,
+      if (haiku) sh.appendRow([e.id, j.r, j.m || 'haiku', bien ? 'SÍ' : 'NO', fallasT.join(' | '), nmsg, conv.join('\n').slice(0, 9000), '', '', '', '(las redes de recetas no se miden)', Math.round(usd * 10000) / 10000, Math.round((Date.now() - t0) / 100) / 10, modsTxt,
         Object.keys(prodM).map(function (kk) { return kk + ' x' + prodM[kk]; }).join(', ') || '(sin llamadas)']);
       else sh.appendRow([e.id, j.r, e.desc, bien ? 'SÍ' : 'NO', fallasT.join(' | '), conv.join('\n').slice(0, 9000), Math.round(usd * 10000) / 10000, Math.round((Date.now() - t0) / 100) / 10, modsTxt]);
       p.setProperty('EXRN_ESTADO', JSON.stringify(st));
@@ -299,7 +304,7 @@ function exRecetasNuevoLote() {
     TEST_CHAT = testAntes; EX_SIN_ESCRIBIR = false; EX_MODELO_FORZADO = forzadoAntes;
   }
   p.deleteProperty('EXRN_ESTADO');
-  if (haiku) { examenHaiku10Resumen(); Logger.log('Haiku 10, parte R terminada: hoja ' + EXH10_HOJA + '_resumen.'); return; }
+  if (haiku) { examenBotHaiku10Resumen(); Logger.log('BotHaiku10, parte R terminada: hoja ' + EXH10_HOJA + '_resumen.'); return; }
   examenRecetasNuevoResumen();
   Logger.log('Examen de recetas terminado: hoja ' + EXRN_HOJA + '_resumen.');
 }
