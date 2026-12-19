@@ -1,6 +1,6 @@
 /**
  * EXAMEN DE CHARLAS ENTERAS (1.9.463): guiones de varios turnos que pasan por el bot completo (procesar_, onInbound_, iaDiferida_, pasoIA_, el camino de la
- * receta, la ficha y los cierres) con la IA real, sin WhatsApp. Es lo que no ven ExamenEvolucion.gs ni examenComoBot: esos llaman a la IA sola en un turno,
+ * receta, la ficha y los cierres) con la IA real, sin WhatsApp. Es lo que no ve examenComoBot: esos llaman a la IA sola en un turno,
  * y las redes del código (pide_dato_cargado, listo_sin_marcar, otro_paciente_sin_marcar, peso_codigo, credencialRepetida_, modalidadVez_, rcRepetidosDijo_,
  * rcExclAnotar_, confusa_...) viven en pasoIA_, en la receta y en la ficha.
  *

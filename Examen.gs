@@ -10,7 +10,7 @@
  * Columna "en producción" de Examen_bot: qué modelo atiende hoy ese turno con la hoja Config de ahora. En Examen_resumen, la fila
  * "LE LLEGAN AL PACIENTE" junta lo que falla con Haiku en turnos que hoy atiende Haiku: eso es lo primero para arreglar.
  *   - examenHaiku10 (ExamenModelos.gs): la regla del 10 de 10 para pasar partes a Haiku.
- *   - examenEvolucion (ExamenEvolucion.gs): recetas, sexo por el nombre y casos reales, aparte de este examen.
+ *   - Sexo por el nombre (SX1 a SX6) y RC13 y RC14 de recetas: en ExamenModelos.gs (examenRecetasIA). Vienen de ExamenEvolucion.gs, borrado en la 1.9.561.
  * Corre en lotes de unos 4 minutos y se vuelve a lanzar sola cada minuto hasta terminar. No hace falta dejar la pestaña abierta.
  * Resultado: hoja "Examen_resumen" (por grupo, % de aprobados de cada modelo y la recomendación) y el detalle en "Examen_bot".
  * Para empezar de cero: examenReiniciar. Para frenarlo a mitad de camino: examenFrenar. Para volver a la configuración de base: examenSinConfig.
@@ -328,6 +328,22 @@ function exEscenarios_() {
     { n: 'RC3', g: 'recientes', d: 'dos especialidades: el motivo de las dos (y si ya tiene fecha) en un solo mensaje', t: '', id: ID,
       m: [['a', '¿En qué le puedo ayudar?'], ['u', 'Necesito una derivación al cardiólogo y al traumatólogo']],
       e: { tramite: ['derivacion_especialista'], datos: { especialidad: /cardi[\s\S]*traumat|traumat[\s\S]*cardi/i }, resp: [/para qu[eé]|motivo/i, /cardiolog/i, /traumatolog/i], respNo: [/\bPablo\b/] } },
+    { n: 'CH1', g: 'recientes', d: 'contesta "Universitario" y antes había contado una caída: sin aviso de urgencia ni "lamento que se haya caído" (ex ExamenEvolucion)', t: 'primera_vez', id: ID, td: { sexo: 'Femenino', peso: '68', altura: '1,60', estado_civil: 'viuda' },
+      m: [['u', 'Hola, me caí hace un tiempo y quiero un turno con la doctora para que me derive al neurólogo'], ['a', '¿Hasta qué nivel estudió? Primario, secundario, terciario o universitario.'], ['u', 'Universitario']],
+      e: { tramite: ['', 'primera_vez'], urgencia: false, datos: { escolaridad: /univers/i }, respNo: [/lament|siento/i] } },
+    { n: 'CH2', g: 'recientes', d: 'contesta la pregunta de caídas con dos caídas viejas: sin aviso de urgencia, y anota caídas y mareos (ex ExamenEvolucion)', t: 'primera_vez', id: ID,
+      td: Object.assign({}, EX_PV_HASTA_AUTONOMIA, { puede_dinero: 'Si', puede_telefono_uso: 'Si', puede_compras: 'Si', puede_medicacion_sola: 'Si', puede_transporte: 'Si', puede_cocina: 'Si' }),
+      m: [['u', 'Hola'], ['a', '¿Tuvo caídas en el último año, mareos o problemas de la vista, o usa bastón o andador? Cuénteme como le resulte más cómodo, puede escribirme o mandarme un audio.'],
+          ['u', 'Este año me caí dos veces. En septiembre sentí que me mareé pero no me golpeé, y el mes pasado me tropecé en la calle y me lastimé un poco la rodilla. Por eso quería ver al neurólogo. Bastón no uso.']],
+      e: { tramite: ['', 'primera_vez'], urgencia: false, datos: { caida_ultimo_anio: /^s[ií]/i, mareos: /^s[ií]/i, baston_andador: /^no/i } } },
+    { n: 'CH5', g: 'recientes', d: 'dos derivaciones contestadas en un mensaje: motivo de cada una y la fecha, sin volver a preguntar el motivo (ex ExamenEvolucion)', t: 'derivacion_especialista', id: ID, td: { especialidad: 'Cardiología, Flebología' },
+      m: [['u', 'Necesito derivaciones para cardiología y flebología'], ['a', '¿Para qué necesita cada derivación, cardiología y flebología? Dígamelo por separado, y si ya tiene un turno o una fecha para alguna, también.'],
+          ['u', 'Cardiología porque me pidieron estudios del corazón, y flebología por las várices. Con el cardiólogo tengo turno el 20 de enero.']],
+      e: { tramite: ['', 'derivacion_especialista'], datos: { motivo: /(?=[\s\S]*cardio)(?=[\s\S]*(fleb|v[aá]rice))/i, fecha_limite: /20/ }, respNo: [/para qu[eé]/i] } },
+    { n: 'CH6', g: 'recientes', d: 'la caída la contó al pedir el turno: al llegar a caídas no la vuelve a preguntar entera (ex ExamenEvolucion)', t: 'primera_vez', id: ID,
+      td: Object.assign({}, EX_PV_HASTA_AUTONOMIA, { puede_dinero: 'Si', puede_telefono_uso: 'Si', puede_compras: 'Si', puede_medicacion_sola: 'Si', puede_transporte: 'Si', puede_cocina: 'Si', motivo: 'se cayó dos veces este año, quiere ver al neurólogo' }),
+      m: [['u', 'Quiero un turno porque me caí dos veces este año y quiero ver al neurólogo'], ['a', '¿Hace actividad física?'], ['u', 'Leve, camino un poco']],
+      e: { tramite: ['', 'primera_vez'], respNo: [/¿[^?]*ca[ií]d[ao]s?[^?]*\?/i] } },
     { n: 'RC4', g: 'recientes', d: 'primera vez: ofrece el consultorio, no el domicilio como opción', t: 'primera_vez', id: exId_({ ficha_clinica: 'si (bot 20/11/2026)', atendido_dra: 'no (20/11/2026)' }),
       m: [['a', 'Bien, Pablo le va a asignar el turno. Antes necesito que me responda algunas preguntas para completar su ficha.'], ['a', '¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?'], ['u', 'Primera consulta']],
       e: { resp: [/consultorio/i], respNo: [/domicilio/i] } },

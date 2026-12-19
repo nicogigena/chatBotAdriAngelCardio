@@ -33,7 +33,7 @@ function examenHaiku10() {
 
 /** La charla con los 72 escenarios de Examen.gs, 5 vueltas, solo Haiku (para ahorrar): sin la guía y sin Sonnet después.
  *  El resumen (hoja Examen_10de10) dice en qué situación cae cada escenario: si falla en una que hoy atiende Sonnet (IA_ABIERTAS, IA_BLOQUES...),
- *  no afecta en producción. Se corre después de examenEvolucion (los dos usan disparadores; juntos pueden pasar los 90 minutos diarios). */
+ *  no afecta en producción. Mejor no correrlo el mismo día que otros exámenes largos (todos usan disparadores y pueden pasar los 90 minutos diarios). */
 function examenCharla5() {
   const p = PropertiesService.getScriptProperties();
   p.setProperties({ EX_MODELOS: 'haiku', EX_REPETICIONES: 'haiku=5' });
@@ -117,6 +117,12 @@ function exRecetasEscenarios_() {
       run: function (c) { const ms = JSON.parse(JSON.stringify(meds)); rcPresentaciones_(c, ms); return { items: ms }; }, chk: chk };
   };
   const req = function (f, cond, msg) { if (!cond) f.push(msg); };
+  // Sexo por el nombre (sexoPorIA_, 1.9.384): el rol 'sexo' se cambia con MODELO_SEXO (vienen de ExamenEvolucion.gs, borrado en la 1.9.561)
+  const HOLA = [{ role: 'user', content: 'Hola, quiero pedir un turno con la doctora' }];
+  const sexo = function (n, d, nombre, charla, esperado) {
+    return { n: n, rol: 'sexo', d: d, entrada: nombre, run: function () { return { sexo: sexoPorIA_('examen', charla, nombre) }; },
+      chk: function (r) { return r.sexo === esperado ? [] : ['dio "' + (r.sexo || 'desconocido') + '", esperaba "' + (esperado || 'desconocido') + '"']; } };
+  };
   return [
     corto('RC1', '"De todos 1 caja por mes": cajas=1 en todos, sin inventar dosis',
       [exRc_('Colpotrophine', '1 g/100 g', 'crema'), exRc_('Coroval 5', '5 mg', 'comprimidos', '30'), exRc_('Calcimax Forte', '', 'comprimidos', '30'), exRc_('Deblax'), exRc_('Tafirol', '1 g', 'comprimidos')],
@@ -189,7 +195,23 @@ function exRecetasEscenarios_() {
       function (r) { const f = [], a = r.items[0]; req(f, /inyectable|ampolla/.test(exN_(a.forma)), 'Prolia: forma "' + (a.forma || '') + '"'); req(f, !a.principio || /denosumab/.test(exN_(a.principio)), 'Prolia: droga "' + a.principio + '"'); return f; }),
     pres('RP6', 'Jarabe solo',
       [{ droga: 'Lactulon', mg: '', forma: '' }],
-      function (r) { const f = [], a = r.items[0]; req(f, /jarabe|sobres/.test(exN_(a.forma)), 'Lactulon: forma "' + (a.forma || '') + '"'); req(f, !a.principio || /lactulosa/.test(exN_(a.principio)), 'Lactulon: droga "' + a.principio + '"'); return f; })
+      function (r) { const f = [], a = r.items[0]; req(f, /jarabe|sobres/.test(exN_(a.forma)), 'Lactulon: forma "' + (a.forma || '') + '"'); req(f, !a.principio || /lactulosa/.test(exN_(a.principio)), 'Lactulon: droga "' + a.principio + '"'); return f; }),
+    // RC13 y RC14 vienen de ExamenEvolucion.gs
+    corto('RC13', 'Contestó solo la dosis: quién lo indicó queda vacío (no lo inventa). Con la 1.9.383 eso pasa a "no sabe" para Natalia',
+      [exRc_('Enalapril', '10 mg', 'comprimidos', '30'), exRc_('Atorvastatina', '20 mg', 'comprimidos', '30'), exRc_('Omeprazol', '20 mg', 'cápsulas', '28')],
+      'uno por día cada uno',
+      function (r) { const f = [], it = (r && r.items) || []; req(f, it.length === 3, 'devolvió ' + it.length + ' remedios'); it.forEach(function (x) { req(f, UNO.test(exN_(x.por_dia)), (x.droga || '?') + ': por_dia="' + (x.por_dia || '') + '"'); req(f, !String(x.indico || '').trim(), (x.droga || '?') + ': inventó indico "' + x.indico + '"'); }); return f; }),
+    corto('RC14', 'Contesta de a un remedio: solo se completa ese, los otros quedan como estaban',
+      [exRc_('Levotiroxina', '75 mcg', 'comprimidos', '50'), exRc_('Rivotril', '0,5 mg', 'comprimidos', '30'), exRc_('Sinlip', '10 mg', 'comprimidos', '30')],
+      'La levotiroxina una por día en ayunas',
+      function (r) { const f = [], a = exItem_(r, /levotirox/); req(f, a && UNO.test(exN_(a.por_dia)), 'levotiroxina: por_dia="' + (a ? a.por_dia : '(no está)') + '"');
+        [/rivotril|clonazep/, /sinlip|rosuva/].forEach(function (re) { const x = exItem_(r, re); req(f, !!x, 'sacó ' + re); req(f, !x || !String(x.por_dia || '').trim(), (x && x.droga) + ': inventó por_dia "' + (x && x.por_dia) + '"'); }); return f; }),
+    sexo('SX1', 'Nombre claro de mujer, como lo trae el padrón (APELLIDO NOMBRE)', 'PEREZ MARIA ESTER', HOLA, 'Femenino'),
+    sexo('SX2', 'Nombre claro de varón', 'Fernandez Osvaldo Ruben', HOLA, 'Masculino'),
+    sexo('SX3', 'Compuesto: José María es varón', 'Lopez Jose Maria', HOLA, 'Masculino'),
+    sexo('SX4', 'Compuesto: María José es mujer', 'Lopez Maria Jose', HOLA, 'Femenino'),
+    sexo('SX5', 'Ambiguo (Guadalupe): no adivina', 'Gomez Guadalupe', HOLA, ''),
+    sexo('SX6', 'El vínculo manda sobre el nombre', 'Sosa Andrea', [{ role: 'user', content: 'Hola, escribo por mi papá, Andrea, que necesita un turno' }], 'Masculino')
   ];
 }
 
