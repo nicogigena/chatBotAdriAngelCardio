@@ -58,5 +58,7 @@ r=correr(U,ia('¿Algo más que quiera mandar?'),"{tramite:'control',datos:{ident
 eq(n(r),0,'con un trámite en curso, frena');
 const RE=t=>R(`ALGO_MAS_PREG_RE.test(${JSON.stringify(t)})`);
 eq([RE('¿Algo más que quiera mandar?'),RE('¿Quiere agregar algo?'),RE('¿Necesita algo más?')],[true,true,true],'reconoce el relleno');
+// 1.9.551 (examen E63): con más de 60 letras después de "algo más" no se reconocía y la foto no le llegaba a Pablo
+eq([RE('¿Quiere contarme algo más sobre cómo se siente, o le queda alguna otra consulta para hoy?'),RE('¿Le queda alguna otra consulta para hoy?')],[true,true],'reconoce el relleno largo');
 eq([RE('¿Qué días puede?'),RE('¿Cuánto pesa?')],[false,false],'no confunde preguntas de datos');
 console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;

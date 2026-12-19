@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.550';
+const BOT_VERSION = '1.9.551';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -11499,7 +11499,7 @@ function fichaPostergaPide_(t) { // la postergación tiene que hablar de la fich
   return FICHA_PIDE_ENVIO_RE.test(t) || t.split(/[.!?\n]+/).some(function (f) { return /\bficha\b/i.test(f) && FICHA_POSTERGA_RE.test(f); });
 }
 /** "¿Algo más que quiera mandar?", "¿Quiere agregar algo?": una pregunta de relleno, no pide ningún dato (1.9.548). */
-const ALGO_MAS_PREG_RE = /\b(?:algo m[aá]s|alguna otra cosa|otra cosa|algo para agregar|quiere (?:agregar|mandar|enviar|sumar|contar)(?: algo)?|necesita algo|le puedo ayudar (?:con|en) algo|puedo ayudarle (?:con|en) algo)\b[^?]{0,60}\?/i;
+const ALGO_MAS_PREG_RE = /\b(?:algo m[aá]s|alguna otra cosa|otra cosa|algo para agregar|quiere (?:agregar|mandar|enviar|sumar|contar)(?: algo)?|contarme algo|le queda (?:alguna )?otra consulta|necesita algo|le puedo ayudar (?:con|en) algo|puedo ayudarle (?:con|en) algo)\b[^?]{0,100}\?/i;
 function algoMasOPromesa_(ctx, cat, msgs, respuesta) {
   const c = ctx.c, resp = String(respuesta || '');
   if (!resp.trim() || c.tramite === 'receta' || c.tramite === FICHA_T || c.estado === 'humano') return false;
