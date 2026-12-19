@@ -970,7 +970,8 @@ function exChComoIA_(res) {
 function exChEscenariosX_() {
   const sinAcento = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
   return exEscenarios_().map(function (e) {
-    return { n: 'EX-' + e.n, v: 'Examen.gs ' + (e.g || ''), d: e.d || '', x: true,
+    // FICHA_PRESENTACION = no (1.9.570): los escenarios de Examen.gs arrancan con la ficha ya empezada, donde la presentación ya se pidió o no corresponde; con la llave en si, el bot la pedía igual y tapaba la pregunta que el escenario mira (en las 5 de bloques, BA1 a RT2, todas las respuestas eran el pedido de presentarse, con 1 mensaje)
+    return { n: 'EX-' + e.n, v: 'Examen.gs ' + (e.g || ''), d: e.d || '', x: true, props: { FICHA_PRESENTACION: 'no' },
       ini: function () {
         const id = Object.assign({}, e.id || {}), datos = { identificacion: id }; if (e.t) datos[e.t] = Object.assign({}, e.td || {}); if (e.junto && e.t) { datos._junto = {}; datos._junto[e.t] = 'pedido'; }
         const m = e.m || [], pn = String(id.nombre_apellido || '').trim().split(/\s+/), ini = { tramite: e.t || '', nota: e.nota || '', turnos: e.turnos == null ? 3 : e.turnos, datos: datos, hist: m.slice(0, -1), padron: [], fichas: [] };

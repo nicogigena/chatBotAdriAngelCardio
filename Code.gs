@@ -98,7 +98,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.569';
+const BOT_VERSION = '1.9.570';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3354,12 +3354,13 @@ const BLOQUE_YO_RE = /\b(yo|tuve|tengo|soy|estoy|sufri|padezco|me (operaron|pusi
 const BLOQUE_FAMILIAR_RE = /\b(papa|mama|padres?|madres?|herman[oa]s?|abuel[oa]s?|ti[oa]s?|hij[oa]s?|prim[oa]s?|niet[oa]s?|famili\w*)\b/;
 const BLOQUE_NEG_GENERAL_RE = /^(no|nada|ningun[oa]?|nadie|nunca)\b|\bno hubo\b|\bnada de eso\b|\bfamilia\b.*\b(no|nada|nadie|ningun[oa]?)\b/;
 function bloqueValores_(pedidos, tuP, fam) {
+  // "las otras", "las demás" o "el resto" abren una parte nueva aunque no haya coma (1.9.570): en un audio sin puntos, "tengo la de la gripe y la del covid las otras no" dejaba el covid en No, porque el "no" del resto se tomaba como suyo.
   const val = {}, nombra = [];
   let resto = 'No', duda = false, negGeneral = false, negAntes = false;
   // Antecedentes familiares: habla de sí mismo y no nombra a ningún familiar. No es de la familia: que lo lea la IA
   if (fam && BLOQUE_YO_RE.test(String(tuP || '')) && !BLOQUE_FAMILIAR_RE.test(String(tuP || ''))) duda = true;
   const REC = /\b(no (se|lo se|recuerdo|me acuerdo|sabe|recuerda|se acuerda)|ni idea)\b/, NEG = /\b(no|nunca|sin|ni|tampoco)\b/, SOLO = /\b(solo|solamente|unicamente)\b/;
-  String(tuP || '').split(/[,.;:\n]+|\s+(?:y|e|pero|tambien|ademas|aunque)\s+/).map(function (x) { return x.trim(); }).filter(String).forEach(function (cl) {
+  String(tuP || '').split(/[,.;:\n]+|\s+(?:y|e|pero|tambien|ademas|aunque)\s+|\s+(?=(?:las otras|los otros|las demas|los demas|el resto|todas las demas)\b)/).map(function (x) { return x.trim(); }).filter(String).forEach(function (cl) {
     const its = pedidos.map(function (k) { const m = ITEM_BLOQUE_RE[k].exec(cl); return m ? { k: k, i: m.index } : null; }).filter(Boolean);
     const mr = REC.exec(cl), clSinRec = mr ? cl.slice(0, mr.index) + ' '.repeat(mr[0].length) + cl.slice(mr.index + mr[0].length) : cl;
     const mn = NEG.exec(clSinRec), ms = SOLO.exec(cl);

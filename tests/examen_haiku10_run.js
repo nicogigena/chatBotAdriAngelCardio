@@ -134,4 +134,7 @@ R(`examenBotHaiku10A()`);
 eq(mem['Examen_bothaiku10']._f.slice(1).filter(r=>r[2]==='bot').length,0,'sin vueltas del bot no hay filas del bot');
 eq(/E1\|[^\n]*\|2 de 2\|/.test(mem['Examen_bothaiku10_resumen']._f.map(f=>f.join('|')).join('\n')),true,'el baseline sale de Examen_charlas (2 de 2)');
 R("delete __PROPS.H10_VUELTAS_BOT; delete __PROPS.H10_VUELTAS;");
+// 1.9.570: los escenarios de Examen.gs corren con FICHA_PRESENTACION = no (arrancan con la ficha empezada; con la llave en si el bot pedía presentarse y tapaba la pregunta del escenario)
+const xp=R("exChEscenariosX_().map(function(e){return e.props&&e.props.FICHA_PRESENTACION;})");
+eq(xp.length>100&&xp.every(function(v){return v==='no';}),true,'EX-: todos llevan FICHA_PRESENTACION = no');
 console.log(ok+' ok, '+fa+' mal'); if(fa) process.exitCode=1;
