@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.543';
+const BOT_VERSION = '1.9.544';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -3524,8 +3524,20 @@ function turnoDicho_(c, msgs) {
     const ms = msgs || []; let iA = ms.length - 1; while (iA >= 0 && ms[iA].role === 'user') iA--;
     let aB = iA >= 0 && typeof ms[iA].content === 'string' ? norm_(ms[iA].content) : '';
     if (!aB) { try { aB = norm_(CacheService.getScriptCache().get('ultbot_' + c.wa_id) || ''); } catch (e) {} } // el historial puede no traerlo: el final del último mensaje del bot
-    if (/\b(ya se atendio|se atendio (alguna vez )?con la (dra|doctora)|primera consulta)\b/.test(aB)) {
-      const rs = ms.slice(iA + 1).map(function (m) { return typeof m.content === 'string' ? norm_(m.content) : ''; }).filter(function (x) { return x && x.split(' ').length <= 8; });
+    // 1.9.544 (caso real del 18/12): "Sería la primera" se dijo a las 13:46 y la ficha siguió a la noche. Como el turno de la respuesta solo mira
+    // lo último, nunca se anotó; turnoSinSaber_ vaciaba el trámite en cada turno y fichaSync_ no guardó nada en Fichas (estado civil, estudios,
+    // dirección perdidos). Si lo último no es esa pregunta, se busca la última vez que el bot la hizo en la charla y lo que contestó justo después.
+    let hastaAt = ms.length; const PREG_AT = /\b(ya se atendio|se atendio (alguna vez )?con la (dra|doctora)|primera consulta)\b/;
+    if (!PREG_AT.test(aB)) {
+      for (let k = iA - 1; k >= 0; k--) {
+        if (ms[k].role !== 'assistant' || typeof ms[k].content !== 'string' || !PREG_AT.test(norm_(ms[k].content))) continue;
+        let fin = k + 1; while (fin < ms.length && ms[fin].role === 'user') fin++;
+        if (fin > k + 1) { aB = norm_(ms[k].content); iA = k; hastaAt = fin; }
+        break;
+      }
+    }
+    if (PREG_AT.test(aB)) {
+      const rs = ms.slice(iA + 1, hastaAt).map(function (m) { return typeof m.content === 'string' ? norm_(m.content) : ''; }).filter(function (x) { return x && x.split(' ').length <= 8; });
       if (rs.some(function (x) { return /^(no\b|nunca|(seria|es) (la )?primera|la primera|primera)/.test(x); })) { id.atendido_dra = 'no (' + hoy + ')'; cambio = true; logError_(c.wa_id, 'atendido_codigo', 'no', short_(rs.join(' / '), 80)); }
       else if (rs.some(function (x) { return /^(si\b|ya (me|se) atendi|ya la vi|ya fui)/.test(x); })) { id.atendido_dra = 'si (' + hoy + ')'; cambio = true; logError_(c.wa_id, 'atendido_codigo', 'si', short_(rs.join(' / '), 80)); }
       // 1.9.540 (examen C1 y C2, 10 de 10 con Haiku y 5 de 5 con el modelo del bot): Haiku entiende ("su consulta es de control") pero no pone el
