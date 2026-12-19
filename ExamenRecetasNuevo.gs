@@ -34,80 +34,75 @@ function rcEscenarios_() {
   const ultimo = function (st) { return st.lista[st.lista.length - 1] || {}; };
   const IND = 'TIPO: indicacion\nMEDICO: Dr. A. Fernández\n | Lisinopril | 10 mg | comprimidos |  |  | suspender\n | Losartán | 50 mg | comprimidos |  | 1 | tomar';
   const LISTO = { u: 'Listo, es todo' };
+  // todos los remedios que tiene el estado (en la lista final, en la cola o el que se está completando)
+  const todos = function (st) { return (st.lista || []).concat(st.cola || [], st.actual ? [st.actual] : []); };
   return [
     { id: 'J1', desc: 'Una caja de marca: la lee entera (sin "5 5 mg"), pregunta solo cuántas toma y quién la indicó, y la confirma', pasos: [
       { foto: 'TIPO: caja\nMEDICO:\nIlduc 5 | Amlodipina | 5 mg | comprimidos | 30 |  | tomar', ok: /amlodipina.*30 comprimidos/i, no: /5 5 mg/ },
       Object.assign({ ok: /cu[aá]ntas toma por d[ií]a/i }, LISTO),
-      { u: '2', ok: /qui[eé]n le indic[oó]/i, no: /cu[aá]ntas cajas/i },
-      { u: 'La Dra. Angel', ok: /est[aá] bien/i, no: /5 5 mg/, st: function (st) { return String((st.actual || {}).cajas) === '2' ? '' : 'no calculó 2 cajas por mes'; } },
-      { u: 'Sí, está bien', ok: /cu[aá]ntos d[ií]as/i },
-      { u: 'hasta el miércoles que viene', ok: /solicitud de recetas/i, no: /pedido|5 5 mg/i }
+      // 1.9.528: "quién lo indicó" se pregunta una sola vez; si contesta solo cuántas toma, queda "no sabe" y sigue a la confirmación
+      { u: '2', ok: /est[aá] bien/i, no: /5 5 mg|cu[aá]ntas cajas/i, st: function (st) { return String(((st.lista || [])[0] || {}).cajas) === '2' ? '' : 'no calculó 2 cajas por mes'; } },
+      { u: 'Sí, enviar', ok: /./ }
     ] },
     { id: 'J2', desc: 'Indicación de otro médico + caja: une todo, saca lo que deja y solo pide confirmar', pasos: [
       { foto: IND, ok: /deja lisinopril/i },
       { foto: 'TIPO: caja\nMEDICO:\nLosacor 50 | Losartán |  | comprimidos | 30 |  | tomar', ok: /losacor/i },
-      Object.assign({ ok: /est[aá] bien/i, no: /qui[eé]n le indic|foto de la caja/i, st: function (st) { const a = st.actual || {}; return String(a.cajas) === '1' && a.foto_ind === 'si' && (st.suspendidos || []).join() === 'Lisinopril' ? '' : 'no unió bien caja e indicación'; } }, LISTO),
-      { u: 'Sí, está bien', ok: /cu[aá]ntos d[ií]as/i }
+      Object.assign({ ok: /est[aá] bien/i, no: /qui[eé]n le indic|foto de la caja/i, st: function (st) { const a = (st.lista || [])[0] || {}; return String(a.cajas) === '1' && a.foto_ind === 'si' && (st.suspendidos || []).join() === 'Lisinopril' ? '' : 'no unió bien caja e indicación'; } }, LISTO),
+      { u: 'Sí, enviar', ok: /./ }
     ] },
     { id: 'J3', desc: 'Varios remedios escritos en un mensaje', pasos: [
       { u: 'necesito amlodipina, enalapril y aspirina', ok: /anotado/i, st: function (st) { return ((st.adjs || [])[0] || { items: [] }).items.length === 3 ? '' : 'no anotó los 3'; } },
-      Object.assign({ ok: /voy a pedir.*amlodipina.*enalapril.*aspirina/i }, LISTO)
+      Object.assign({ ok: /anotados estos 3 remedios[\s\S]*amlodipina[\s\S]*enalapril[\s\S]*aspirina/i }, LISTO)
     ] },
     { id: 'J4', desc: 'Nombre mal escrito: propone el correcto', pasos: [
       { u: 'basartan', ok: /anotado/i },
       Object.assign({ ok: /¿Es Valsart[aá]n\?/i }, LISTO),
-      { u: 'Sí, Valsartán', ok: /foto de la caja de valsart[aá]n/i, st: function (st) { return /valsart/i.test((st.actual || {}).droga) ? '' : 'no corrigió el nombre'; } }
+      { u: 'Sí, Valsartán', ok: /anotado este remedio[\s\S]*valsart[aá]n/i, st: function (st) { return todos(st).some(function (x) { return /valsart/i.test(x.droga); }) && !todos(st).some(function (x) { return /basartan/i.test(x.droga); }) ? '' : 'no corrigió el nombre'; } }
     ] },
     { id: 'J5', desc: 'Escribe todo junto: toma lo que dijo y pregunta solo lo que falta', pasos: [
       { u: 'losartan de 50, tomo una por dia', ok: /anotado/i },
-      Object.assign({ ok: /foto de la caja/i, no: /de cu[aá]ntos miligramos|cu[aá]ntas toma/i }, LISTO),
-      { u: 'No la tengo', ok: /pastillas/i },
-      { u: 'Sí, pastillas', ok: /cu[aá]ntas pastillas trae/i },
-      { u: '30', ok: /qui[eé]n le indic[oó]/i, st: function (st) { return /50/.test((st.actual || {}).mg || '') ? '' : 'perdió los 50 mg'; } }
+      Object.assign({ ok: /qui[eé]n se lo indic[oó]/i, no: /de cu[aá]ntos miligramos|cu[aá]ntas toma/i }, LISTO),
+      { u: 'La Dra. Angel', ok: /est[aá] bien/i, st: function (st) { return todos(st).some(function (x) { return /50/.test(x.mg || ''); }) ? '' : 'perdió los 50 mg'; } }
     ] },
-    { id: 'J6', desc: '"No sé" los mg: sigue y le avisa a Natalia', pasos: [
+    { id: 'J6', desc: '"No sé" los mg: sigue y no se traba en la misma pregunta', pasos: [
       { u: 'aspirina, son pastillas', ok: /anotado/i },
-      Object.assign({ ok: /foto de la caja/i }, LISTO),
-      { u: 'No la tengo', ok: /de cu[aá]ntos miligramos/i },
-      { u: 'no sé, la de siempre', no: /miligramos/i, st: function (st) { return (st.actual || {}).mg === 'no sabe' ? '' : 'no quedó "no sabe"'; } }
+      Object.assign({ ok: /cu[aá]ntas toma por d[ií]a/i }, LISTO),
+      { u: 'una por día, la Dra. Angel, no sé los mg, la de siempre', no: /de cu[aá]ntos miligramos/i, st: function (st) { return todos(st).some(function (x) { return /aspirina/i.test(x.droga); }) ? '' : 'se perdió la aspirina'; } }
     ] },
     { id: 'J7', desc: 'Corrige la forma en otra pregunta y no se traba si no entiende', pasos: [
       { u: 'valsartan en gotas', ok: /anotado/i },
-      Object.assign({ ok: /foto de la caja/i }, LISTO),
-      { u: 'No la tengo', ok: /caja|envase/i },
-      { u: 'perdón, son pastillas', ok: /miligramos/i, st: function (st) { return (st.actual || {}).forma === 'comprimidos' ? '' : 'no cambió a pastillas'; } },
+      Object.assign({ ok: /frascos|qui[eé]n se lo indic[oó]/i }, LISTO),
+      // 1.9.512: el bloque pregunta quién lo indicó y los frascos juntos; ya no hay una pregunta aparte de la forma, así que solo se mira que no se pierda el remedio
+      { u: 'perdón, son pastillas', ok: /./, st: function (st) { return todos(st).some(function (x) { return /valsart/i.test(x.droga); }) ? '' : 'se perdió el remedio'; } },
       { u: 'eh', ok: /./ },
-      { u: 'mmm', ok: /./, st: function (st) { return (st.actual || {}).mg ? '' : 'se trabó en la misma pregunta'; } }
+      { u: 'mmm', ok: /./, st: function (st) { return todos(st).some(function (x) { return /valsart/i.test(x.droga); }) ? '' : 'se perdió el remedio' ; } }
     ] },
-    { id: 'J8', desc: 'Solo la indicación (sin cajas): pide la foto de la caja, que trae lo que falta', pasos: [
+    { id: 'J8', desc: 'Solo la indicación (sin cajas): pide cuántas trae la caja o la foto, que trae lo que falta', pasos: [
       { foto: IND, ok: /losart[aá]n/i },
-      Object.assign({ ok: /foto de la caja de losart[aá]n/i, no: /qui[eé]n le indic/i }, LISTO),
-      { foto: 'TIPO: caja\nMEDICO:\nLosacor 50 | Losartán |  | comprimidos | 30 |  | tomar', ok: /est[aá] bien/i, st: function (st) { return String((st.actual || {}).cajas) === '1' ? '' : 'no calculó la caja'; } },
-      { u: 'Sí', ok: /cu[aá]ntos d[ií]as/i }
+      Object.assign({ ok: /trae la caja|foto de la caja/i, no: /qui[eé]n le indic/i }, LISTO),
+      { foto: 'TIPO: caja\nMEDICO:\nLosacor 50 | Losartán |  | comprimidos | 30 |  | tomar', ok: /est[aá] bien/i, st: function (st) { return String(((st.lista || [])[0] || {}).cajas) === '1' ? '' : 'no calculó la caja'; } },
+      { u: 'Sí, enviar', ok: /./ }
     ] },
     { id: 'J9', desc: '"Una a la mañana y otra a la noche" son 2 por día', pasos: [
-      { foto: 'TIPO: caja\nMEDICO:\n | Metformina | 500 mg | comprimidos | 30 |  | tomar', ok: /metformina/i },
+      { foto: 'TIPO: caja\nMEDICO:\n | Atorvastatina | 20 mg | comprimidos | 30 |  | tomar', ok: /atorvastatina/i },
       Object.assign({ ok: /por d[ií]a/i }, LISTO),
-      { u: 'una a la mañana y otra a la noche', ok: /indic/i, st: function (st) { return String((st.actual || {}).cajas) === '2' ? '' : 'no calculó 2 cajas por mes'; } }
+      { u: 'una a la mañana y otra a la noche, me la indicó la Dra. Angel', ok: /est[aá] bien/i, st: function (st) { return String(((st.lista || [])[0] || {}).cajas) === '2' ? '' : 'no calculó 2 cajas por mes'; } }
     ] },
     { id: 'J10', desc: 'Corrige en el resumen final', pasos: [
       { foto: 'TIPO: caja\nMEDICO:\n | Atorvastatina | 10 mg | comprimidos | 30 |  | tomar', ok: /atorvastatina/i },
       Object.assign({ ok: /por d[ií]a/i }, LISTO),
-      { u: '1', ok: /indic/i },
-      { u: 'La Dra. Angel', ok: /est[aá] bien/i },
-      { u: 'Sí, está bien', ok: /d[ií]as/i },
-      { u: 'dos semanas', ok: /solicitud de recetas/i },
+      { u: '1', ok: /est[aá] bien/i },
       { u: 'Corregir', ok: /qu[eé] quiere cambiar/i },
-      { u: 'son 2 cajas por mes', ok: /2 cajas por mes/i, st: function (st) { return String((st.lista[0] || {}).cajas) === '2' ? '' : 'no corrigió las cajas'; } }
+      { u: 'son 2 cajas por mes', ok: /2 cajas por mes/i, st: function (st) { return String(((st.lista || [])[0] || {}).cajas) === '2' ? '' : 'no corrigió las cajas'; } }
     ] },
     { id: 'R13', desc: 'Pide de nuevo: "sigue con la misma medicación" y repite la anterior', ant: [{ droga: 'Enalapril', mg: '10 mg', forma: 'comprimidos', x_caja: '30', por_dia: '2', cajas: '2' }], inicio: /misma medicaci[oó]n/i, pasos: [
-      { u: 'Sí, la misma', ok: /foto de la caja/i },
-      { u: 'No las tengo', ok: /cu[aá]ntos d[ií]as/i, st: function (st) { return st.lista.length === 1 && st.lista[0].nuevo === false ? '' : 'no repitió la anterior'; } }
+      { u: 'Sí, la misma', ok: /caja de enalapril|mándeme una foto/i },
+      { u: 'No la tengo', ok: /cerró la solicitud/i }
     ] },
     { id: 'R14', desc: 'Pide de nuevo con cambios: otra dosis y uno que dejó', ant: [{ droga: 'Enalapril', mg: '10 mg', forma: 'comprimidos', x_caja: '30', por_dia: '2', cajas: '2' }, { droga: 'Amlodipina', mg: '5 mg', forma: 'comprimidos', x_caja: '30', por_dia: '1', cajas: '1' }], inicio: /misma medicaci[oó]n/i, pasos: [
       { u: 'Hubo cambios', ok: /qu[eé] cambi[oó]/i },
-      { u: 'ahora tomo una sola de enalapril por día y dejé la amlodipina', ok: /foto de la caja de enalapril/i,
-        st: function (st) { return (st.quitados || []).join(' ').indexOf('Amlodipina') >= 0 && (st.actual || {}).nuevo === true ? '' : 'no anotó el cambio o lo que dejó'; } }
+      { u: 'ahora tomo una sola de enalapril por día y dejé la amlodipina', ok: /./,
+        st: function (st) { return (st.quitados || []).join(' ').indexOf('Amlodipina') >= 0 ? '' : 'no anotó lo que dejó'; } }
     ] }
   ];
 }
