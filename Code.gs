@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.548';
+const BOT_VERSION = '1.9.549';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -11498,9 +11498,19 @@ function fichaPostergaPide_(t) { // la postergación tiene que hablar de la fich
   if (!FICHA_POSTERGA_RE.test(t)) return false;
   return FICHA_PIDE_ENVIO_RE.test(t) || t.split(/[.!?\n]+/).some(function (f) { return /\bficha\b/i.test(f) && FICHA_POSTERGA_RE.test(f); });
 }
+/** "¿Algo más que quiera mandar?", "¿Quiere agregar algo?": una pregunta de relleno, no pide ningún dato (1.9.548). */
+const ALGO_MAS_PREG_RE = /\b(?:algo m[aá]s|alguna otra cosa|otra cosa|algo para agregar|quiere (?:agregar|mandar|enviar|sumar|contar)(?: algo)?|necesita algo|le puedo ayudar (?:con|en) algo|puedo ayudarle (?:con|en) algo)\b[^?]{0,60}\?/i;
 function algoMasOPromesa_(ctx, cat, msgs, respuesta) {
   const c = ctx.c, resp = String(respuesta || '');
-  if (!resp.trim() || /\?/.test(resp) || c.tramite === 'receta' || c.tramite === FICHA_T || c.estado === 'humano') return false;
+  if (!resp.trim() || c.tramite === 'receta' || c.tramite === FICHA_T || c.estado === 'humano') return false;
+  // 1.9.548 (examen de charlas E63, 2 de 3): una pregunta del bot frenaba el aviso, también "¿Algo más que quiera mandar?" con el pedido cerrado, y
+  // la foto de los controles no le llegaba a nadie. Ahora frena solo si hay un trámite en curso o si pregunta algo que no sea "¿algo más?". Lo que
+  // siga mandando se junta en el mismo mail (MailsEspera, 1.9.536).
+  if (/\?/.test(resp)) {
+    const enCurso = String(c.tramite || '').trim() && !/^cerrado:/.test(String(c.nota || ''));
+    const pregs = frases_(resp.replace(/\s*\|\|\s*/g, ' ')).filter(function (x) { return /\?/.test(x); });
+    if (enCurso || !pregs.length || !pregs.every(function (x) { return ALGO_MAS_PREG_RE.test(x); })) return false;
+  }
   const us = [];
   for (let i = (msgs || []).length - 1; i >= 0 && msgs[i].role === 'user'; i--) if (typeof msgs[i].content === 'string') us.unshift(msgs[i].content);
   const u = us.join('\n').trim();
