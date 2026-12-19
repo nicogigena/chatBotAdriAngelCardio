@@ -38,14 +38,14 @@ eq(e,['Recibí la foto de Artrodar. Lo demás sigue igual: cuando pueda, contés
 // 2) Foto de un remedio NUEVO: antes reenviaba el bloque entero. Ahora, lo agregado y solo lo de ese
 ctx.__foto.push([{droga:'Enalapril',mg:'10 mg',forma:'comprimidos',x_caja:'30'}]);
 e=P('','f2');
-eq(e,['Agregué Enalapril, el 4 de la lista. De ese, dígame cuántas toma por día y quién se lo indicó (la Dra. Angel, su médico de cabecera anterior u otro médico). Lo demás sigue igual: contésteme lo que le pregunté arriba.'],'remedio nuevo por foto: mensaje corto, con su número en la lista');
+eq(e,['Agregué Enalapril 10 mg comprimidos x30, el 4 de la lista. De ese, dígame cuántas toma por día y quién se lo indicó (la Dra. Angel, su médico de cabecera anterior u otro médico). Lo demás sigue igual: contésteme lo que le pregunté arriba.'],'remedio nuevo por foto: mensaje corto, con su número en la lista');
 eq(BLOQUE.test(e[0]),false,'no reenvía el bloque');
 eq([ST().paso,ST().cola.length],['corto',4],'sigue pendiente lo que ya se preguntó, con 4 remedios');
 
 // 3) Otra foto más, de otro remedio nuevo: lo mismo
 ctx.__foto.push([{droga:'Atorvastatina',mg:'20 mg',forma:'comprimidos',x_caja:'30'}]);
 e=P('','f3');
-eq(e,['Agregué Atorvastatina, el 5 de la lista. De ese, dígame cuántas toma por día y quién se lo indicó (la Dra. Angel, su médico de cabecera anterior u otro médico). Lo demás sigue igual: contésteme lo que le pregunté arriba.'],'segunda foto nueva: otra vez corto');
+eq(e,['Agregué Atorvastatina 20 mg comprimidos x30, el 5 de la lista. De ese, dígame cuántas toma por día y quién se lo indicó (la Dra. Angel, su médico de cabecera anterior u otro médico). Lo demás sigue igual: contésteme lo que le pregunté arriba.'],'segunda foto nueva: otra vez corto');
 eq(todos.filter(x=>BLOQUE.test(x)).length,1,'con 2 fotos nuevas después, el bloque salió UNA sola vez');
 eq(ctx.__errs.filter(x=>/^receta_repregunta/.test(x)),[],'las fotos no cuentan como repregunta');
 
@@ -59,13 +59,13 @@ e=P('el losartan uno por dia, me lo dio la doctora');
 ctx.__foto.push([{droga:'Bisoprolol',mg:'5 mg',forma:'comprimidos',x_caja:'30'}]);
 e=P('','f5');
 eq(/Losart/.test(e[0]),false,'lo que ya contestó (Losartán) no aparece');
-eq(/^Agregué Bisoprolol, el 6 de la lista\. De ese, dígame cuántas toma por día y quién se lo indicó/.test(e[0]),true,'solo lo del remedio nuevo');
+eq(/^Agregué Bisoprolol[^,]*, el 6 de la lista\. De ese, dígame cuántas toma por día y quién se lo indicó/.test(e[0]),true,'solo lo del remedio nuevo');
 eq([ST().cola[0].por_dia,ST().cola[0].indico],['1','Dra. Angel'],'los datos contestados siguen guardados');
 
 // 6) Dos remedios nuevos en una misma foto: una lista corta
 ctx.__foto.push([{droga:'Furosemida',mg:'40 mg',forma:'comprimidos',x_caja:'30'},{droga:'Carvedilol',mg:'6,25 mg',forma:'comprimidos',x_caja:'28'}]);
 e=P('','f6');
-eq(/^Agregué Furosemida y Carvedilol, el 7 y el 8 de la lista\. Dígame:\n• De cada uno: cuántas toma por día y quién se los indicó[^\n]*\n\nLo demás sigue igual: contésteme lo que le pregunté arriba\.$/.test(e[0]),true,'dos nuevos: se piden juntos');
+eq(/^Agregué Furosemida 40 mg comprimidos x30 y Carvedilol 6,25 mg comprimidos x28, el 7 y el 8 de la lista\. Dígame:\n• De cada uno: cuántas toma por día y quién se los indicó[^\n]*\n\nLo demás sigue igual: contésteme lo que le pregunté arriba\.$/.test(e[0]),true,'dos nuevos: se piden juntos');
 
 // 7) Camino de siempre: con todo contestado sigue al resumen, y una foto ANTES del bloque no cambia nada
 ctx.__ia.push({items:['Losartán','Artrodar','D.B.I. AP Forte','Enalapril','Atorvastatina','Bisoprolol','Furosemida','Carvedilol'].map(n=>({droga:n,por_dia:'1',indico:'Dra. Angel'}))});

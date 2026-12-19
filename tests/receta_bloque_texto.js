@@ -35,4 +35,9 @@ eq(/Angel/.test(r6.cola[0].ind),true,'un solo remedio: la Dra. Angel');
 eq(r6.cola[0].pd,'','sin nombrar el remedio en el tramo, el por día no se adivina');
 const r7=correr('Enalapril 1 por día',[],[Object.assign({},dos[0])]);
 eq(r7.cola[0].pd,'','otro nombre: no se toma');
+// 1.9.564: el remedio agregado va con su presentación; si las unidades por caja salieron de la hoja Medicamentos (xCat), puerta abierta en la misma frase
+const ag=(xCat)=>R(`rcPreguntaAgregado_({cola:[{droga:'Diapresan A (valsartan-amlodipina)',mg:'160/10',forma:'comprimidos',x_caja:'30',por_dia:'1',indico:'La Dra. Angel'},{droga:'Dexopral (dexlansoprazol)',mg:'30',forma:'cápsulas',x_caja:'30'${xCat?",xCat:true":""}}]},[[],['por_dia','indico']],[false,true])`);
+const a1=ag(true), a2=ag(false);
+eq(/^Agregué Dexopral \(dexlansoprazol\) 30 c[aá]psulas x30, el 2 de la lista\. Si la caja trae otra cantidad, d[ií]gamelo\./.test(a1),true,'con la presentación y la puerta abierta: '+a1);
+eq(/Si la caja trae otra cantidad/.test(a2),false,'si la cantidad no salió de la hoja, sin la frase: '+a2);
 console.log(ok+" ok, "+fail+" mal"); if(fail) process.exitCode=1;

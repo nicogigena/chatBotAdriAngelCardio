@@ -6093,9 +6093,14 @@ function rcNom_(it) {
   const num = mg[1].replace('.', ',');
   return n.replace(new RegExp('\\s+' + num.replace(/[.,]/, '[.,]') + '(\\s*mg)?(?=\\s*(\\(|$))', 'i'), '').trim() || n;
 }
+/** El remedio con su presentación ("Dexopral (dexlansoprazol) 30 mg cápsulas x30"), como sale en la lista. */
+function rcPres_(it) {
+  const pas = RC_PASTILLA.test(it.forma || '');
+  return [rcNom_(it), it.mg && it.mg !== 'no sabe' && it.mg !== 'única' ? it.mg : '', it.forma && it.forma !== 'no sabe' ? it.forma : '', it.x_caja && it.x_caja !== 'no sabe' ? (pas ? 'x' + String(it.x_caja).replace(/^x/i, '') : it.x_caja) : ''].filter(String).join(' ');
+}
 function rcTexto_(it) {
   const pas = RC_PASTILLA.test(it.forma || '');
-  const p = [rcNom_(it), it.mg && it.mg !== 'no sabe' && it.mg !== 'única' ? it.mg : '', it.forma && it.forma !== 'no sabe' ? it.forma : '', it.x_caja && it.x_caja !== 'no sabe' ? (pas ? 'x' + String(it.x_caja).replace(/^x/i, '') : it.x_caja) : ''].filter(String).join(' ');
+  const p = rcPres_(it);
   const det = [], frec = it.frecuencia || rcFrecLarga_(it.por_dia) || rcFrecLarga_(it.cajas);
   if (frec) det.push('1 por receta (' + frec + ')');
   else if (rcDemanda_(it) && !(rcCajasDichas_(it) && !it.cajas_auto)) det.push('a demanda'); // de venta libre y "solo si tengo malestar": sin cajas por mes, decide Natalia
@@ -6837,10 +6842,12 @@ function rcPreguntaAgregado_(st, pedir, eranNuevos) {
   let antes = []; try { antes = JSON.parse(st.preguntaAnt || '[]')[1] || []; } catch (e) {} // lo que se le había preguntado de cada uno (los nuevos van al final de la lista)
   const achico = its.map(function (it, i) { return !eranNuevos[i] && faltas[i].length > 0 && Array.isArray(antes[i]) && antes[i].some(function (k) { return faltas[i].indexOf(k) < 0; }); });
   // 1.9.563: "(2)" se leía como cantidad (caso real, 19/12: "Agregué Dexopral (dexlansoprazol) (2)"); ahora dice que es el número en la lista
-  const nuevos = its.map(function (it, i) { return eranNuevos[i] ? rcNom_(it) : ''; }).filter(String), nrosN = its.map(function (it, i) { return eranNuevos[i] ? 'el ' + (i + 1) : ''; }).filter(String);
+  // 1.9.564: el remedio agregado va con su presentación ("Dexopral 30 mg cápsulas x30"), así se ve qué se entendió; si las unidades por caja
+  // las completó la hoja Medicamentos (xCat, una sola presentación) y no las dijo nadie, se le deja la puerta abierta en la misma frase
+  const nuevos = its.map(function (it, i) { return eranNuevos[i] ? rcPres_(it) : ''; }).filter(String), xCatN = its.filter(function (it, i) { return eranNuevos[i] && it.xCat; }), nrosN = its.map(function (it, i) { return eranNuevos[i] ? 'el ' + (i + 1) : ''; }).filter(String);
   const con = its.map(function (it, i) { return i; }).filter(function (i) { return pedir[i].length || achico[i]; });
   const p = [];
-  if (nuevos.length) p.push('Agregué ' + y(nuevos) + ', ' + y(nrosN) + ' de la lista.');
+  if (nuevos.length) p.push('Agregué ' + y(nuevos) + ', ' + y(nrosN) + ' de la lista.' + (xCatN.length ? ' Si la caja trae otra cantidad, dígamelo.' : ''));
   if (con.length) {
     // La misma redacción que el bloque, pero solo de estos remedios ("De Artrodar: cuántas toma por día")
     const sub = { cola: con.map(function (i) { return its[i]; }), cortoN: 2 };
