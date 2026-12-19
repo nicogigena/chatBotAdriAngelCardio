@@ -97,7 +97,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.565';
+const BOT_VERSION = '1.9.566';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -233,6 +233,8 @@ const TXT = {
   ficha_presentacion: 'Para empezar, le pido que se presente, en un audio o por escrito, como si estuviera en la consulta:\n• Edad, peso y altura, y su estado civil\n• Qué enfermedades tiene, y si tuvo operaciones o internaciones\n• Qué remedios toma\n• Si en su familia directa hubo problemas del corazón, diabetes, cáncer o demencia\n• Cómo se maneja en el día a día (con quién vive, si sale de su casa sin ayuda)\n\nPuede agregar cualquier otra cosa que le parezca importante y la vamos a tener en cuenta.',
   ficha_presentacion_familiar: 'Para empezar, le pido que me presente a {NOMBRE}, en un audio o por escrito, como si estuviera en la consulta:\n• Edad, peso y altura, y su estado civil\n• Qué enfermedades tiene, y si tuvo operaciones o internaciones\n• Qué remedios toma\n• Si en su familia directa hubo problemas del corazón, diabetes, cáncer o demencia\n• Cómo se maneja en el día a día (con quién vive, si sale de su casa sin ayuda)\n\nPuede agregar cualquier otra cosa que le parezca importante y la vamos a tener en cuenta.',
   turno_ya_hecho: 'Entendido, gracias. Le paso lo que mandó a Pablo para que lo tenga la Dra. No hace falta pedir otro turno.',
+  consulta_estado: 'No es ninguna molestia. Su solicitud del {FECHA} ya la tiene el equipo, y en estos días se está demorando hasta 48 horas. Le escribimos por este chat cuando esté lista.',
+  consulta_estado_tarde: 'Su solicitud quedó registrada el {FECHA}. Ya le aviso a {QUIEN} para que la revise y le escriba por este chat.',
   turno_confirmar: 'Listo, le paso su consulta a Pablo para que le confirme el turno por este chat.',
   receta_demora: 'Le aviso que en estos días las recetas están tardando hasta 48 horas en estar listas.',
   consulta_dra: 'Listo, se lo paso a la Dra. Angel para que lo vea. Le escribimos por este chat.',
@@ -3489,6 +3491,35 @@ function sintomasPedido_(c, d, msgs) {
  *  "solo era para adjuntar el informe, no es necesario arreglar un turno" y no le llegó a nadie. */
 const TURNO_YA_HECHO_RE = /\b(el turno ya (lo |la )?(tuv|pas|fue)\w*|ya (tuv|tuvimos)\w* (el |la )?(turno|consulta)|ya (fui|fue|fuimos) (a|al) (la )?(turno|consulta)|solo (era|es|queria) (para )?(adjuntar|mandar|enviar|pasar|dejar)\w*|no (es necesario|hace falta|necesito|necesita|necesitamos|quiero) (arreglar|sacar|pedir|coordinar|otro|un|ningun)\w*( otro| un| ningun)? turno)\b/;
 const TURNO_CONFIRMAR_RE = /\b(confirmar|confirmen|confirmarme|confirmeme|confirmame) (el |mi |su )?turno|(el|mi) turno (es|era) (hoy|manana)|turno (virtual |presencial )?(que tengo |de )?(hoy|manana)\b/;
+/** 1.9.566: pregunta por el estado de un pedido ya hecho ("Las recetas para cuándo estarán listas?"), sin nada en curso. Caso real (18/12): la IA abrió una
+ *  receta nueva, le ofreció repetir la lista del 16/12 y le pidió las fotos de las cajas; contestó a la noche y podía salir una segunda solicitud.
+ *  La 1.9.511 lo tenía solo en el prompt. Menos de 48 horas: un solo mensaje fijo, sin trámite. Más: se deriva a quien lo recibió. Si cuenta que sufre,
+ *  que empeoró, que se queda sin medicación, o ya preguntó en esta charla, sigue la IA (la regla de la 1.9.511 deriva a la Dra.). */
+const ESTADO_PREG_RE = /\b(para cuando|cuando (estan|estaran|estara|esta lista|esta listo|van a estar|va a estar|salen|sale|me (las|la|lo|los) (mandan|envian|hacen))|ya (estan|esta) (listas?|listos?|hechas?|hechos?)|como va (lo de|mi|el|la|lo)|alguna novedad|novedades (de|sobre|con))\b/;
+const ESTADO_TIPO = { receta: /\b(recetas?|remedios?|medicamentos?|medicacion)\b/, derivacion_especialista: /\bderivacion(es)?\b/, estudios: /\b(estudios?|orden|ordenes)\b/, insumos: /\b(panales?|insumos?)\b/ };
+function consultaEstado_(ctx, cat, msgs) {
+  const c = ctx.c, d = datos_(c), ses = String(c.sesion_ts || '1');
+  if (String(c.tramite || '').trim() || pendientesList_(c).length || d._espera) return false;
+  try { if (rcEstado_(c)) return false; } catch (e) {}
+  const ms = msgs || [], us = [];
+  for (let i = ms.length - 1; i >= 0 && ms[i].role === 'user'; i--) if (typeof ms[i].content === 'string') us.unshift(ms[i].content);
+  const u = us.join('\n').trim(); if (!u) return false;
+  const n = norm_(u);
+  if (!ESTADO_PREG_RE.test(n) || n.split(' ').length > 30) return false;
+  if (/\b(necesito|quiero|quisiera|pedir|solicitar|otra|otro|nueva|nuevo|ademas|tambien|agregar)\b/.test(n.replace(/\b(necesito|quiero|quisiera) saber\b/g, ' '))) return false; // pide algo: lo toma la IA
+  if (RC_NOMBRA_RE.test(u) || SIN_MED_RE.test(n) || URGENCIA_RE.test(u) || FRUSTRA_RE.test(n) || /\b(urgente|urgencia|empeor\w*|sufr\w*|me duele|dolor|no me escribieron|nadie me)\b/.test(n)) return false;
+  if (d._estadoQ === ses) return false; // ya preguntó en esta charla: lo ve la IA (1.9.511)
+  const tipos = Object.keys(ESTADO_TIPO).filter(function (k) { return ESTADO_TIPO[k].test(n); });
+  let ped = (Array.isArray(d._pedidos) ? d._pedidos : []).filter(function (x) { return Number(x.ts) > Date.now() - 10 * 86400000 && !esTurno_(x.t); });
+  if (tipos.length) ped = ped.filter(function (x) { return tipos.some(function (k) { return x.t === k || (k === 'estudios' && /estudio|orden/.test(x.t)); }); });
+  if (!ped.length || (!tipos.length && ped.map(function (x) { return x.t; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).length > 1)) return false;
+  const pe = ped[ped.length - 1], hs = (Date.now() - Number(pe.ts)) / 3600000, fecha = Utilities.formatDate(new Date(Number(pe.ts)), TZ, 'dd/MM');
+  d._estadoQ = ses; c.datos = JSON.stringify(d); delete c._datos;
+  logError_(c.wa_id, 'consulta_estado', pe.t + ', hace ' + Math.round(hs) + ' h', short_(u, 150));
+  if (hs >= 48 && pe.a) { derivar_(ctx, 'reclama el pedido de ' + pe.t + ' del ' + fecha + ': "' + short_(u, 150) + '"', txt_('consulta_estado_tarde').replace('{FECHA}', fecha).replace('{QUIEN}', pe.a), pe.a); return true; }
+  botText_(ctx, txt_('consulta_estado').replace('{FECHA}', fecha));
+  return true;
+}
 function turnoYaHecho_(ctx, cat, msgs) {
   const c = ctx.c, d = datos_(c), ms = msgs || [], us = [];
   for (let i = ms.length - 1; i >= 0 && ms[i].role === 'user'; i--) if (typeof ms[i].content === 'string') us.unshift(ms[i].content);
@@ -3837,6 +3868,7 @@ function pasoIA_(ctx) {
   try { if (frustracionOfrecer_(ctx, msgs)) return; } catch (e) { console.error('frustración: ' + e); }
   try { turnoDicho_(c, msgs); } catch (e) { console.error('turno dicho: ' + e); }
   try { if (turnoYaHecho_(ctx, cat, msgs)) return; } catch (e) { console.error('turno ya hecho: ' + e); }
+  try { if (consultaEstado_(ctx, cat, msgs)) return; } catch (e) { console.error('consulta estado: ' + e); } // 1.9.566
   try { presentacionLeer_(ctx, cat, msgs); } catch (e) { console.error('presentación: ' + e); }
   try { if (afiliadoEscrito_(ctx, c, msgs)) return; } catch (e) { console.error('afiliado escrito: ' + e); }
   try { const dt = detalleTardio_(msgs); if (dt) c._ctxExtra.push(dt); } catch (e) { console.error('detalle tardío: ' + e); }

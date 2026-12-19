@@ -31,6 +31,7 @@ const REDES_LISTA = [
   ['cola_mail', 'enviarColaMails_'],
   ['compartido_no_pedido', 'compartidoSinPedido_'],
   ['consulta_dra', 'descuentoDra_, pasoIA_'],
+  ['consulta_estado', 'consultaEstado_'],
   ['copia_mail_todo', 'copiaTodo_'],
   ['credencial_repetida', 'credencialRepetida_'],
   ['credencial_sin_numero', 'onInbound_'],
