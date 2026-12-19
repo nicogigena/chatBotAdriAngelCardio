@@ -54,5 +54,9 @@ eq(R(`turnoSinSaber_({tramite:'control'},'',{atendido_dra:'si'},'','')`),'','dat
 const PA='Bien, Pablo le va a asignar el turno. ¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?';
 eq(R(`turnoSinSaber_({tramite:'control',respuesta:'Perfecto, es un control.'},'',{},${JSON.stringify(PA)},'Sí')`),'','"Sí": queda control');
 eq(R(`turnoSinSaber_({tramite:'primera_vez',respuesta:'Sería su primera consulta.'},'',{},${JSON.stringify(PA)},'No')`),'','"No": queda primera vez');
+// 1.9.545: el bot y Examen.gs pasan todos los mensajes del paciente juntos; cuenta el último (C1 y C2 seguían en NO)
+eq(R(`turnoSinSaber_({tramite:'control',respuesta:'Es un control.'},'',{},${JSON.stringify(PA)},'Necesito un turno con mi médico de cabecera\\nSí')`),'','"Sí" después del pedido: queda control');
+eq(R(`turnoSinSaber_({tramite:'primera_vez',respuesta:'Es su primera consulta.'},'',{},${JSON.stringify(PA)},'Necesito un turno\\nNo')`),'','"No" después del pedido: queda primera vez');
+eq(R(`turnoSinSaber_({tramite:'control',respuesta:'Es un control.'},'',{},${JSON.stringify(PA)},'Sí\\nQuiero un turno para mi mamá')`),'vaciar','el último no contesta: se vacía como antes');
 eq(R(`turnoSinSaber_({tramite:'control',respuesta:'¿Ya se atendió con la Dra. Angel?'},'',{},${JSON.stringify(PA)},'¿Qué días atiende?')`),'vaciar','otra cosa: se vacía como antes');
 console.log(ok+' ok, '+fail+' fallas');
