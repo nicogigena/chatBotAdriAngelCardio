@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.547';
+const BOT_VERSION = '1.9.548';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -4229,7 +4229,7 @@ function pasoIA_(ctx) {
     if (presencialPreguntaAntes_(uP) && d._antesQ !== String(c.sesion_ts || 1)) {
       d._antesQ = String(c.sesion_ts || 1); c.datos = JSON.stringify(d); delete c._datos;
       logError_(c.wa_id, 'presencial_pregunta', c.tramite, short_(uP, 150));
-      r.respuesta = txt_('turnos_pausa_antes');
+      r.respuesta = txt_('turnos_pausa_antes'); r.listo = false; // 1.9.548 (examen de charlas E47): con listo prendido, la red de "falta dato" volvía a llamar a la IA y su texto pisaba este
     } else {
       turnoPresencialEspera_(ctx, c.tramite);
       return;
@@ -4423,6 +4423,25 @@ function pasoIA_(ctx) {
     if (c.tramite === 'receta' && !r.derivar && cat[FICHA_T] && fichaPendiente_(c, cat) && !r.listo && !faltantes_(cat, datos_(c), 'receta').length) { r.listo = true; logError_(c.wa_id, 'receta_a_ficha', '', respuesta.slice(0, 200)); } // ya contestó lo de la primera consulta: sigue la ficha (antes la IA pedía los remedios)
   } catch (e) { console.error('receta sin ficha: ' + e); }
 
+  // 1.9.548 (examen de charlas E51, 3 de 3): con un pedido esperando la ficha, el paciente insiste ("la Dra. ya tiene mi historia clínica, se lo dije")
+  // y la IA lo pasaba a Natalia con derivar ("Listo, ya le aviso a Natalia para que vea su receta"): el chat quedaba en humano y el pedido salía con la
+  // ficha a medias, contra la regla de la 1.9.488. La red de la promesa (FICHA_PROMETE_RE) ya cubría la frase, pero solo miraba las respuestas sin derivar.
+  // Ahora la misma red frena la derivación: el requisito si no se dijo en la charla, o la pregunta pendiente de la ficha. No entran la Dra. (consultas
+  // que decide ella), Soporte, pedir hablar con una persona, la frustración ni quedarse sin medicación (esas dos derivan antes de la IA o por su lado).
+  try {
+    if (r.derivar && r.derivar_a !== 'Soporte' && r.derivar_a !== 'Adriana') {
+      const tReq = fichaRequisitoTxt_(c, cat, datos_(c));
+      const uDv = msgs.filter(function (x) { return x.role === 'user' && typeof x.content === 'string'; }).map(function (x) { return x.content; }).pop() || '';
+      if (tReq && !QUIERE_PERSONA_RE.test(uDv) && !FRUSTRA_RE.test(uDv) && !confusa_(uDv) && !SIN_MED_RE.test(uDv)) {
+        const yaReq = msgs.some(function (x) { return x.role === 'assistant' && typeof x.content === 'string' && /requisito del consultorio/i.test(x.content); });
+        const aDv = msgs.filter(function (x) { return x.role === 'assistant' && typeof x.content === 'string'; }).map(function (x) { return x.content; }).pop() || '';
+        const qDv = (frases_(aDv).filter(function (x) { return /\?\s*$/.test(x); }).pop() || '').trim();
+        logError_(c.wa_id, 'ficha_promesa_quitada', 'derivar ' + String(datos_(c)._espera || ''), short_(String(r.respuesta || ''), 200));
+        r.derivar = false; r.listo = false;
+        respuesta = yaReq && qDv ? 'Entiendo. ' + qDv : tReq; // el requisito una sola vez; después, la pregunta que quedó pendiente
+      }
+    }
+  } catch (e) { console.error('ficha derivar: ' + e); }
   if (r.derivar) {
     // 1.9.509: una consulta para la Dra. (regla CONSULTAS PARA LA DRA.) no es una receta: si la IA abrió la receta en este mismo turno, no queda abierta ni
     // sale como solicitud de receta derivada a Natalia. Caso real (16/12): "el antihistamínico que le dio la Dra. y no recordamos el nombre" y "algo para el
@@ -7701,7 +7720,11 @@ function recetaChatPaso_(ctx, texto, foto) {
   if ((st.modo === 'repetir' || paso === 'repetir' || paso === 'cambios') && RC_OTRA_RECETA_RE.test(texto) && /^(repetir|cambios|fotos|ind|analisis|dias|final|corregir_lista)$/.test(paso)) {
     logError_(c.wa_id, 'receta_otra_no_la_misma', (st.lista || []).concat(paso === 'repetir' ? st.ant || [] : []).map(rcNom_).join(', '), short_(texto, 200));
     st.lista = []; st.cola = []; st.actual = null; st.modo = ''; st.adjs = []; st.nuevas = []; delete st.ant; delete st.antTs; delete st.antSolo; st.paso = 'juntar';
-    const restoO = texto.split(/\n+|(?<!\b(?:[Dd]ra?|[Ss]ra?|[Ll]ic|[Ii]ng|[Pp]rof|[Aa]v|[Nn]ro|[Nn][°º]|[Ee]tc)\.)(?<=[.!?])\s+/).filter(function (x) { return x.trim() && !RC_OTRA_RECETA_RE.test(x); }).join('\n').trim();
+    // 1.9.548 (examen de charlas E42): "Era para otra receta: Iruxol" en una sola frase se tiraba entera y se preguntaba "¿Qué remedio necesita?".
+    // Ahora se saca solo la frase de "otra receta" y lo que queda (el remedio) se junta como siempre.
+    const restoO = texto.split(/\n+|(?<!\b(?:[Dd]ra?|[Ss]ra?|[Ll]ic|[Ii]ng|[Pp]rof|[Aa]v|[Nn]ro|[Nn][°º]|[Ee]tc)\.)(?<=[.!?])\s+/).map(function (x) {
+      return x.replace(new RegExp(RC_OTRA_RECETA_RE.source, 'gi'), ' ').replace(/^[\s:;,.\-]+|[\s:;,\-]+$/g, '').replace(/^(?:(?:y|que|es|la|el|de|del|para)\s+)+/i, '').trim();
+    }).filter(String).join('\n').trim();
     rcGuardar_(c, st);
     if (restoO && /[a-záéíóúñ]{4,}/i.test(restoO)) return recetaChatPaso_(ctx, restoO, '') || (botText_(ctx, txt_('receta_otra')), true);
     botText_(ctx, txt_('receta_otra')); return true;

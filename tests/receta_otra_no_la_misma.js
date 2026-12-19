@@ -35,6 +35,11 @@ eq(b.paso,'juntar','vuelve a juntar remedios');
 eq(b.log.indexOf('receta_otra_no_la_misma')>=0,true,'registro receta_otra_no_la_misma');
 b=otra('repetir','No, era para otra receta',{items:[]});
 eq([b.paso, /no es la misma/.test(b.out)],['juntar',true],'sin nombrar el remedio: pregunta cuál');
+// 5b) 1.9.548 (examen de charlas E42): todo en una frase, "Era para otra receta: Iruxol" (marca sin dosis): no se pregunta "¿Qué remedio necesita?"
+b=otra('fotos','Era para otra receta: Iruxol',{items:[{droga:'Iruxol',mg:'',forma:''}]});
+eq([b.paso,/Iruxol/.test(b.adjs),/no es la misma/.test(b.out)],['juntar',true,false],'junta con el Iruxol sin repreguntar el nombre: '+b.out);
+b=otra('repetir','Necesito otra receta, la del Iruxol',{items:[{droga:'Iruxol',mg:'',forma:''}]});
+eq([/Iruxol/.test(b.adjs),/no es la misma/.test(b.out)],[true,false],'"necesito otra receta, la del Iruxol" también');
 // 6) camino feliz: una pregunta cualquiera en el paso de las fotos sigue como antes
 b=otra('fotos','¿Cuánto tarda?',{items:[]});
 eq(b.log.indexOf('receta_otra_no_la_misma'),-1,'una pregunta no descarta la lista');
