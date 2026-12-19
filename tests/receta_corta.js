@@ -248,11 +248,11 @@ const armaF=n=>R("var sF=rcEstado_(__C.c); sF.paso='fotos'; sF.fotosN="+n+"; sF.
 armaF(0); ctx.__env.length=0; R("rcPedirFotos_(__C, rcEstado_(__C.c), '')");
 eq([ctx.__env[0],ST().fotosN],['Si tiene a mano la caja de Sinlip, mándeme una foto, así Natalia ve la presentación. Si no la tiene, no hay problema. [No la tengo]',1],'la primera vez se pide');
 armaF(1); ctx.__env.length=0; R("rcPedirFotos_(__C, rcEstado_(__C.c), 'Anotado.\\n\\n')");
-eq([ST().lista[0].foto, ST().paso!=='fotos', /caja/.test(ctx.__env[0]||'')],['no sabe',true,false],'contestó otra cosa: no se vuelve a pedir y sigue');
+eq([ST().lista[0].foto, ST().paso!=='fotos', /mándeme (una |la )?foto/.test(ctx.__env[0]||'')],['no sabe',true,false],'contestó otra cosa: no se vuelve a pedir y sigue');
 armaF(1); ctx.__env.length=0; R("rcPedirFotos_(__C, rcEstado_(__C.c), 'Recibí la foto de X.\\n\\n', true)");
 eq(ctx.__env[0],'Recibí la foto de X.\n\nSi tiene también la caja de Sinlip, mándeme la foto. Si no, seguimos así. [No la tengo]','mandó algunas: una línea por las que faltan');
 armaF(2); ctx.__env.length=0; R("rcPedirFotos_(__C, rcEstado_(__C.c), '', true)");
-eq([ST().lista[0].foto, /caja/.test(ctx.__env[0]||'')],['no sabe',false],'la tercera no: sigue sin ellas');
+eq([ST().lista[0].foto, /mándeme (una |la )?foto/.test(ctx.__env[0]||'')],['no sabe',false],'la tercera no: sigue sin ellas');
 // el paso de las indicaciones: una receta completa la presentación y cuenta como la caja
 nuevoChat(); R("recetaChatInicio_(__C,'')");
 R("var stI=rcEstado_(__C.c); stI.paso='ind'; stI.modo='junto'; stI.lista=[{droga:'Levotiroxina',mg:'75 mcg',nuevo:true,indico:'cardiólogo',por_dia:'1'}]; rcGuardar_(__C.c,stI);");

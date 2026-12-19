@@ -11,6 +11,14 @@ R(`var TXT_=TXT; txt_=function(k){return TXT[k]||k;}; botButtons_=function(){}; 
 const st1=R(`(function(){ var st={lista:[{droga:'Racorval A (valsartán + amlodipina)',mg:'160/5 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'5',cajas_auto:true}],cola:[]}; LOG.length=0; rcResumen_({c:{wa_id:'1',datos:'{}'}},st,''); return [st.lista[0].cajas, LOG.map(function(x){return x[0];})]; })()`);
 eq(st1,['1',['receta_cajas_recalc']],'x30 y uno por día: 1 caja, no 5');
 eq(R(`(function(){ var st={lista:[{droga:'Enalapril',mg:'10 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'3'}],cola:[]}; rcResumen_({c:{wa_id:'1',datos:'{}'}},st,''); return st.lista[0].cajas; })()`),'3','camino feliz: las cajas que dijo el paciente no se tocan');
+// 1b) 1.9.560 (examen de recetas J8): un remedio sin cajas pero con dosis y unidades por caja las calcula el resumen; con frecuencia o a demanda no
+const cj=(it)=>R(`(function(){ var st={lista:[${it}],cola:[]}; rcResumen_({c:{wa_id:'1',datos:'{}'}},st,''); return [st.lista[0].cajas||'', !!st.lista[0].cajas_auto]; })()`);
+eq(cj("{droga:'Losartán',mg:'50 mg',forma:'comprimidos',x_caja:'30',por_dia:'1'}"),['1',true],'sin cajas, x30 y uno por día: 1 caja');
+eq(cj("{droga:'Losartán',mg:'50 mg',forma:'comprimidos',x_caja:'30',por_dia:'2'}"),['2',true],'dos por día: 2 cajas');
+eq(cj("{droga:'Losartán',mg:'50 mg',forma:'comprimidos',por_dia:'1'}"),['',false],'sin unidades por caja no se inventa');
+eq(cj("{droga:'Losartán',mg:'50 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',frecuencia:'cada 3 meses'}"),['',false],'con frecuencia no se calcula');
+eq(cj("{droga:'Tafirol',mg:'1 g',forma:'comprimidos',x_caja:'30',por_dia:'solo si tengo dolor'}"),['',false],'a demanda no se calcula');
+eq(cj("{droga:'Losartán',mg:'50 mg',forma:'comprimidos',x_caja:'30',por_dia:'1',cajas:'3'}"),['3',false],'lo que dijo el paciente no se pisa');
 // 2) "eso es una muestra, es de 30": lo escrito manda sobre las unidades de la foto
 R(`medResolver_=function(){}; medCompletar_=function(){}; rcPresentaciones_=function(){}; rcRevisarRepetidos_=function(){}; var __st=null; rcSeguir_=function(ctx,st){ __st=st; };`);
 const cons=(tx)=>R(`(function(){ var st={adjs:[{tipo:'caja',m:'f1',items:[{droga:'Racorval A (valsartán + amlodipina)',mg:'160/5 mg',forma:'comprimidos',x_caja:'7'}]},{tipo:'texto',m:'',items:[{droga:'Racorval A (valsartán + amlodipina)',mg:'160/5 mg',forma:'comprimidos',x_caja:'30'${tx}}]}],lista:[],cola:[],paso:'juntar'}; __st=null; rcConsolidar_({c:{wa_id:'1',datos:'{}'}},st); var s=__st||st; return (s.cola||[]).concat(s.lista||[]).map(function(x){return x.x_caja;}); })()`);

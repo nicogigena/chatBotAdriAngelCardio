@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.559';
+const BOT_VERSION = '1.9.560';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -7512,9 +7512,10 @@ function rcFaltaTxt_(it) {
 }
 function rcResumen_(ctx, st, prefijo) {
   st.paso = 'final';
+  // 1.9.560: un remedio que llega a la lista sin cajas pero con la dosis y las unidades por caja (la indicación completada con el catálogo y después la foto) las calcula acá: salía "30 comprimidos por mes" en vez de "1 caja por mes" (examen de recetas J8).
   // 1.9.508: las cajas calculadas por el código se recalculan con la caja de ahora. Caso real (16/12): la foto era una muestra de 7, salió
   // "5 cajas por mes"; corrigió a 30 comprimidos y la lista siguió con 5 cajas (150 comprimidos para uno por día)
-  try { (st.lista || []).forEach(function (it) { if (!it.cajas_auto) return; const cm = rcCajasMes_(it); if (cm && cm !== String(it.cajas)) { try { logError_(ctx.c.wa_id, 'receta_cajas_recalc', rcNom_(it), it.cajas + ' a ' + cm + ' (x' + it.x_caja + ')'); } catch (e) {} it.cajas = cm; } }); } catch (e) { console.error('cajas: ' + e); }
+  try { (st.lista || []).forEach(function (it) { if (!it.cajas_auto) { if (String(it.cajas || '').trim() || it.frecuencia) return; const c0 = rcCajasMes_(it); if (c0) { it.cajas = c0; it.cajas_auto = true; } return; } const cm = rcCajasMes_(it); if (cm && cm !== String(it.cajas)) { try { logError_(ctx.c.wa_id, 'receta_cajas_recalc', rcNom_(it), it.cajas + ' a ' + cm + ' (x' + it.x_caja + ')'); } catch (e) {} it.cajas = cm; } }); } catch (e) { console.error('cajas: ' + e); }
   st.resN = (Number(st.resN) || 0) + 1; // cuántas veces salió la lista: con cambios que no se pueden hacer, es la señal de que se trabó
   const vistos = {}; st.lista = st.lista.filter(function (it) { const k = norm_(rcTexto_(it)); if (vistos[k]) return false; vistos[k] = 1; return true; }); // dos iguales: uno solo
   try { rcUnirMismaDroga_(st.lista); } catch (e) { console.error('unir: ' + e); } // la misma droga con otro nombre (marca y droga) que llegó al corregir la lista
