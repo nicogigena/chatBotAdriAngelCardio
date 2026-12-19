@@ -50,4 +50,9 @@ eq(R(`__errs.filter(function(e){return /^turno_sin_saber\|control$/.test(e);}).l
 eq(R(`turnoSinSaber_({tramite:'control',respuesta:'Bien.'},'',{},'¿En qué le puedo ayudar?','Quiero un turno')`),'rehacer','no se le preguntó: se rehace (como antes)');
 eq(R(`turnoSinSaber_({tramite:'control'},'',{},'¿ya se atendió con la Dra. Angel?','No, es la primera vez')`),'','ya lo dijo: nada');
 eq(R(`turnoSinSaber_({tramite:'control'},'',{atendido_dra:'si'},'','')`),'','dato guardado: nada');
+// 1.9.543 (Examen.gs C1 y C2): "Sí" o "No" a secas a la pregunta de si se atendió es la respuesta: no se vacía el trámite que puso la IA
+const PA='Bien, Pablo le va a asignar el turno. ¿Ya se atendió con la Dra. Angel por PAMI, o sería su primera consulta?';
+eq(R(`turnoSinSaber_({tramite:'control',respuesta:'Perfecto, es un control.'},'',{},${JSON.stringify(PA)},'Sí')`),'','"Sí": queda control');
+eq(R(`turnoSinSaber_({tramite:'primera_vez',respuesta:'Sería su primera consulta.'},'',{},${JSON.stringify(PA)},'No')`),'','"No": queda primera vez');
+eq(R(`turnoSinSaber_({tramite:'control',respuesta:'¿Ya se atendió con la Dra. Angel?'},'',{},${JSON.stringify(PA)},'¿Qué días atiende?')`),'vaciar','otra cosa: se vacía como antes');
 console.log(ok+' ok, '+fail+' fallas');

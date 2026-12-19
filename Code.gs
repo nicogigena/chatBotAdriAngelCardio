@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.542';
+const BOT_VERSION = '1.9.543';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -5000,6 +5000,10 @@ function turnoSinSaber_(r, tramActual, id, txtAsist, txtUser) {
   if (!(n === 'primera_vez' || n === 'control') || n === tramActual || /^(si|no)/.test(String((id || {}).atendido_dra || ''))) return '';
   if (/primera (vez|consulta)|nunca me atend|ya me atend|ya se atendi|me atiendo con|control/i.test(String(txtUser || ''))) return '';
   const preg = /se atendi[oó][^?]*Dra\.? Angel/i;
+  // 1.9.543 (Examen.gs C1 y C2): "Sí" o "No" a secas, a la pregunta de si ya se atendió, es la respuesta. Antes esta red vaciaba el trámite que la IA
+  // ponía bien (con el chat real lo evitaba turnoDicho_, que anota el "Sí" antes; en el examen no corre).
+  const uC = norm_(String(txtUser || '')).trim();
+  if (preg.test(String(txtAsist || '')) && uC && uC.split(' ').length <= 8 && /^(si|no|nunca|(seria|es) (la )?primera|la primera)\b/.test(uC)) return '';
   return preg.test(String(txtAsist || '')) || preg.test(String(r.respuesta || '')) ? 'vaciar' : 'rehacer';
 }
 
