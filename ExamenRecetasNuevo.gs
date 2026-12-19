@@ -3,8 +3,10 @@
  *
  * Desde la 1.9.555 también trae las charlas viejas de recetas (J1 a J10, R13 y R14, que estaban en ExamenRecetas.gs, ya borrado): con EX_FILTRO_RN vacío corre todo.
  *
- * Cómo usarlo: elegí examenRecetasNuevo y tocá Ejecutar. Tarda unos 2 a 4 minutos.
- * Resultado en la hoja "Examen_recetas_nuevo": arriba el resumen (cuántas charlas salieron bien), abajo cada paso con lo que contestó el bot.
+ * Cómo usarlo: elegí examenRecetasNuevo y tocá Ejecutar. Corre en lotes de unos 4 minutos que se relanzan solos (examenRecetasNuevoFrenar los corta).
+ * Resultado: hoja "Examen_recetas_nuevo" con una fila por charla que se llena a medida que termina cada una (se puede mirar en vivo: la charla entera,
+ * paso por paso, con lo que escribe el paciente y lo que contesta el bot) y "Examen_recetas_nuevo_resumen" (una fila por escenario: aprobó X de N,
+ * fallas más comunes, costo), que se actualiza en cada pausa. examenRecetasNuevoResumen la rearma en cualquier momento.
  *
  * Qué prueba:
  *  N1  La receta electrónica ("comp. x 50") vale como la caja: no pregunta forma, cuántas trae ni la foto de la caja.
@@ -178,13 +180,47 @@ function rnEscenarios_() {
   ];
 }
 
+const EXRN_HOJA = 'Examen_recetas_nuevo';
+var EXRN_MIN_POR_LOTE = 3.8;
+const EXRN_COLS = ['escenario', 'vuelta', 'qué prueba', 'aprueba', 'qué falló', 'la charla (cada paso: lo que escribe el paciente y lo que contesta el bot)', 'costo US$', 'segundos', 'modelos usados (llamadas)'];
+
+function exRnEscenarios_() { return rcEscenarios_().concat(rnEscenarios_()); }
+
+/** Corta el lote en curso (saca el disparador que lo relanza). Lo hecho queda en la hoja. */
+function examenRecetasNuevoFrenar() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'exRecetasNuevoLote') ScriptApp.deleteTrigger(t); });
+}
+
+/** Arranca el examen: corre en lotes de unos 4 minutos que se relanzan solos (límite de 6 minutos de Apps Script y de 90 de disparadores por día).
+ *  Cada charla, una por una, deja su fila en la hoja Examen_recetas_nuevo apenas termina, y el resumen se actualiza en cada pausa. */
 function examenRecetasNuevo() {
-  const inicio = Date.now(), reps = Number(prop_('EX_REPETICIONES')) || 1;
-  const filtro = String(prop_('EX_FILTRO_RN') || prop_('EX_FILTRO_RC') || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(String);
-  const esc = rcEscenarios_().concat(rnEscenarios_()).filter(function (e) { return !filtro.length || filtro.indexOf(e.id) >= 0; });
+  const reps = Number(prop_('EX_REPETICIONES')) || 1;
+  const filtro = String(prop_('EX_FILTRO_RN') || prop_('EX_FILTRO_RC') || '').split(/[,;\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(String);
+  const esc = exRnEscenarios_().filter(function (e) { return !filtro.length || filtro.indexOf(e.id.toUpperCase()) >= 0; });
+  if (!esc.length) { Logger.log('Ningún escenario para correr. Los ids son: ' + exRnEscenarios_().map(function (e) { return e.id; }).join(', ')); return; }
+  examenRecetasNuevoFrenar();
+  const ss = ss_(); [EXRN_HOJA, EXRN_HOJA + '_resumen'].forEach(function (nom) { const h = ss.getSheetByName(nom); if (h) ss.deleteSheet(h); });
+  PropertiesService.getScriptProperties().setProperty('EXRN_ESTADO', JSON.stringify({ pos: 0, v: reps, ids: esc.map(function (e) { return e.id; }) }));
+  exRecetasNuevoLote();
+}
+
+/** Un lote: sigue donde quedó el anterior. Sin guion bajo porque la usa un disparador. */
+function exRecetasNuevoLote() {
+  const inicio = Date.now(), p = PropertiesService.getScriptProperties();
+  examenRecetasNuevoFrenar();
+  let st = null; try { st = JSON.parse(p.getProperty('EXRN_ESTADO') || 'null'); } catch (e) {}
+  if (!st) { Logger.log('No hay un examen de recetas en curso (examenRecetasNuevo para empezar).'); return; }
+  const ss = ss_(), todos = exRnEscenarios_(), esc = st.ids.map(function (id) { return todos.filter(function (e) { return e.id === id; })[0]; }).filter(Boolean);
+  let sh = ss.getSheetByName(EXRN_HOJA);
+  if (!sh) {
+    sh = ss.insertSheet(EXRN_HOJA); sh.getRange(1, 1, 1, EXRN_COLS.length).setValues([EXRN_COLS]); sh.setFrozenRows(1); sh.getRange(1, 1, 1, EXRN_COLS.length).setFontWeight('bold');
+    try { sh.setColumnWidth(3, 300); sh.setColumnWidth(5, 280); sh.setColumnWidth(6, 640); } catch (e) {}
+  }
+  const trabajos = [];
+  esc.forEach(function (e) { for (let r = 1; r <= st.v; r++) trabajos.push({ e: e, r: r }); });
   // Todo queda en memoria: nada por WhatsApp, nada por mail, nada en las hojas de solicitudes ni de errores
-  const orig = { botText_: botText_, botButtons_: botButtons_, botLista_: botLista_, rcFoto_: rcFoto_, rcLeer_: rcLeer_, cerrarTramite_: cerrarTramite_, derivar_: derivar_, logError_: logError_, notify_: notify_ };
-  let salida = [], fotoTxt = '';
+  const orig = { botText_: botText_, botButtons_: botButtons_, botLista_: botLista_, rcFoto_: rcFoto_, rcLeer_: rcLeer_, cerrarTramite_: cerrarTramite_, derivar_: derivar_, logError_: logError_, notify_: notify_, iaLlamar_: iaLlamar_ };
+  let salida = [], fotoTxt = '', usd = 0, mods = {};
   botText_ = function (ctx, t) { salida.push(String(t)); return true; };
   botButtons_ = function (ctx, t, b) { salida.push(String(t) + ' [' + (b || []).map(function (x) { return x.title; }).join(' | ') + ']'); return true; };
   botLista_ = function (ctx, t, f) { salida.push(String(t) + ' [' + (f || []).map(function (x) { return x.title; }).join(' | ') + ']'); return true; };
@@ -193,61 +229,96 @@ function examenRecetasNuevo() {
   cerrarTramite_ = function () { salida.push('(cerró la solicitud)'); };
   derivar_ = function (ctx, motivo, texto, destino) { ctx.c.estado = 'humano'; salida.push('(pasó al equipo (' + (destino || '-') + '): ' + motivo + ')'); if (texto) salida.push(String(texto)); };
   logError_ = function () {}; notify_ = function () {};
-  const filas = [], porCharla = [];
+  iaLlamar_ = function () { // anota el costo y el modelo de cada llamada
+    const u0 = typeof IA_USD === 'number' ? IA_USD : 0;
+    const res = orig.iaLlamar_.apply(this, arguments);
+    usd += Math.max(0, (typeof IA_USD === 'number' ? IA_USD : 0) - u0);
+    try { const m = String((IA_ULT_MODELO && IA_ULT_MODELO.id) || ''), kk = /opus/.test(m) ? 'Opus' : /sonnet/.test(m) ? 'Sonnet' : /haiku/.test(m) ? 'Haiku' : (m || '?'); mods[kk] = (mods[kk] || 0) + 1; } catch (e) {}
+    return res;
+  };
   const testAntes = TEST_CHAT;
-  TEST_CHAT = true;
+  TEST_CHAT = true; EX_SIN_ESCRIBIR = true;
   try {
-    for (let r = 1; r <= reps; r++) {
-      for (let i = 0; i < esc.length; i++) {
-        if (Date.now() - inicio > 5 * 60 * 1000) { filas.push(['', '', '', '', 'Cortó por tiempo: faltaron escenarios', '', '']); r = reps + 1; break; }
-        const e = esc[i];
-        const ctx = { c: { wa_id: 'examen_rn', estado: 'bot', consentimiento: 'si', tramite: 'receta', sesion_ts: Date.now(), datos: JSON.stringify({ identificacion: { nombre_apellido: 'Examen' }, receta: { primera_consulta: 'Si' }, _receta_ant: e.ant ? { ts: Date.now() - 90 * 86400000, lista: e.ant } : undefined }) } };
-        let bien = true;
-        try { salida = []; if (!e.pasos[0].raro) recetaChatInicio_(ctx, RC_INICIO); if (e.inicio && !e.inicio.test(salida.join('\n'))) { bien = false; filas.push([e.id, r, 0, '(inicio)', salida.join('\n').slice(0, 600), 'NO', 'faltó ' + e.inicio]); } }
-        catch (err) { filas.push([e.id, r, 0, '(inicio)', 'ERROR: ' + err, 'NO', '']); bien = false; }
-        for (let k = 0; bien && k < e.pasos.length; k++) {
-          const p = e.pasos[k];
-          salida = [];
-          let err = '', escribe = '';
-          try {
-            if (p.foto !== undefined) { escribe = '(foto) ' + p.foto.split('\n').slice(2).join(' / '); fotoTxt = p.foto; recetaChatPaso_(ctx, '', 'media_examen'); }
-            else if (p.frus !== undefined) { escribe = p.frus; if (!frustracionOfrecer_(ctx, [{ role: 'assistant', content: 'pregunta' }, { role: 'user', content: p.frus }])) salida.push('(no ofreció pasar con una persona)'); }
-            else if (p.frusResp !== undefined) { escribe = p.frusResp; if (!frustracionRespuesta_(ctx, { tipo: 'text', texto: p.frusResp, btn: '' })) salida.push('(no tomó la respuesta al ofrecimiento)'); }
-            else if (p.raro !== undefined) { escribe = '(mensaje de tipo ' + p.raro.type + ')'; const pm = parseMsg_(Object.assign({ from: 'examen_rn' }, p.raro)); salida.push('[hub] ' + pm.texto); salida.push(txt_('no_soportado')); }
-            else { escribe = p.u; if (!recetaChatPaso_(ctx, p.u, '')) salida.push('(el paso de recetas no lo tomó: le hubiera contestado la IA general)'); }
-          } catch (x) { err = 'ERROR: ' + x; }
-          const txt = salida.join('\n---\n');
-          const st = rcEstado_(ctx.c) || {};
-          const fallas = [];
-          if (err) fallas.push(err);
-          if (p.ok && !p.ok.test(txt)) fallas.push('faltó ' + p.ok);
-          if (p.no && p.no.test(txt)) fallas.push('no debía decir ' + p.no);
-          if (p.st) { try { const m = p.st(st); if (m) fallas.push(m); } catch (x) { fallas.push('control: ' + x); } }
-          if (fallas.length) bien = false;
-          filas.push([e.id, r, k + 1, escribe, txt.slice(0, 1200), fallas.length ? 'NO' : 'sí', fallas.join('; ')]);
-        }
-        porCharla.push([e.id, e.desc, r, bien ? 'sí' : 'NO']);
+    while (st.pos < trabajos.length) {
+      if (Date.now() - inicio > EXRN_MIN_POR_LOTE * 60000) {
+        p.setProperty('EXRN_ESTADO', JSON.stringify(st));
+        ScriptApp.newTrigger('exRecetasNuevoLote').timeBased().after(60 * 1000).create();
+        examenRecetasNuevoResumen();
+        Logger.log('Pausa: ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
+        return;
       }
+      const j = trabajos[st.pos++], e = j.e, t0 = Date.now();
+      p.setProperty('EXRN_ESTADO', JSON.stringify(st));
+      usd = 0; mods = {}; fotoTxt = '';
+      const ctx = { c: { wa_id: 'examen_rn', estado: 'bot', consentimiento: 'si', tramite: 'receta', sesion_ts: Date.now(), datos: JSON.stringify({ identificacion: { nombre_apellido: 'Examen' }, receta: { primera_consulta: 'Si' }, _receta_ant: e.ant ? { ts: Date.now() - 90 * 86400000, lista: e.ant } : undefined }) } };
+      let bien = true; const conv = [], fallasT = [];
+      try { salida = []; if (!e.pasos[0].raro) recetaChatInicio_(ctx, RC_INICIO); if (e.inicio && !e.inicio.test(salida.join('\n'))) { bien = false; fallasT.push('al arrancar: faltó ' + e.inicio); } conv.push('(arranca) ' + salida.join(' / ').slice(0, 300)); }
+      catch (err) { fallasT.push('al arrancar: ERROR ' + err); bien = false; }
+      for (let k = 0; bien && k < e.pasos.length; k++) {
+        const pa = e.pasos[k];
+        salida = [];
+        let err = '', escribe = '';
+        try {
+          if (pa.foto !== undefined) { escribe = '(foto) ' + pa.foto.split('\n').slice(2).join(' / '); fotoTxt = pa.foto; recetaChatPaso_(ctx, '', 'media_examen'); }
+          else if (pa.frus !== undefined) { escribe = pa.frus; if (!frustracionOfrecer_(ctx, [{ role: 'assistant', content: 'pregunta' }, { role: 'user', content: pa.frus }])) salida.push('(no ofreció pasar con una persona)'); }
+          else if (pa.frusResp !== undefined) { escribe = pa.frusResp; if (!frustracionRespuesta_(ctx, { tipo: 'text', texto: pa.frusResp, btn: '' })) salida.push('(no tomó la respuesta al ofrecimiento)'); }
+          else if (pa.raro !== undefined) { escribe = '(mensaje de tipo ' + pa.raro.type + ')'; const pm = parseMsg_(Object.assign({ from: 'examen_rn' }, pa.raro)); salida.push('[hub] ' + pm.texto); salida.push(txt_('no_soportado')); }
+          else { escribe = pa.u; if (!recetaChatPaso_(ctx, pa.u, '')) salida.push('(el paso de recetas no lo tomó: le hubiera contestado la IA general)'); }
+        } catch (x) { err = 'ERROR: ' + x; }
+        const txt = salida.join('\n---\n');
+        const est = rcEstado_(ctx.c) || {};
+        const f = [];
+        if (err) f.push(err);
+        if (pa.ok && !pa.ok.test(txt)) f.push('faltó ' + pa.ok);
+        if (pa.no && pa.no.test(txt)) f.push('no debía decir ' + pa.no);
+        if (pa.st) { try { const m = pa.st(est); if (m) f.push(m); } catch (x) { f.push('control: ' + x); } }
+        conv.push((k + 1) + '. PACIENTE: ' + escribe.replace(/\n/g, ' / ') + '\n   BOT: ' + txt.replace(/\n---\n/g, ' // ').replace(/\n/g, ' ').slice(0, 700) + (f.length ? '\n   FALLA: ' + f.join('; ') : ''));
+        if (f.length) { bien = false; fallasT.push('paso ' + (k + 1) + ': ' + f.join('; ')); }
+      }
+      sh.appendRow([e.id, j.r, e.desc, bien ? 'SÍ' : 'NO', fallasT.join(' | '), conv.join('\n').slice(0, 9000), Math.round(usd * 10000) / 10000, Math.round((Date.now() - t0) / 100) / 10,
+        Object.keys(mods).map(function (kk) { return kk + ' x' + mods[kk]; }).join(', ') || '(sin llamadas)']);
+      p.setProperty('EXRN_ESTADO', JSON.stringify(st));
     }
   } finally {
     botText_ = orig.botText_; botButtons_ = orig.botButtons_; botLista_ = orig.botLista_; rcFoto_ = orig.rcFoto_; rcLeer_ = orig.rcLeer_;
-    cerrarTramite_ = orig.cerrarTramite_; derivar_ = orig.derivar_; logError_ = orig.logError_; notify_ = orig.notify_;
-    TEST_CHAT = testAntes;
+    cerrarTramite_ = orig.cerrarTramite_; derivar_ = orig.derivar_; logError_ = orig.logError_; notify_ = orig.notify_; iaLlamar_ = orig.iaLlamar_;
+    TEST_CHAT = testAntes; EX_SIN_ESCRIBIR = false;
   }
-  const ss = ss_();
-  let sh = ss.getSheetByName('Examen_recetas_nuevo');
-  if (!sh) sh = ss.insertSheet('Examen_recetas_nuevo');
-  sh.clear();
-  const okN = porCharla.filter(function (x) { return x[3] === 'sí'; }).length;
-  const out = [['Examen de lo nuevo en recetas', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'), 'versión ' + BOT_VERSION, okN + ' de ' + porCharla.length + ' charlas bien', '', '', ''], ['', '', '', '', '', '', ''],
-    ['escenario', 'qué prueba', 'vuelta', 'bien', '', '', '']];
-  porCharla.forEach(function (x) { out.push([x[0], x[1], x[2], x[3], '', '', '']); });
-  out.push(['', '', '', '', '', '', '']);
-  out.push(['escenario', 'vuelta', 'paso', 'escribe el paciente', 'contesta el bot', 'bien', 'por qué no']);
-  filas.forEach(function (f) { out.push(f); });
-  sh.getRange(1, 1, out.length, 7).setValues(out);
-  sh.getRange(1, 1, 1, 7).setFontWeight('bold');
-  sh.setColumnWidth(4, 260); sh.setColumnWidth(5, 560); sh.setColumnWidth(7, 280);
-  sh.getRange(1, 1, out.length, 7).setWrap(true).setVerticalAlignment('top');
-  console.log(okN + ' de ' + porCharla.length + ' charlas bien. Detalle en la hoja Examen_recetas_nuevo.');
+  p.deleteProperty('EXRN_ESTADO');
+  examenRecetasNuevoResumen();
+  Logger.log('Examen de recetas terminado: hoja ' + EXRN_HOJA + '_resumen.');
 }
+
+/** Hoja Examen_recetas_nuevo_resumen: una fila por escenario ("aprobó X de N", qué falló más) y el costo. Se puede ejecutar en cualquier momento. */
+function examenRecetasNuevoResumen() {
+  const ss = ss_(), sh = ss.getSheetByName(EXRN_HOJA);
+  if (!sh || sh.getLastRow() < 2) { Logger.log('Todavía no hay resultados.'); return; }
+  const desc = {}; exRnEscenarios_().forEach(function (e) { desc[e.id] = e.desc; });
+  const M = {}, orden = []; let usdT = 0, segT = 0, bienT = 0, tot = 0;
+  sh.getRange(2, 1, sh.getLastRow() - 1, EXRN_COLS.length).getValues().forEach(function (r) {
+    const id = String(r[0]);
+    if (!M[id]) { M[id] = { tot: 0, ok: 0, fallas: {}, mods: {} }; orden.push(id); }
+    const o = M[id]; o.tot++; tot++; usdT += Number(r[6]) || 0; segT += Number(r[7]) || 0;
+    if (r[3] === 'SÍ') { o.ok++; bienT++; } else String(r[4] || '').split(' | ').forEach(function (x) { if (x) { const kk = x.slice(0, 160); o.fallas[kk] = (o.fallas[kk] || 0) + 1; } });
+    String(r[8] || '').split(', ').forEach(function (x) { const m = /^(\S+) x(\d+)$/.exec(x); if (m) o.mods[m[1]] = (o.mods[m[1]] || 0) + Number(m[2]); });
+  });
+  const mal = orden.filter(function (id) { return M[id].ok < M[id].tot; }).length;
+  const ancho = 6, filas = [
+    ['EXAMEN DE RECETAS POR CHAT', 'versión ' + BOT_VERSION, exRnFecha_(), '', '', ''],
+    ['Resultado', bienT + ' de ' + tot + ' charlas bien', (orden.length - mal) + ' escenarios sin fallas, ' + mal + ' con fallas', 'costo US$ ' + Math.round(usdT * 100) / 100, Math.round(segT) + ' s', ''],
+    [], ['escenario', 'qué prueba', 'aprobó', 'fallas más comunes', 'llamadas por modelo', '']];
+  orden.forEach(function (id) {
+    const o = M[id];
+    filas.push([id, desc[id] || '', o.ok + ' de ' + o.tot, Object.keys(o.fallas).sort(function (a, b) { return o.fallas[b] - o.fallas[a]; }).slice(0, 3).map(function (x) { return x + ' (' + o.fallas[x] + ')'; }).join(' · '),
+      Object.keys(o.mods).map(function (kk) { return kk + ' x' + o.mods[kk]; }).join(', ') || '(sin llamadas)', '']);
+  });
+  const datos = filas.map(function (f) { const x = f.slice(); while (x.length < ancho) x.push(''); return x.slice(0, ancho); });
+  let shR = ss.getSheetByName(EXRN_HOJA + '_resumen');
+  if (!shR) shR = ss.insertSheet(EXRN_HOJA + '_resumen'); else shR.clear();
+  try { shR.getRange(1, 1, datos.length, 3).setNumberFormat('@'); } catch (e) {}
+  shR.getRange(1, 1, datos.length, ancho).setValues(datos);
+  shR.getRange(1, 1, 2, ancho).setFontWeight('bold'); shR.getRange(4, 1, 1, ancho).setFontWeight('bold'); shR.setFrozenRows(4);
+  try { shR.setColumnWidth(2, 380); shR.setColumnWidth(4, 420); shR.getRange(1, 1, datos.length, ancho).setWrap(true).setVerticalAlignment('top'); } catch (e) {}
+  Logger.log(bienT + ' de ' + tot + ' charlas bien, US$ ' + Math.round(usdT * 100) / 100 + '. Detalle en la hoja ' + EXRN_HOJA + '_resumen.');
+}
+function exRnFecha_() { return Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'); }

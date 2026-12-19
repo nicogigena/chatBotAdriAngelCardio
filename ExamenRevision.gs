@@ -118,6 +118,7 @@ function exRevLote() {
       if (Date.now() - inicio > EXREV_MIN_POR_LOTE * 60000) {
         p.setProperty('EXREV_ESTADO', JSON.stringify(st));
         ScriptApp.newTrigger('exRevLote').timeBased().after(60 * 1000).create();
+        examenRevisionResumen();
         Logger.log('Pausa: ' + st.pos + ' de ' + trabajos.length + '. Sigue sola en un minuto.');
         return;
       }

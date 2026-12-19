@@ -45,7 +45,7 @@ eq(rs.filas.some(r=>r[0]==='VUELTAS QUE JUNTARON DE MÁS'),true,'el resumen list
 eq(h.filas.some(r=>r[9]==='lo frenó una regla del código'),true,'se distingue lo que frenó una regla');
 // el lote se corta y se relanza solo cuando se pasa del tiempo, y sigue donde quedó
 limpiar(); R(`__modo='nada'`); R('EXREV_MIN_POR_LOTE=-1'); R('examenRevision()');
-eq(triggers.length,1,'se relanzó con un disparador'); eq(!!props.EXREV_ESTADO,true,'dejó el estado');
+eq(triggers.length,1,'se relanzó con un disparador'); eq(hojas['Examen_revision'].filas.length<2||!!hojas['Examen_revision_resumen'],true,'el resumen se actualiza en cada pausa (se ve el avance en vivo)'); eq(!!props.EXREV_ESTADO,true,'dejó el estado');
 const hechas=hojas['Examen_revision'].filas.length-1; eq(hechas<17,true,'cortó antes de terminar ('+hechas+')');
 R('EXREV_MIN_POR_LOTE=3.8'); R('exRevLote()'); eq(hojas['Examen_revision'].filas.length-1,17,'el segundo lote termina los 17'); eq(props.EXREV_ESTADO,undefined,'y borra el estado');
 // EX_FILTRO_REV y examenRevisionFrenar
