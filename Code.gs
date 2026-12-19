@@ -6836,10 +6836,11 @@ function rcPreguntaAgregado_(st, pedir, eranNuevos) {
   const faltas = its.map(rcFaltasCorto_);
   let antes = []; try { antes = JSON.parse(st.preguntaAnt || '[]')[1] || []; } catch (e) {} // lo que se le había preguntado de cada uno (los nuevos van al final de la lista)
   const achico = its.map(function (it, i) { return !eranNuevos[i] && faltas[i].length > 0 && Array.isArray(antes[i]) && antes[i].some(function (k) { return faltas[i].indexOf(k) < 0; }); });
-  const nuevos = its.map(function (it, i) { return eranNuevos[i] ? rcNom_(it) + ' (' + (i + 1) + ')' : ''; }).filter(String);
+  // 1.9.563: "(2)" se leía como cantidad (caso real, 19/12: "Agregué Dexopral (dexlansoprazol) (2)"); ahora dice que es el número en la lista
+  const nuevos = its.map(function (it, i) { return eranNuevos[i] ? rcNom_(it) : ''; }).filter(String), nrosN = its.map(function (it, i) { return eranNuevos[i] ? 'el ' + (i + 1) : ''; }).filter(String);
   const con = its.map(function (it, i) { return i; }).filter(function (i) { return pedir[i].length || achico[i]; });
   const p = [];
-  if (nuevos.length) p.push('Agregué ' + y(nuevos) + '.');
+  if (nuevos.length) p.push('Agregué ' + y(nuevos) + ', ' + y(nrosN) + ' de la lista.');
   if (con.length) {
     // La misma redacción que el bloque, pero solo de estos remedios ("De Artrodar: cuántas toma por día")
     const sub = { cola: con.map(function (i) { return its[i]; }), cortoN: 2 };
@@ -7156,6 +7157,29 @@ function rcAplicarCorto_(st, r, texto) {
     const ind = String(x0.indico || '').trim();
     if (ind) it.indico = rcValor_('indico', ind, it) || ind.slice(0, 60);
   });
+  // 1.9.563: lo que la IA del bloque dejó vacío y está escrito en el tramo de ese remedio (separado por comas o líneas). Caso real (19/12): "Diapersan A
+  // tomo 1 por día, dexopral 1 por día en ayunas, recetados por la dra Angel Adriana": la IA no devolvió por día del Diapresan (mal escrito) ni quién
+  // los indicó; se volvió a preguntar por día y a Natalia le llegó "no lo dijo". Solo completa lo vacío, nunca pisa lo que anotó la IA.
+  try {
+    const segs = String(texto || '').split(/[\n,;]+/).map(function (x) { return x.trim(); }).filter(String), cods = [];
+    const w1 = function (x) { return norm_(rcSigla_(String(x || '').replace(/\([^)]*\)/g, ' '))).split(' ').filter(function (p) { return p.length >= 4 && !/^\d/.test(p); }); };
+    const nombraT = function (sg, y) { const ws = norm_(sg).split(' '); return w1(y.droga).some(function (p) { return ws.some(function (q) { return q === p || (p.length >= 6 && q.length >= 6 && q.charAt(0) === p.charAt(0) && medDist_(q, p, 2) <= 2); }); }); };
+    cola.forEach(function (it) {
+      if (String(it.por_dia || '').trim()) return;
+      const mios = segs.filter(function (sg) { return nombraT(sg, it) && !cola.some(function (y) { return y !== it && nombraT(sg, y); }); });
+      if (mios.length !== 1) return;
+      const pd = rcPorDiaNum_(mios[0]);
+      if (pd === '' || pd === null || !/\b(por|al|x)\s*d[ií]a|cada\s*\d+\s*h|diari[oa]s?|a la (noche|ma[nñ]ana)/i.test(mios[0])) return;
+      it.por_dia = String(pd); if (it.cajas_auto) { delete it.cajas; delete it.cajas_auto; } cods.push(rcNom_(it) + ': por día ' + pd);
+    });
+    // "recetados por la Dra. Angel" (en plural, o con un solo remedio) vale para todos los que quedaron sin quién lo indicó
+    const tx = String(texto || ''), sinInd = cola.filter(function (y) { return !String(y.indico || '').trim(); });
+    if (sinInd.length && /\b(dra\.?|doctora)\s+(adriana\s+)?angel|\bangel\s+adriana\b/i.test(tx) && (cola.length === 1 || /\b(recetad|indicad)[oa]s\b|\b(los dos|las dos|ambos|ambas|todos|todas)\b/i.test(tx))
+      && !/\b(cardi[oó]log|neur[oó]log|psiqui[aá]tr|ur[oó]log|reumat[oó]log|traumat[oó]log|endocrin|diabet[oó]log|oftalm|dermat[oó]log|ginec[oó]log|cabecera anterior|otro m[eé]dico)/i.test(tx)) {
+      sinInd.forEach(function (y) { y.indico = rcValor_('indico', 'La Dra. Angel', y) || 'La Dra. Angel'; cods.push(rcNom_(y) + ': la Dra. Angel'); });
+    }
+    if (cods.length) st._bloqueTexto = cods.join('; ').slice(0, 300);
+  } catch (e) { console.error('bloque por texto: ' + e); }
   // 1.9.514: con una respuesta por número ("1 Urólogo, 2 la médica clínica, 3 cardiólogo"), quién lo indicó sale de la respuesta y no de la IA: a cada
   // número, el médico que lo sigue; a los remedios que no nombró (ni por número ni por nombre) no se les pone ninguno, salvo que diga "todos" o "los
   // demás". Caso real (16/12): 10 remedios, la IA le puso casi todos al cardiólogo y ninguno a la médica clínica. Lo que queda vacío se vuelve a preguntar.
@@ -7832,6 +7856,7 @@ function recetaChatPaso_(ctx, texto, foto) {
     rcAplicarCorto_(st, r, texto);
     if ((st._parecidos || []).length) { logError_(c.wa_id, 'receta_parecido', st._parecidos.join('; '), short_(texto, 200)); delete st._parecidos; }
     if (st._indNum) { logError_(c.wa_id, 'receta_indico_numerado', st._indNum, short_(texto, 200)); delete st._indNum; } // 1.9.514
+    if (st._bloqueTexto) { logError_(c.wa_id, 'receta_bloque_texto', st._bloqueTexto, short_(texto, 200)); delete st._bloqueTexto; } // 1.9.563
     try { rcNombradoFaltante_(c, st, texto); } catch (e) { console.error('nombrado faltante: ' + e); }
     antesIt.forEach(function (p) { if (rcFaltasCorto_(p[0]).length < p[1]) p[0]._toco = 1; }); // contestó algo de este remedio: lo que siga faltando de él no se repregunta
     // Si contestó algo (aunque sea de un solo remedio, como "Levotiroxina 1 por día" y después "Rivotril 1 por la noche"), se le sigue preguntando lo que falta.

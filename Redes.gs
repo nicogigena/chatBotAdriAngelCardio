@@ -109,6 +109,7 @@ const REDES_LISTA = [
   ['receta_al_final', 'pasoIA_'],
   ['receta_ant_no_ofrecida', 'recetaChatInicio_'],
   ['receta_ant_parcial', 'recetaChatInicio_'],
+  ['receta_bloque_texto', 'recetaChatPaso_'],
   ['receta_cajas_recalc', 'rcResumen_'],
   ['receta_chat', 'onInbound_, pasoIA_'],
   ['receta_corregida_texto', 'recetaChatPaso_'],
