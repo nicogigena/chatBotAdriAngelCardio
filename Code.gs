@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.541';
+const BOT_VERSION = '1.9.542';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -2974,7 +2974,7 @@ function toolFicha_(cat) {
       type: 'object',
       properties: {
         escalar: { type: 'boolean', description: 'Varios mensajes seguidos del paciente se leen juntos como uno solo: eso no es motivo para escalar. true si en este mensaje el paciente pide algo distinto de lo que se está tramitando (otro trámite, o algo para otra persona), si cambia de tema, o si es ambiguo y no estás seguro de cómo manejarlo: un modelo más capaz va a rehacer la respuesta. false si solo contesta o da un dato del trámite activo' },
-        tramite: { type: 'string', enum: [''].concat(Object.keys(cat).filter(function (t) { return t !== ID_TRAMITE; })), description: 'trámite que el paciente pide ahora. Si cambió de tema, el nuevo. Vacío si todavía no lo dijo. Si pidió varias cosas, el primero de pedidos' },
+        tramite: { type: 'string', enum: [''].concat(Object.keys(cat).filter(function (t) { return t !== ID_TRAMITE; })), description: 'trámite que el paciente pide ahora (siempre: vacío si todavía no lo dijo). Si cambió de tema, el nuevo. Si pidió varias cosas, el primero de pedidos. Si pidió un turno con la Dra. y ya contestó si se atendió con ella por PAMI: control si ya se atendió, primera_vez si no' },
         pedidos: { type: 'array', items: { type: 'string', enum: Object.keys(cat).filter(function (t) { return t !== ID_TRAMITE && !(cat[t] || {}).ficha; }) }, description: 'TODAS las cosas que pidió en la charla (también antes de dar sus datos) y que todavía no se gestionaron, incluida la actual, ordenadas por la prioridad que mostró (si no dijo, en el orden en que las pidió), con la receta SIEMPRE al final aunque diga que es lo más importante: es lo más largo y el sistema la deja para el último. Vacío si pidió una sola o ninguna' },
         datos: { type: 'object', additionalProperties: { type: 'string' }, description: 'solo los campos nuevos o corregidos en este mensaje, con el nombre exacto del campo del catálogo. Si el paciente ya contestó antes en la charla un campo que no figura cargado, incluilo también' },
         nuevo_paciente: { type: 'boolean', description: 'true si la consulta es para otra persona distinta del paciente ya identificado en este número' },
@@ -2987,7 +2987,7 @@ function toolFicha_(cat) {
         respuesta: { type: 'string', description: 'mensaje para el paciente, de usted, corto, cálido y con empatía. Si tiene que ser más de un mensaje, separarlos con ||' },
         notas_ficha: { type: 'string', description: 'Si en este mensaje contó algo de la persona atendida que sirve para la ficha clínica y NO lo anotaste en datos (con quién vive, si se maneja sola, la medicación, caídas, pañales, enfermedades, internaciones, alergias, estado civil), escribilo en pocas palabras, tal como lo dijo ("vive solo; no puede tomar la medicación solo"). Nada de lo que no dijo, ni de quién escribe. Vacío si no contó nada de eso' }
       },
-      required: ['respuesta', 'listo', 'derivar', 'notas_ficha']
+      required: ['respuesta', 'tramite', 'listo', 'derivar', 'notas_ficha'] // 1.9.542: tramite obligatorio (puede ser vacío). Haiku omite lo opcional: en Examen.gs C1 y C2 entendía "es control" y no lo anotaba
     }
   };
 }

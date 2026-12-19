@@ -354,6 +354,7 @@ La cuenta dueña es **gmail.com común (no Workspace)**. Por eso:
 
 ### Lecciones sobre Haiku (comprobadas)
 - **Todo lo que el código necesita, como `required` en el esquema de la herramienta.** Haiku omite campos opcionales. En `rcPresentaciones_` no devolvía `n` (el número de orden de cada remedio) y el código tiraba toda la respuesta: parecía que Haiku "no sabía", y era un bug nuestro. Ahora `n` es obligatorio y, si falta pero vinieron todos los remedios, se aplica en el mismo orden.
+- **`tramite` es obligatorio en la herramienta de la charla (1.9.542; puede ser vacío, que no cambia el trámite en curso):** con el campo opcional, Haiku entendía "su consulta es de control" y no lo anotaba (Examen.gs C1 y C2: 10 de 10 con Haiku, 5 de 5 con el modelo del bot). La descripción dice que, con un turno pedido y la respuesta de si se atendió, va control o primera_vez. `turnoPorAtendido_` (1.9.541) queda de respaldo: si `podaRedes` muestra que no salta, se saca.
 - **Con Haiku, `tool_choice` forzado.**
 - **"Vacío mejor que equivocado":** para drogas y concentraciones, preferí que deje el campo vacío a que adivine. Pero ojo, eso puede hacer que deje vacío lo que sí sabía; probalo.
 - **No le creas a Haiku la `concentracion_unica`:** para eso está la hoja Medicamentos.
