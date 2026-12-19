@@ -677,7 +677,7 @@ function exChEscenarios_() {
     ini: function (cat) { return { tramite: 'control', datos: { identificacion: exChId_(), control: exChDatos_(cat, 'control', 'modalidad') }, previo: ['Le cuento que en este momento la agenda de la Dra. está muy cargada. Para enero no estamos dando turnos presenciales. En diciembre todavía hay turnos virtuales. ¿Le sirve uno virtual, o prefiere escribirnos la última semana de diciembre? [Virtual | Prefiero esperar]'] }; },
     pasos: [{ u: 'Presencial. ¿Antes no hay?' }, { u: 'Mejor virtual entonces' }],
     chk: function (r) {
-      const f = []; req(f, /para presencial no hay antes/i.test(exChTxt_(r, 1)), 'no le dijo que para presencial no hay antes: ' + short_(exChTxt_(r, 1), 160));
+      const f = []; req(f, /para presencial no hay antes|no estamos dando turnos presenciales|agenda 2027/i.test(exChTxt_(r, 1)) && !/tarda m[aá]s de un mes|se lo asigna igual/i.test(exChTxt_(r, 1)), 'no le dijo que para presencial no hay antes (o dijo que hay presencial con demora): ' + short_(exChTxt_(r, 1), 160));
       req(f, !/escr[ií]banos la [uú]ltima semana|le escribimos|queda anotado/i.test(exChTxt_(r, 1)), 'cerró el turno con una pregunta abierta');
       req(f, /d[ií]as|horario|virtual/i.test(exChTxt_(r, 2)), 'al elegir virtual no siguió con el turno: ' + short_(exChTxt_(r, 2), 160)); return f;
     } });
