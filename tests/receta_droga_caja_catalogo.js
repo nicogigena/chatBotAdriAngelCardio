@@ -40,4 +40,8 @@ y=JSON.parse(R(`var x={droga:'Atorvastatina',genFoto:true,principio:'Atorvastati
 it('la caja en castellano queda: '+y.droga, y.droga==='Atorvastatina' && !y.drogaConf);
 y=JSON.parse(R(`var x={droga:'Gabapentin',genFoto:true,principio:'gabapentin'}; rcDrogaCatFoto_(x); JSON.stringify(x)`));
 it('camino feliz: la del inglés sigue pasando a la del catálogo: '+y.droga, y.droga==='Gabapentina');
+// 1.9.558 (examen de recetas J9 y J10): al leer la caja "marca | droga | mg | forma | unidades", "Atorvastatina" no se cambia por "atorvastatín" del catálogo
+R(`medTabla_=function(){ return [{droga:'ATORVASTATIN'},{droga:'LOSARTAN'}]; }; MED_DROGAS=null;`);
+y=JSON.parse(R(`JSON.stringify(rcFotoTexto_(' | Atorvastatina | 20 mg | comprimidos | 30'))`));
+it('la caja en castellano no cambia a la grafía del catálogo', y.length===1 && /atorvastatina/i.test(y[0].droga) && !y[0].drogaConf);
 console.log(ok+' ok, '+mal+' mal'); if(mal) process.exitCode=1;

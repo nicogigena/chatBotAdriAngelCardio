@@ -96,7 +96,7 @@
  *   humano  atiende Pablo desde el hub, el bot no contesta (vuelve al bot tras 48 h sin actividad)
  */
 
-const BOT_VERSION = '1.9.557';
+const BOT_VERSION = '1.9.558';
 const TARDE_MS = 3000; // un mensaje mandado antes o hasta 3 s después de una pregunta del bot se escribió sin leerla
 const API_VERSION = 'v27.0';
 const TZ = 'America/Argentina/Buenos_Aires';
@@ -6532,6 +6532,12 @@ function rcConGenerico_(it, gen, texto) {
 /** A20/A13 (1.9.480): la droga de la caja con la grafía del catálogo antes de elegir ("atorvastatin" queda atorvastatina, "gabapentin" gabapentina).
  *  Cambia la droga del remedio de la foto (entre paréntesis, o el nombre entero si es la droga sola). Si no está en el catálogo, queda la de la caja
  *  marcada "a confirmar" (drogaConf). Sin catálogo para comparar (null) no toca nada. */
+/** La droga de la caja ya está en castellano y el catálogo (listado de PAMI) la trae sin la "a" final ("atorvastatina" contra "atorvastatín"): no se cambia.
+ *  Solo cuando cada palabra es la del catálogo, o la del catálogo con una "a" al final (1.9.554, examen de recetas N4; 1.9.558, también al leer la caja, J9 y J10). */
+function drogaYaCastellana_(gen, drogaCat) {
+  const wC = norm_(drogaCat).split(' '), wG = norm_(gen).split(' ');
+  return wC.length === wG.length && wG.every(function (w, i) { return w === wC[i] || w === wC[i] + 'a'; });
+}
 function rcDrogaCatFoto_(x) {
   const g0 = String(x.principio || rcGenDe_(x.droga) || '').trim();
   if (!g0 || typeof medDrogaCatalogo_ !== 'function') return;
@@ -6540,8 +6546,7 @@ function rcDrogaCatFoto_(x) {
   if (!dc || !dc.droga || norm_(dc.droga) === norm_(g0)) return;
   // 1.9.554 (examen de recetas N4, 5 de 5): la caja dice "Atorvastatina" y el catálogo (el listado de PAMI) "atorvastatín": la caja ya está en
   // castellano y no se cambia. Solo cuando cada palabra es la del catálogo con una "a" al final.
-  const wC = norm_(dc.droga).split(' '), wG = norm_(g0).split(' ');
-  if (wC.length === wG.length && wG.every(function (w, i) { return w === wC[i] || w === wC[i] + 'a'; })) { delete x.drogaConf; return; }
+  if (drogaYaCastellana_(g0, dc.droga)) { delete x.drogaConf; return; }
   const g = dc.droga.toLowerCase();
   if (/\([^)]*\)\s*$/.test(String(x.droga || ''))) x.droga = String(x.droga).replace(/\([^)]*\)\s*$/, '(' + g + ')');
   else if (norm_(x.droga) === norm_(g0)) x.droga = g.charAt(0).toUpperCase() + g.slice(1);
@@ -6563,7 +6568,7 @@ function rcFotoTexto_(txt) {
     if (p.length >= 5) { // marca | droga | mg | forma | unidades
       const marca = p[0]; let gen = p[1], genConf = false;
       // La droga con la grafía del catálogo (1.9.451): "clorhidrato de donepecilo" queda donepezilo como en la hoja; si no está, queda la de la caja "a confirmar"
-      if (gen && typeof medDrogaCatalogo_ === 'function') { try { const dc = medDrogaCatalogo_(gen); if (dc && dc.droga) gen = dc.droga; else if (dc === '') genConf = true; } catch (e) {} }
+      if (gen && typeof medDrogaCatalogo_ === 'function') { try { const dc = medDrogaCatalogo_(gen); if (dc && dc.droga) { if (!drogaYaCastellana_(gen, dc.droga)) gen = dc.droga; } else if (dc === '') genConf = true; } catch (e) {} }
       // "Losacor 50" sin los mg escritos aparte: el número de la marca son los mg (queda para confirmar al final, con todo el remedio)
       const nM = String(marca || '').match(/\s(\d+(?:[.,]\d+)?)\s*(mg)?\s*$/i);
       if (!String(p[2] || '').trim() && nM && gen) p[2] = nM[1].replace('.', ',') + ' mg';

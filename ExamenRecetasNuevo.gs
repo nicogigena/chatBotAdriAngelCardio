@@ -47,7 +47,7 @@ function rcEscenarios_() {
     { id: 'J2', desc: 'Indicación de otro médico + caja: une todo, saca lo que deja y solo pide confirmar', pasos: [
       { foto: IND, ok: /deja lisinopril/i },
       { foto: 'TIPO: caja\nMEDICO:\nLosacor 50 | Losartán |  | comprimidos | 30 |  | tomar', ok: /losacor/i },
-      Object.assign({ ok: /est[aá] bien/i, no: /qui[eé]n le indic|foto de la caja/i, st: function (st) { const a = (st.lista || [])[0] || {}; return String(a.cajas) === '1' && a.foto_ind === 'si' && (st.suspendidos || []).join() === 'Lisinopril' ? '' : 'no unió bien caja e indicación'; } }, LISTO),
+      Object.assign({ ok: /est[aá] bien/i, no: /qui[eé]n le indic|foto de la caja/i, st: function (st) { const a = (st.lista || [])[0] || {}; return String(a.cajas) === '1' && a.foto_ind === 'si' && /^lisinopril$/i.test((st.suspendidos || []).join()) ? '' : 'no unió bien caja e indicación'; } }, LISTO),
       { u: 'Sí, enviar', ok: /./ }
     ] },
     { id: 'J3', desc: 'Varios remedios escritos en un mensaje', pasos: [
@@ -62,7 +62,10 @@ function rcEscenarios_() {
     { id: 'J5', desc: 'Escribe todo junto: toma lo que dijo y pregunta solo lo que falta', pasos: [
       { u: 'losartan de 50, tomo una por dia', ok: /anotado/i },
       Object.assign({ ok: /qui[eé]n se lo indic[oó]/i, no: /de cu[aá]ntos miligramos|cu[aá]ntas toma/i }, LISTO),
-      { u: 'La Dra. Angel', ok: /est[aá] bien/i, st: function (st) { return todos(st).some(function (x) { return /50/.test(x.mg || ''); }) ? '' : 'perdió los 50 mg'; } }
+      // la foto de la caja se pide una sola vez y sin exigir; sin ella, sigue a la lista final
+      { u: 'La Dra. Angel', ok: /caja de losart[aá]n|mándeme una foto/i },
+      { u: 'No la tengo', ok: /est[aá] bien/i, st: function (st) { return todos(st).some(function (x) { return /50/.test(x.mg || ''); }) ? '' : 'perdió los 50 mg'; } },
+      { u: 'Sí, enviar', ok: /./ }
     ] },
     { id: 'J6', desc: '"No sé" los mg: sigue y no se traba en la misma pregunta', pasos: [
       { u: 'aspirina, son pastillas', ok: /anotado/i },
@@ -79,7 +82,7 @@ function rcEscenarios_() {
     ] },
     { id: 'J8', desc: 'Solo la indicación (sin cajas): pide cuántas trae la caja o la foto, que trae lo que falta', pasos: [
       { foto: IND, ok: /losart[aá]n/i },
-      Object.assign({ ok: /trae la caja|foto de la caja/i, no: /qui[eé]n le indic/i }, LISTO),
+      Object.assign({ ok: /caja de losart[aá]n|mándeme una foto|trae la caja/i, no: /qui[eé]n le indic/i }, LISTO),
       { foto: 'TIPO: caja\nMEDICO:\nLosacor 50 | Losartán |  | comprimidos | 30 |  | tomar', ok: /est[aá] bien/i, st: function (st) { return String(((st.lista || [])[0] || {}).cajas) === '1' ? '' : 'no calculó la caja'; } },
       { u: 'Sí, enviar', ok: /./ }
     ] },
