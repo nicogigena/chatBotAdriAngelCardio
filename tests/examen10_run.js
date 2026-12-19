@@ -66,7 +66,9 @@ const ideal = {
   RC9: { items: [{ droga: 'Losartán', por_dia: 'uno por día' }, { droga: 'Alplax', mg: '0,5 mg' }] },
   RC10: { items: [{ droga: 'Atenolol', por_dia: 'medio por la mañana' }, { droga: 'Aspirina', por_dia: 'una con el almuerzo' }, { droga: 'Rosuvastatina', por_dia: 'uno a la noche' }] },
   RC11: { items: [{ droga: 'Metformina', por_dia: '2 por día', cajas: '2', indico: 'Dra. Angel' }] },
-  RC12: { items: [{ droga: 'Levotiroxina', por_dia: 'una en ayunas', indico: 'médico de cabecera anterior' }] }
+  RC12: { items: [{ droga: 'Levotiroxina', por_dia: 'una en ayunas', indico: 'médico de cabecera anterior' }] },
+  RC13: { items: [{ droga: 'Enalapril', por_dia: 'uno por día' }, { droga: 'Atorvastatina', por_dia: 'uno por día' }, { droga: 'Omeprazol', por_dia: 'uno por día' }] },
+  RC14: { items: [{ droga: 'Levotiroxina', por_dia: 'una por día en ayunas' }, { droga: 'Rivotril' }, { droga: 'Sinlip' }] }
 };
 const malo = { RC1: { items: [{ droga: 'Colpotrophine', cajas: '1', por_dia: '1 por mes' }] }, RC4: { items: [{ droga: 'Atenolol', por_dia: 'una' }, { droga: 'Metformina', por_dia: 'una' }, { droga: 'Ranitidina' }] }, RC7: { items: [{ droga: 'Losartán', por_dia: '1' }], otra_cosa: false } };
 ctx.__ideal = ideal; ctx.__malo = malo;
@@ -94,6 +96,11 @@ iaLlamar_ = function (wa, mod, sis, tools, msgs, rol) {
     if (esH && caso === 'RC2' && __vuelta[caso] === 7) r.items[2].indico = '';
     return r;
   }
+  if (rol === 'sexo') {
+    const sx = /Guadalupe/.test(u) ? 'desconocido' : /mi papá/.test(u) ? 'Masculino' : /Jose Maria|Osvaldo/.test(u) ? 'Masculino' : 'Femenino';
+    __vuelta.sexo = (__vuelta.sexo || 0) + 1;
+    return { sexo: esH && /Guadalupe/.test(u) && __vuelta.sexo % 7 === 0 ? 'Femenino' : sx };
+  }
   if (/Coroval/.test(u)) return { items: [{ n: 1, droga: esH ? 'bisoprolol' : 'amlodipina' }, { n: 2, droga: 'bisoprolol' }] };
   if (/Krytantek/.test(u)) return { items: [{ n: 1, droga: '', forma: 'gotas', unidad: 'frasco' }, { n: 2, droga: 'losartán' }] };
   if (/Ventolin/.test(u)) return { items: [{ n: 1, droga: 'salbutamol', forma: 'inhalador', unidad: 'inhalador' }, { n: 2, droga: 'levotiroxina' }] };
@@ -104,13 +111,13 @@ iaLlamar_ = function (wa, mod, sis, tools, msgs, rol) {
 var __casosTexto = {}; exRecetasEscenarios_().forEach(function (e) { if (e.rol === 'receta_corta') __casosTexto[e.n] = e.entrada; });`);
 R('examenRecetasIA()');
 const filas = hojas['Examen_recetas_ia']._v.slice(1);
-eq(filas.filter(r => r[3] === 'haiku').length, 18 * 10, 'fase A: Haiku 10 vueltas en los 18 escenarios');
-eq(filas.filter(r => r[3] === 'sonnet').map(r => r[0]).filter((x, i, a) => a.indexOf(x) === i).sort(), ['RC2', 'RP1'], 'fase B: Sonnet solo donde Haiku falló');
-eq(filas.filter(r => r[3] === 'sonnet').length, 6, 'Sonnet 3 vueltas en cada uno');
+eq(filas.filter(r => r[3] === 'haiku').length, 26 * 10, 'fase A: Haiku 10 vueltas en los 26 escenarios');
+eq(filas.filter(r => r[3] === 'sonnet').map(r => r[0]).filter((x, i, a) => a.indexOf(x) === i).sort(), ['RC2', 'RP1', 'SX5'], 'fase B: Sonnet solo donde Haiku falló');
+eq(filas.filter(r => r[3] === 'sonnet').length, 9, 'Sonnet 3 vueltas en cada uno');
 eq(filas.filter(r => r[0] === 'RC2' && r[3] === 'haiku' && r[5] === 'NO').length, 1, 'una sola falla en RC2 ya cuenta');
 const res10 = hojas['Examen_10de10']._v;
 const fRC = res10.filter(r => r[0] === 'receta_corta')[0], fRP = res10.filter(r => r[0] === 'receta_presentacion')[0];
-eq([fRC[2], /Dejar Sonnet/.test(fRC[6])], ['11 de 12', true], 'receta_corta: 11 de 12, sigue Sonnet (una falla alcanza)');
+eq([fRC[2], /Dejar Sonnet/.test(fRC[6])], ['13 de 14', true], 'receta_corta: 13 de 14, sigue Sonnet (una falla alcanza)');
 eq([fRP[2], /Dejar Sonnet/.test(fRP[6])], ['5 de 6', true], 'receta_presentacion: sigue Sonnet');
 eq(/Nada: ninguna parte/.test(res10.filter(r => r[0] === 'QUÉ CAMBIAR EN LA HOJA CONFIG')[0][1]), true, 'no recomienda cambios');
 eq(props.EX2_FIN, '1', 'terminó');
@@ -120,7 +127,7 @@ eq(R("EX_MODELO_FORZADO === null && EX_SIN_ESCRIBIR === false"), true, 'deja tod
 R("__vuelta = {}; var __iaVieja = iaLlamar_; iaLlamar_ = function (wa, mod, sis, tools, msgs, rol) { if (rol === 'receta_corta') { const m = modeloPara_(rol, mod); IA_ULT_MODELO = m; IA_USD += 0.0003; const u = msgs[0].content; const caso = Object.keys(__casosTexto).filter(function (k) { return u.indexOf(__casosTexto[k]) >= 0; })[0]; return JSON.parse(JSON.stringify(__ideal[caso])); } return __iaVieja(wa, mod, sis, tools, msgs, rol); };");
 R('examenRecetasIA()');
 const res10b = hojas['Examen_10de10']._v, fRC2 = res10b.filter(r => r[0] === 'receta_corta')[0];
-eq([fRC2[2], /Pasar a Haiku: MODELO_RECETA_CORTA = haiku/.test(fRC2[6])], ['12 de 12', true], 'receta_corta aprueba 12 de 12: pasar a Haiku');
+eq([fRC2[2], /Pasar a Haiku: MODELO_RECETA_CORTA = haiku/.test(fRC2[6])], ['14 de 14', true], 'receta_corta aprueba 14 de 14: pasar a Haiku');
 eq(/MODELO_RECETA_CORTA = haiku/.test(res10b.filter(r => r[0] === 'QUÉ CAMBIAR EN LA HOJA CONFIG')[0][1]), true, 'figura en qué cambiar');
 eq(Object.keys(hojas).some(n => /^Examen_recetas_ia \d/.test(n)), true, 'la corrida anterior quedó guardada con la fecha');
 
